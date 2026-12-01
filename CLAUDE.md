@@ -3,7 +3,7 @@
 Local manager for Azure App Configuration + Key Vault for .NET developers: two-way sync of config between Azure
 and local files (user-secrets, `appsettings.local.json`, `local.settings.json` for Azure Functions)
 and JSON editing of App Configuration.
-Core is a class library; the client is currently a CLI (`dotnet tool azcfg`), a UI comes later.
+Core is a class library; clients: the CLI (`dotnet tool azcfg`) and a local web UI shipped in it (`azcfg ui`).
 Code, identifiers, commits and docs are in English (existing ADRs and plans in `docs/` are in Ukrainian).
 
 ## Commands
@@ -21,10 +21,13 @@ Warnings = errors (`Directory.Build.props`). Package versions only in `Directory
 src/AzCfg.Core            model, Mapping, Environments, Sync, Security, Abstractions (ports), UseCases
 src/AzCfg.Infrastructure  Azure SDK, file system, user state, DI (AddAzCfg)
 src/AzCfg.Cli             Spectre.Console.Cli — user interaction only; command tree in CliApp.Configure
+src/AzCfg.Ui.Application  UI view models, state and services over Core (no Blazor)
+src/AzCfg.Ui              Blazor Server + Fluent UI v5; hosted by `azcfg ui` (ADR 0010, 0016), `--demo` without Azure
 src/AzCfg.DevConsole      debug harness: runs CLI commands in-process (F5 + breakpoints)
 tests/AzCfg.Core.Tests    the bulk of the tests; hand-written port fakes in Fakes/
 tests/AzCfg.Infrastructure.Tests
 tests/AzCfg.Cli.Tests     command tests + Scenario/ (end-to-end on in-memory fakes)
+tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
 ```
 - **Core references nothing**: no Azure SDK, no file IO, no console. Only BCL + `ILogger`.
 - **Core never prompts or prints** — it returns data (`SyncPlan`, `ProjectResolution`); the client decides.
@@ -61,21 +64,21 @@ tests/AzCfg.Cli.Tests     command tests + Scenario/ (end-to-end on in-memory fak
 - Model: sealed records, immutable; async methods take a `CancellationToken`.
 
 ## Documentation
-- Full architecture, models, ports, CLI: `docs/architecture.md`
-- **Active plan: `docs/finalization-plan.md`** (0.7.1: fix the blank `azcfg ui` page of the packed tool, pack smoke,
-  release; scope = stable 0.7.x, decided 2026-12-01). Nothing else is in work.
-- CLI history, MVP decisions and backlog (stages 11–12, not in work): `docs/mvp-plan.md`; released: 0.1.0–0.7.0
-  (`CHANGELOG.md`). Where a plan differs from an ADR, the ADR wins.
+- **Active plan: `docs/finalization-plan.md`** (0.7.1 release + user smoke; scope = stable 0.7.x, decided 2026-12-01).
+  Nothing else is in work. Released history: `CHANGELOG.md`. Where a plan differs from an ADR, the ADR wins.
+- Architecture, models, ports, CLI, sync behaviour: `docs/architecture.md`
+- Backlog (0.8.0 App Service settings, 0.9.0 manifest v2; not in work, only on the owner's decision): `docs/backlog.md`
+- UI reference (FR, UX spec, AD-*, contracts, security invariants): `docs/ui-mvp-plan.md`;
+  Fluent UI v5 patterns — read before writing UI code: `docs/ui-components.md`
+- User-facing CLI reference, RBAC roles, release: `README.md`
 - Branching: one trunk `master` — `feature/<id>-<slug>` from `origin/master`, PR into `master`; a release is a PR that
   changes `<Version>` (NuGet publishes only then, `--skip-duplicate`).
-- CLI roadmap analysis (command budget, why this order, scope revision §8): `docs/cli-roadmap.md`
-- UI reference (FR, UX spec, AD-*, contracts, security invariants): `docs/ui-mvp-plan.md`
-- User-facing CLI reference, RBAC roles, release: `README.md`
 - Decisions (ADR): `docs/adr/` (0001 zero-config, 0002 stores per env, 0003 core never prompts,
   0004 key naming, 0005 KV discovery, 0006 local targets and binding, 0007 sync state and secret safety,
   0008 environment modes / labels, local ignore, push modes, 0009 UX: env label, real targets, `//@global`, gitignore,
+  0010 UI architecture and hosting, 0011 UI editing, sync and secret safety,
   0012 project configuration (amendment 2: minimal `azcfg.json` read by `pull`; adopt/discovery/profiles deferred),
-  0013 CLI daily workflow: status, diff, key selection, safe use,
+  0013 CLI daily workflow: status, diff, key selection, safe use (command budget),
   0014 editable project settings `config project.*`; remote providers / App Service settings deferred to stage 11,
   0016 UI distribution: `azcfg ui` launcher in the CLI tool, Web SDK + static web assets, pack smoke in CI)
 

@@ -163,7 +163,7 @@ with App Service / Function App settings, and is scheduled only when a user need
 - Cost: a Core refactor of `SyncService` before 0.6.0, guarded by the existing test suite.
 
 ## Amendment (2026-11-21)
-Decided with the owner after reviewing the remaining scope (`docs/cli-roadmap.md` §8).
+Decided with the owner after reviewing the remaining scope (the CLI roadmap analysis, git history).
 - **Provider refactor deferred to stage 11.** The argument "the manifest schema v1 must know `RemoteKind`" no longer
   holds: ADR 0012 Amendment 2 reduces schema v1 to service, targets and vaults, and later fields arrive by bumping
   `SchemaVersion` (v1 files stay valid, nothing to migrate). `SyncService` touches `IConfigStore` in exactly two places

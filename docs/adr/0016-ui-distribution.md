@@ -1,7 +1,7 @@
 # 0016. Дистрибуція UI: `azcfg ui` у dotnet tool
 
 Status: accepted (2026-11-21). Реалізовано задачею X1 (`docs/ui-mvp-plan.md`). Спирається на ADR 0010 (AD-1: loopback,
-токен, cookie) і на бюджет команд CLI (`docs/cli-roadmap.md` §1).
+токен, cookie) і на бюджет команд CLI (ADR 0013).
 
 ## Context
 - UI (`src/AzCfg.Ui`, Blazor Server + Fluent UI + Monaco) існував лише як окремий застосунок (`dotnet run --project
