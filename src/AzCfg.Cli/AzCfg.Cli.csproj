@@ -7,6 +7,9 @@
     <!-- Web SDK only to pack the UI's static web assets (ADR 0016); the Debug-only Hot Reload browser module of the
          Cli itself would collide with the one of AzCfg.Ui. -->
     <EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile>
+    <!-- ADR 0016: the UI host runs with ApplicationName = this assembly, and Blazor reads the JS initializers (Fluent UI
+         web components) from <ApplicationName>.modules.json. The SDK default is $(PackageId).modules.json. -->
+    <JSModuleManifestRelativePath>$(AssemblyName).modules.json</JSModuleManifestRelativePath>
     <ToolCommandName>azcfg</ToolCommandName>
     <PackageId>AzCfg</PackageId>
     <Version>0.7.0</Version>
