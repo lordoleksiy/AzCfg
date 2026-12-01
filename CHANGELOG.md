@@ -7,10 +7,20 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 ## [Unreleased]
 
 ### Planned
-- 0.8.0: UI — filter projects in the explorer, highlighted sync target files, resizable and optional grid columns.
 - 0.9.0 (ADR 0017): App Configuration values (never secrets) in `appsettings*.json`, configuration layers, target conventions.
 - 0.10.0 (ADR 0014): App Service / Function App settings as remotes, migration into App Configuration.
 - 1.0.0: remotes and migration in the UI.
+
+## [0.8.0]
+### Added
+- UI explorer: filter box (palette "Filter projects", `Esc` clears) and **Apps** · **Bound** · **Shared** chips, saved per
+  workspace; "No projects match" empty state with Clear.
+- UI explorer: the bound values/secrets target files are highlighted with `values`/`secrets` badges; clicking one opens
+  Browse showing only that file's keys. The `azcfg.json` that applies to a project (also from an ancestor folder) has its own row.
+- UI key grids (Browse, Compare): resizable columns (drag the header edge, double-click resets) and a column chooser
+  (right-click the header); new optional **Source** column; Browse **Source** filter shown as a removable chip.
+- UI layout (column widths and visibility, sidebar/inspector widths, explorer filter) is remembered in `ui/layout.json`
+  under the azcfg state folder.
 
 ## [0.7.2]
 ### Fixed

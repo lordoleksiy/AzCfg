@@ -325,6 +325,11 @@ modes per project tab: **Browse** (local vs remote values, edits go to a draft),
 local ↔ environment, consistency matrix) and **Sync** (pull / push with a plan and typed confirmation for protected
 environments). The **Problems** panel shows the `azcfg status --check` report.
 
+In a big workspace, type in the filter box under **WORKSPACE** (or "Filter projects" in the palette) and use the
+**Apps** · **Bound** · **Shared** chips to narrow the tree. The files a project syncs to are highlighted (`values` /
+`secrets`); click one to see only that file's keys in Browse. Key grids have resizable columns (drag the header edge,
+double-click to reset) and optional ones such as **Source** (right-click the header). The layout is remembered.
+
 **Share with team…** in the selected project's panel in the Workspace sidebar (or the command palette entry "Share
 project with team (azcfg.json)…") writes `azcfg.json` after a confirmation, same as `config set project.shared true`.
 A shared project carries a "shared (azcfg.json)" badge, re-binding it tells you that `azcfg.json` changes ("commit

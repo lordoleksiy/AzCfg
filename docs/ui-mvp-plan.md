@@ -163,8 +163,15 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
 - **WORKSPACE** — header: folder name + Open folder, Refresh, Collapse all. Tree Solution → Project → config files;
   loose projects under "Projects". Project row: icon (application ◆, library/test ◇ dimmed), name, on the right the
   active-env pill (bound) or muted "unbound", counters ⇡⇣! when known. Click opens/activates the project tab. Context
-  menu: Open, Bind… / Binding settings…, Make ‹env› active ▸, Copy path. Config file rows are informational (badges
-  values/secrets; `local.settings.json` with tooltip "read-only, not supported yet"); context: Copy path.
+  menu: Open, Bind… / Binding settings…, Make ‹env› active ▸, Copy path. Config file rows: the bound values/secrets
+  target files are highlighted (accent text + `values`/`secrets` badge) and a click opens the project tab in Browse
+  limited to that file (`ProjectSession.SourceFilter`); the `azcfg.json` that applies to the project (project folder up
+  to the git root, may be an ancestor) has its own row ("· shared" when shared); other rows are informational; context:
+  Copy path.
+- **Filter (0.8.0):** a filter box under the WORKSPACE header (palette "Filter projects"; case-insensitive substring on
+  project and solution names; matching projects keep their solution parent; `Esc` clears) and toggle chips **Apps**
+  (hide libraries/tests, `ProjectInfo.IsLibrary`) · **Bound** · **Shared**. Saved per workspace root in
+  `<UiStatePaths.Root>/ui/layout.json`. No match → "No projects match ‘x’ [Clear]".
 - **ENVIRONMENTS** — row per environment: colour dot by kind, name, detail (store host, or label in label mode),
   connection state; protected → lock. Click selects that environment in the active project tab. Context: Check
   connection, Copy endpoint, Make active (for the active project). Header action: Manage → Settings tab.
@@ -189,11 +196,18 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
 
 ### 2.5 Browse mode
 - **Toolbar:** search (`Ctrl+F`; key and plain values, highlights matches), toggles Changed / Secrets / Ignored, scope
-  (All / Service / Global), Tree │ JSON, expand/collapse all, Add key (`+`).
+  (All / Service / Global), **Source** (All / each bound target; an active source shows as a removable chip; survives
+  mode switches), Tree │ JSON, expand/collapse all, Add key (`+`).
 - **Columns:** Key (tree indent, monospace) │ Local (value or mask; source icon user-secrets/appsettings.local; `global`
   badge for `//@global`) │ Azure · ‹env› (value or KV reference `kv-host/secret-name`) │ Status (A/M/D local in diff
   colours, ⇣ remote change, ! conflict, `ignored` muted, accent dot = pending draft edit). Branch rows show aggregate
-  counts. Remote-only: Local and Status columns hidden (draft dots stay).
+  counts. Remote-only: Local and Status columns hidden (draft dots stay). Optional **Source** column (file name of the
+  local value), off by default.
+- **Column layout (0.8.0, also Compare's pairwise grid):** drag the header handle to resize (double-click resets; min
+  Key 160 px, others 80 px; wider than the pane → horizontal scroll); right-click the header for a column chooser (Key
+  always visible). Widths and visibility are saved per grid (`browse`, `browse-remote`, `compare`) in `ui/layout.json`,
+  together with the sidebar/inspector widths. Columns named after an environment are saved under a stable key
+  (`Azure`, `Left`, `Right`).
 - **Interactions:** click selects (inspector); double-click on the Azure cell or `F2` → inline edit (plain) into the
   draft; `Del` → delete into the draft; context menu: Edit value, Set secret value…, Move to Key Vault, Revert, Delete,
   Copy key, Copy value (plain), Ignore locally / Stop ignoring, Mark as global / service (local marker), Compare across

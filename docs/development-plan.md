@@ -9,12 +9,12 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | Session | Release | Theme | Owner's remarks covered | Status |
 | --- | --- | --- | --- | --- |
 | S0 | — | Smoke of 0.7.2, remote branch clean-up | — | **user**, not started |
-| S1 | 0.8.0 | Workspace explorer and key grid (UI) | 1, 5, file highlighting | **next** |
-| S2 | 0.9.0 | Local files: App Configuration values in `appsettings*.json`, layers, conventions | 2, 4 | waits for S1 |
+| S1 | 0.8.0 | Workspace explorer and key grid (UI) | 1, 5, file highlighting | done (PR #73–#76) |
+| S2 | 0.9.0 | Local files: App Configuration values in `appsettings*.json`, layers, conventions | 2, 4 | **next** |
 | S3 | 0.10.0 | App Service / Function App settings as remotes + migration (Core, CLI) | 3 | waits for S2 |
 | S4 | 1.0.0 | Remotes and migration in the UI, finalization | 3 (UI), finalization | waits for S3 |
 
-**Next action:** start S1 (S0 is the owner's and does not block it).
+**Next action:** the owner smokes the published 0.8.0 (S0-style checklist), then start S2.
 
 Decided and **not** in this plan: filtering the JSON view (dropped by the owner — the JSON view always shows the whole
 document); multi-root workspaces; user-configurable convention profiles (ADR 0012 "Never"); scanning `launchSettings.json`
@@ -49,33 +49,6 @@ One session = one orchestrator run = one release. Use `/issue-orchestrator` with
 
 ---
 
-## S1. Workspace explorer and key grid — 0.8.0
-UI-only plus one additive Core enum value; no ADR. Remarks: (1) find projects in a big workspace, see `azcfg.json`;
-(5) adjustable columns, optional columns instead of more detail; (2/4, first half) see which files a project syncs.
-
-**Read first:** `docs/ui-mvp-plan.md` §2.2–§2.5, §2.12, §9; `src/AzCfg.Ui/Components/KeyTree/`,
-`src/AzCfg.Ui/Features/Workspace/`, `src/AzCfg.Ui/Features/Platform/LayoutState.cs`,
-`src/AzCfg.Infrastructure/Local/WorkspaceScanner.cs`.
-
-**Step 0 (orchestrator):**
-- `ConfigFileKind.Manifest` (Core) — the `azcfg.json` that applies to a project (searched from the project folder up to the
-  git root, as the manifest reader does); `ConfigFileInfo.Path` is its real path (may be an ancestor folder).
-- `ProjectSession.SourceFilter` (`string?` — a local source: `user-secrets`, `appsettings.local.json`,
-  `local.settings.json`) + a command `browse.filterBySource` the explorer can call.
-- UI layout store: `<UiStatePaths.Root>/ui/layout.json` (port in `AzCfg.Ui.Application`, atomic write like
-  `workspaces.json`): sidebar/inspector widths and per-grid column settings `{ gridId: { column: { width, visible } } }`.
-
-| Agent | Area | Delivers | Accepted when |
-| --- | --- | --- | --- |
-| S1a | Scanner + Explorer (`WorkspaceScanner`, `Features/Workspace`) | Manifest row per project ("shared" badge links to it). Filter box in the WORKSPACE header (palette command "Filter projects"; substring on project/solution name; matching projects keep their solution parent; `Esc` clears) and toggle chips **Apps** (hide libraries/tests) · **Bound** · **Shared**; filter + chips persisted per workspace. Config file rows: the bound values/secrets target files are **highlighted** (accent text + `values`/`secrets` badge); clicking a target row opens the project tab in Browse with `SourceFilter` set; other file rows stay informational in S1 (S2 makes them open Layers). | Scanner tests (manifest in project folder / ancestor / none); bUnit tests for filter + chips; empty state "No projects match ‘x’ [Clear]". |
-| S1b | Key grid (`Components/KeyTree`, `Features/Browse`, `Features/Compare`, `LayoutState`) | Resizable columns: drag handle in each header, double-click resets, min widths (Key 160, others 80), widths persisted per grid (`browse`, `browse-remote`, `compare`). Column chooser: header context menu with checkboxes; Key always visible; new optional **Source** column (file name of the local value) — off by default; hidden-column state persisted. Browse toolbar: Source dropdown (All / each bound target) bound to `SourceFilter`, shown as a removable chip. Sidebar/inspector widths persisted too. | bUnit tests: resize clamps and persists, hidden column not rendered, Source filter limits rows and survives mode switch; layout store tests (missing/corrupt file → defaults). |
-
-**Done when:** in `azcfg ui --demo` a workspace with ≥ 2 solutions can be narrowed to one bound project by typing; the
-project's target files are visibly highlighted and a click shows only that file's keys; Key/Local column widths survive a
-reload; the Source column can be turned on and off. CHANGELOG `[0.8.0] Added`; `docs/ui-mvp-plan.md` §2.3/§2.5 updated.
-
----
-
 ## S2. Local files: values in `appsettings*.json`, layers, conventions — 0.9.0
 Remarks: (2) sync **App Configuration values (not secrets)** into the project's own `appsettings.json` /
 `appsettings.{Name}.json`, not only `appsettings.local.json`; (4) see each config file and how a local value relates to
@@ -84,6 +57,10 @@ Azure; recommend where things belong for web apps vs Function Apps. Absorbs back
 
 **Read first:** ADR 0006, 0007, 0009, 0012 (health, "Never"), 0013 (key selection); `docs/architecture.md` local targets;
 `src/AzCfg.Infrastructure/Local/*Target.cs`, `GitTrackedSettingsReader.cs`.
+**Carried over from S1:** the Compare **Matrix** table (not `KeyTreeGrid`) has no resize/column chooser; the inspector
+width is persisted but has no drag handle (`Components/Common/InspectorPane`); the "shared" badge in the selected
+project's panel is not a link (the explorer's `azcfg.json` row is). S1's layout store, `SourceFilter` and
+`WorkbenchNavigator.OpenProject(source:)` are what S2c's file rows build on.
 
 **Step 0 (orchestrator): ADR 0017 "Values in tracked appsettings files, configuration layers, target conventions"** —
 supersedes the "never write tracked `appsettings*.json`" line of the backlog; the security rule "secrets are never

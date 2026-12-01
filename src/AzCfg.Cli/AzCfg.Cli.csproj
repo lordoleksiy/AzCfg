@@ -12,10 +12,10 @@
     <JSModuleManifestRelativePath>$(AssemblyName).modules.json</JSModuleManifestRelativePath>
     <ToolCommandName>azcfg</ToolCommandName>
     <PackageId>AzCfg</PackageId>
-    <Version>0.7.2</Version>
+    <Version>0.8.0</Version>
     <Description>Local manager for Azure App Configuration and Key Vault: sync configs with local files and edit them as JSON.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>0.7.2: fixed azcfg ui showing only the background when connected to Azure (startup deadlock). See https://github.com/lordoleksiy/AzCfg/blob/master/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>0.8.0: azcfg ui - filter projects in the explorer, highlighted sync target files that open Browse for that file, resizable and optional key grid columns (Source column and filter), remembered layout. See https://github.com/lordoleksiy/AzCfg/blob/master/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>
