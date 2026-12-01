@@ -46,4 +46,16 @@ public sealed class WorkbenchNavigatorTests
         Assert.Equal([TabKind.Settings, TabKind.Welcome], _tabs.Tabs.Select(t => t.Descriptor.Kind));
         Assert.Equal(_tabs.Tabs[0].Id, _tabs.ActiveId);
     }
+
+    [Fact]
+    public void OpenProject_WithSource_SwitchesToBrowseAndSetsSourceFilter()
+    {
+        var node = Node("Crm");
+        _workspace.SetTree(new WorkspaceTree("C:/src", [], [node]));
+        var navigator = Navigator();
+        navigator.OpenProject(node.Id, mode: ProjectMode.Compare);
+        navigator.OpenProject(node.Id, source: "local.settings.json");
+        Assert.True(_sessions.TryGet(node.Id, out var session));
+        Assert.Equal((ProjectMode.Browse, "local.settings.json"), (session.Mode, session.SourceFilter));
+    }
 }
