@@ -14,4 +14,10 @@ public enum LocalTargetKind
     /// nested JSON is forbidden for this kind. Designed in contracts, not implemented in MVP.
     /// </summary>
     LocalSettings,
+
+    /// <summary>
+    /// A git-tracked (or trackable) <c>appsettings.json</c> / <c>appsettings.{Name}.json</c> next to the project, nested JSON,
+    /// <b>values only</b>: never safe for secrets, patched in place with managed keys only (ADR 0017 D1, D3, D4).
+    /// </summary>
+    AppSettings,
 }
