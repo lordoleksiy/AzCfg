@@ -1,4 +1,6 @@
+using AzCfg.Ui.Application.Layout;
 using AzCfg.Ui.Features.Platform;
+using AzCfg.Ui.Tests.Components.KeyTree;
 
 namespace AzCfg.Ui.Tests.Features.Platform;
 
@@ -65,5 +67,45 @@ public sealed class LayoutStateTests
         layout.ToggleSidebar();
         layout.SetInspectorWidth(300);
         Assert.Equal(2, raised);
+    }
+
+    [Fact]
+    public async Task LoadAsync_AppliesSavedWidthsClampedAndRaisesChanged()
+    {
+        var store = new FakeLayoutStore { Layout = UiLayout.Empty.WithSidebarWidth(320).WithInspectorWidth(9999) };
+        var layout = new LayoutState(store);
+        var raised = 0;
+        layout.Changed += () => raised++;
+        await layout.LoadAsync(CancellationToken.None);
+        Assert.Equal((320, LayoutState.InspectorMax), (layout.SidebarWidth, layout.InspectorWidth));
+        Assert.Equal(1, raised);
+        Assert.Equal(0, store.Updates);
+    }
+
+    [Fact]
+    public async Task LoadAsync_NothingSaved_KeepsDefaults()
+    {
+        var layout = new LayoutState(new FakeLayoutStore());
+        await layout.LoadAsync(CancellationToken.None);
+        Assert.Equal((280, 340), (layout.SidebarWidth, layout.InspectorWidth));
+    }
+
+    [Fact]
+    public void SetWidths_SaveTheClampedValues()
+    {
+        var store = new FakeLayoutStore();
+        var layout = new LayoutState(store);
+        layout.SetSidebarWidth(9999);
+        layout.SetInspectorWidth(300);
+        Assert.Equal((LayoutState.SidebarMax, 300), (store.Layout.SidebarWidth, store.Layout.InspectorWidth));
+    }
+
+    [Fact]
+    public void SetWidth_Unchanged_DoesNotSave()
+    {
+        var store = new FakeLayoutStore();
+        var layout = new LayoutState(store);
+        layout.SetSidebarWidth(280);
+        Assert.Equal(0, store.Updates);
     }
 }

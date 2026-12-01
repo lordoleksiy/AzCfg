@@ -1,13 +1,29 @@
 using AzCfg.Ui.Application.Environments;
+using AzCfg.Ui.Application.Layout;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Components.Layout;
+using AzCfg.Ui.Tests.Components.KeyTree;
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 
 namespace AzCfg.Ui.Tests.Components.Layout;
 
 public sealed class WorkbenchTests : WorkbenchContext
 {
+    [Fact]
+    public void Render_RestoresSavedSidebarAndInspectorWidths()
+    {
+        Services.AddSingleton<ILayoutStore>(new FakeLayoutStore { Layout = UiLayout.Empty.WithSidebarWidth(360).WithInspectorWidth(420) });
+        var cut = Render<Workbench>();
+        cut.WaitForAssertion(() =>
+        {
+            var style = cut.Find(".az-workbench").GetAttribute("style") ?? string.Empty;
+            Assert.Contains("--az-sidebar-w: 360px", style, StringComparison.Ordinal);
+            Assert.Contains("--az-inspector-w: 420px", style, StringComparison.Ordinal);
+        });
+    }
+
     [Fact]
     public void Render_WithRegistrations_ShowsSectionStatusItemAndWelcomeTab()
     {

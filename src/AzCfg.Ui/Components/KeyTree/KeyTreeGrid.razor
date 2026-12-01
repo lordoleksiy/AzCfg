@@ -1,13 +1,25 @@
 @using Microsoft.AspNetCore.Components.Web.Virtualization
 @typeparam TRow where TRow : class
+@implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<div class="az-keytree" role="treegrid" aria-label="@AriaLabel" style="--az-keytree-cols: @GridColumns">
-    <div class="az-keytree-header" role="row">
-        <div class="az-keytree-cell" role="columnheader">@KeyHeader</div>
-        @foreach (var column in Columns)
+<div class="az-keytree" role="treegrid" aria-label="@AriaLabel" style="--az-keytree-cols: @GridColumns" @ref="_root">
+    <div class="az-keytree-header" role="row" title="Right-click to choose columns" @oncontextmenu="OpenChooser" @oncontextmenu:preventDefault="true">
+        <div class="az-keytree-cell az-keytree-headcell" role="columnheader" data-track="@KeyTrack">
+            <span class="az-keytree-title">@KeyHeader</span>
+            <span class="az-keytree-resize" data-column="@KeyHeader" data-min="@KeyMinWidth" title="Drag to resize, double-click to reset"
+                  @ondblclick="() => ResetColumnAsync(KeyHeader)" @onclick:stopPropagation="true"></span>
+        </div>
+        @foreach (var column in _visible)
         {
-            <div class="az-keytree-cell" role="columnheader">@column.Title</div>
+            <div class="az-keytree-cell az-keytree-headcell" role="columnheader" data-track="@Track(column)">
+                <span class="az-keytree-title">@column.Title</span>
+                @if (column.IsConfigurable)
+                {
+                    <span class="az-keytree-resize" data-column="@column.LayoutKey" data-min="@ColumnMinWidth" title="Drag to resize, double-click to reset"
+                          @ondblclick="() => ResetColumnAsync(column.LayoutKey)" @onclick:stopPropagation="true"></span>
+                }
+            </div>
         }
     </div>
     <div class="az-keytree-body">
@@ -45,113 +57,30 @@
                         <span class="az-keytree-count">@row.Count</span>
                     }
                 </div>
-                @foreach (var column in Columns)
+                @foreach (var column in _visible)
                 {
                     <div class="az-keytree-cell" role="gridcell">@column.Cell(row)</div>
                 }
             </div>
         </Virtualize>
     </div>
-</div>
-
-@code {
-    private KeyTreeRow<TRow>[] _rows = [];
-    private bool _focusPending;
-
-    [Parameter, EditorRequired] public KeyTreeModel<TRow> Model { get; set; } = default!;
-
-    /// <summary>Columns after the key column.</summary>
-    [Parameter] public IReadOnlyList<KeyTreeColumn<TRow>> Columns { get; set; } = [];
-
-    [Parameter] public string KeyHeader { get; set; } = "Key";
-
-    [Parameter] public string AriaLabel { get; set; } = "Keys";
-
-    /// <summary>Path of the selected row.</summary>
-    [Parameter] public string? SelectedPath { get; set; }
-
-    [Parameter] public EventCallback<string?> SelectedPathChanged { get; set; }
-
-    /// <summary>Raised with the row on double-click and on Enter.</summary>
-    [Parameter] public EventCallback<KeyTreeRow<TRow>> OnActivate { get; set; }
-
-    /// <summary>Highlights matches of this text in key names.</summary>
-    [Parameter] public string? HighlightText { get; set; }
-
-    private string GridColumns => string.Join(' ', Columns.Select(c => c.Width).Prepend("minmax(240px, 1.2fr)"));
-
-    protected override void OnParametersSet() => _rows = [.. Model.Flatten()];
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    @if (_chooser is { } at)
     {
-        if (_focusPending && SelectedPath is not null)
-        {
-            _focusPending = false;
-            var selector = $"[data-path=\"{SelectedPath.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"]";
-            await using var element = await JS.InvokeAsync<IJSObjectReference>("document.querySelector", selector);
-            if (element is not null)
+        <div class="az-keytree-menu-backdrop" @onclick="CloseChooser" @oncontextmenu="CloseChooser" @oncontextmenu:preventDefault="true"></div>
+        <div class="az-keytree-menu" role="menu" aria-label="Columns" style="left: @((int)at.X)px; top: @((int)at.Y)px">
+            @foreach (var column in Columns.Where(c => c.IsConfigurable))
             {
-                await element.InvokeVoidAsync("focus");
+                var visible = IsVisible(column);
+                <button type="button" role="menuitemcheckbox" aria-checked="@(visible ? "true" : "false")" @onclick="() => ToggleColumnAsync(column)">
+                    <span class="az-keytree-check">
+                        @if (visible)
+                        {
+                            <FluentIcon Value="@(new Icons.Regular.Size16.Checkmark())" />
+                        }
+                    </span>
+                    @column.Title
+                </button>
             }
-        }
+        </div>
     }
-
-    private async Task SelectAsync(KeyTreeRow<TRow> row, bool focus = false)
-    {
-        SelectedPath = row.Path;
-        _focusPending = focus;
-        await SelectedPathChanged.InvokeAsync(row.Path);
-    }
-
-    private void Toggle(KeyTreeRow<TRow> row)
-    {
-        Model.Toggle(row.Path);
-        _rows = [.. Model.Flatten()];
-    }
-
-    private async Task OnKeyDownAsync(KeyboardEventArgs e, KeyTreeRow<TRow> row)
-    {
-        switch (e.Key)
-        {
-            case "ArrowDown":
-                await MoveAsync(row, 1);
-                break;
-            case "ArrowUp":
-                await MoveAsync(row, -1);
-                break;
-            case "ArrowRight" when row.HasChildren && !row.IsExpanded:
-                Toggle(row);
-                break;
-            case "ArrowRight" when row.HasChildren:
-                await MoveAsync(row, 1);
-                break;
-            case "ArrowLeft" when row.HasChildren && row.IsExpanded:
-                Toggle(row);
-                break;
-            case "ArrowLeft":
-                await MoveToParentAsync(row);
-                break;
-            case "Enter":
-                await OnActivate.InvokeAsync(row);
-                break;
-        }
-    }
-
-    private async Task MoveAsync(KeyTreeRow<TRow> from, int delta)
-    {
-        var index = Array.FindIndex(_rows, r => r.Path == from.Path) + delta;
-        if (index >= 0 && index < _rows.Length)
-        {
-            await SelectAsync(_rows[index], focus: true);
-        }
-    }
-
-    private async Task MoveToParentAsync(KeyTreeRow<TRow> row)
-    {
-        var cut = row.Path.LastIndexOf(':');
-        if (cut > 0 && _rows.FirstOrDefault(r => r.Path == row.Path[..cut]) is { } parent)
-        {
-            await SelectAsync(parent, focus: true);
-        }
-    }
-}
+</div>

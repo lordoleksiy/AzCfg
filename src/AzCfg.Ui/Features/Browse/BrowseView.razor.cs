@@ -50,7 +50,7 @@ public sealed partial class BrowseView : IDisposable
     private IReadOnlyList<ConfigRow> _rows = [];
     private IReadOnlyDictionary<DraftKey, PendingEdit?> _pending = new Dictionary<DraftKey, PendingEdit?>();
     private KeyTreeModel<ConfigRow>? _model;
-    private (IReadOnlyList<ConfigRow> Rows, ConfigFilter Filter)? _modelSource;
+    private (IReadOnlyList<ConfigRow> Rows, ConfigFilter Filter, string? Source)? _modelSource;
     private ConfigurationView? _jsonView;
     private string _remoteJson = string.Empty;
     private string _localJson = string.Empty;
@@ -207,10 +207,11 @@ public sealed partial class BrowseView : IDisposable
     /// <summary>The tree of the filtered rows (rebuilt only when rows or filter change); null when nothing matches.</summary>
     private KeyTreeModel<ConfigRow>? Model()
     {
-        var source = (_rows, Session.Filter);
+        var sourceFilter = _rowsView is { IsRemoteOnly: false } ? Session.SourceFilter : null;
+        var source = (_rows, Session.Filter, sourceFilter);
         if (_model is null || !source.Equals(_modelSource))
         {
-            var filtered = ConfigFilters.Apply(_rows, Session.Filter);
+            var filtered = ConfigFilters.Apply(_rows, Session.Filter).Where(r => LocalSources.Matches(r.Local, sourceFilter)).ToList();
             _model = filtered.Count == 0
                 ? null
                 : new KeyTreeModel<ConfigRow>(filtered, r => r.Key, r => r.Status is not null and not DiffKind.Unchanged, initiallyExpanded: true);
@@ -306,6 +307,21 @@ public sealed partial class BrowseView : IDisposable
         "global" => ConfigScope.Global,
         _ => null,
     };
+
+    /// <summary>The project's bound local targets (values, then secrets; deduped) plus the current filter when it names another source.</summary>
+    private IReadOnlyList<string> SourceOptions(ProjectBinding binding)
+    {
+        IEnumerable<string> sources = [LocalSources.Of(binding.ValuesTarget.Kind), LocalSources.Of(binding.SecretsTarget.Kind)];
+        if (Session.SourceFilter is { } current)
+        {
+            sources = sources.Append(current);
+        }
+
+        return [.. sources.Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private void SetSource(ChangeEventArgs e) =>
+        Session.SetSourceFilter(e.Value as string is { Length: > 0 } source ? source : null);
 
     private void ToggleChanged() => Session.SetFilter(Session.Filter with { ChangedOnly = !Session.Filter.ChangedOnly });
 

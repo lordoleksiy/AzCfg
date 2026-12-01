@@ -2,6 +2,7 @@ using AzCfg.Core.Model;
 using AzCfg.Core.Sync;
 using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Environments;
+using AzCfg.Ui.Application.Layout;
 using AzCfg.Ui.Application.Operations;
 using AzCfg.Ui.Application.Security;
 using AzCfg.Ui.Application.State;
@@ -9,6 +10,7 @@ using AzCfg.Ui.Application.Workspace;
 using AzCfg.Ui.Features.Compare;
 using AzCfg.Ui.Features.Platform;
 using AzCfg.Ui.Shared;
+using AzCfg.Ui.Tests.Components.KeyTree;
 using AzCfg.Ui.Tests.Features.Compare.Fakes;
 using AzCfg.Ui.Tests.Support;
 using Bunit;
@@ -31,6 +33,7 @@ public sealed class CompareViewTests : UiTestContext
     private readonly WorkspaceState _workspace = new();
     private readonly ProjectSession _session;
     private readonly RecordingDraftService _drafts;
+    private readonly FakeLayoutStore _layout = new();
 
     public CompareViewTests()
     {
@@ -38,6 +41,7 @@ public sealed class CompareViewTests : UiTestContext
         Services.AddSingleton<IOperationRunner>(_runner);
         Services.AddSingleton(_workspace);
         Services.AddScoped<LayoutState>();
+        Services.AddSingleton<ILayoutStore>(_layout);
         _drafts = CompareCopyServices.Add(Services);
         Providers = Render<FluentProviders>();
         var node = Node(Binding("dev"));
@@ -75,6 +79,18 @@ public sealed class CompareViewTests : UiTestContext
 
     private static void ClickButton(IRenderedComponent<CompareView> cut, string text) =>
         cut.FindAll("fluent-button").First(b => b.TextContent.Trim() == text).Click();
+
+    [Fact]
+    public void Tree_UsesTheCompareGridLayout()
+    {
+        _layout.Layout = UiLayout.Empty.WithColumn("compare", "Result", new ColumnLayout(null, Visible: false))
+            .WithColumn("compare", "Key", new ColumnLayout(300));
+        var cut = RenderView();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".az-keytree-header")));
+        var headers = cut.FindAll(".az-keytree-header [role=columnheader]").Select(h => h.TextContent.Trim()).ToList();
+        Assert.DoesNotContain("Result", headers);
+        Assert.Contains("300px", cut.Find(".az-keytree").GetAttribute("style"), StringComparison.Ordinal);
+    }
 
     [Fact]
     public void AddCompareFeature_RegistersTheCompareMode()

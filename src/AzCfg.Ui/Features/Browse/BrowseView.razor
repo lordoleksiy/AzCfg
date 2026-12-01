@@ -39,6 +39,25 @@
                 <option value="service" selected="@(filter.Scope == ConfigScope.Service)">Service</option>
                 <option value="global" selected="@(filter.Scope == ConfigScope.Global)">Global</option>
             </select>
+            @if (!remoteOnly)
+            {
+                <select class="az-input az-browse-scope" aria-label="Source" title="Local source" @onchange="SetSource">
+                    <option value="" selected="@(Session.SourceFilter is null)">All</option>
+                    @foreach (var source in SourceOptions(binding))
+                    {
+                        <option value="@source" selected="@(string.Equals(source, Session.SourceFilter, StringComparison.OrdinalIgnoreCase))">@source</option>
+                    }
+                </select>
+                @if (Session.SourceFilter is { } sourceFilter)
+                {
+                    <span class="az-browse-chip" title="Only keys whose local value comes from @sourceFilter">
+                        <span class="az-mono">@sourceFilter</span>
+                        <button type="button" class="az-browse-chip-remove" aria-label="Clear source filter" @onclick="() => Session.SetSourceFilter(null)">
+                            <FluentIcon Value="@(new Icons.Regular.Size16.Dismiss())" />
+                        </button>
+                    </span>
+                }
+            }
             @if (!Session.JsonView)
             {
                 <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" Title="Expand all" OnClick="ExpandAll">Expand</FluentButton>
@@ -116,7 +135,7 @@
                     }
                     else if (Model() is { } model)
                     {
-                        <KeyTreeGrid TRow="ConfigRow" Model="model" Columns="Columns(view, env)" AriaLabel="Keys" HighlightText="@filter.Text"
+                        <KeyTreeGrid TRow="ConfigRow" Model="model" Columns="Columns(view, env)" GridId="@(view.IsRemoteOnly ? "browse-remote" : "browse")" AriaLabel="Keys" HighlightText="@filter.Text"
                                      SelectedPath="@Session.SelectedKey" SelectedPathChanged="Session.Select" OnActivate="ActivateAsync" />
                     }
                     else
@@ -169,14 +188,15 @@
         view.IsRemoteOnly
             ?
             [
-                new($"Azure · {env.Name}", "minmax(180px, 1.4fr)", AzureCell(view)),
+                new($"Azure · {env.Name}", "minmax(180px, 1.4fr)", AzureCell(view), Key: "Azure"),
                 new("Status", "48px", StatusCell),
                 new(string.Empty, "32px", ActionsCell),
             ]
             :
             [
                 new("Local", "minmax(140px, 1fr)", LocalCell),
-                new($"Azure · {env.Name}", "minmax(160px, 1fr)", AzureCell(view)),
+                new("Source", "minmax(110px, 0.6fr)", SourceCell, DefaultVisible: false),
+                new($"Azure · {env.Name}", "minmax(160px, 1fr)", AzureCell(view), Key: "Azure"),
                 new("Status", "110px", StatusCell),
                 new(string.Empty, "32px", ActionsCell),
             ];
@@ -202,6 +222,14 @@
                         <span class="az-browse-badge" title="Marked //@@global in the local file">global</span>
                     }
                 </span>
+            }
+        </text>;
+
+    private RenderFragment<KeyTreeRow<ConfigRow>> SourceCell => row =>
+        @<text>
+            @if (row.Item is { Local: { } local } item)
+            {
+                <span class="az-browse-cell az-browse-sourcename" @oncontextmenu="e => OpenMenu(e, item)" @oncontextmenu:preventDefault="true">@LocalSources.Of(local.Source.Kind)</span>
             }
         </text>;
 
