@@ -380,4 +380,34 @@ public class ManifestSerializerTests
         Assert.Contains("/repo/azcfg.json", withPath.Message, StringComparison.Ordinal);
         Assert.Same(ex, withPath.InnerException);
     }
+
+    [Fact]
+    public void RoundTrip_WithFile_PreservesFile()
+    {
+        var original = Manifest() with { Values = new ManifestTarget("appsettings", "src/Orders.Api/Orders.Api.csproj", "appsettings.Development.json") };
+
+        var json = ManifestSerializer.Serialize(original);
+
+        Assert.Contains("\"file\": \"appsettings.Development.json\"", json, StringComparison.Ordinal);
+        Assert.Equal(original.Values, ManifestSerializer.Deserialize(json).Values);
+    }
+
+    [Fact]
+    public void Serialize_WithoutFile_OmitsFile()
+    {
+        Assert.DoesNotContain("\"file\"", ManifestSerializer.Serialize(Manifest()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Deserialize_NonStringFile_IsSchemaError()
+    {
+        const string json = """
+            { "schemaVersion": 1, "service": "orders-api",
+              "values": { "target": "appsettings", "project": "a.csproj", "file": 1 },
+              "secrets": { "target": "user-secrets", "project": "a.csproj" } }
+            """;
+
+        var error = Assert.Single(Assert.Throws<ManifestException>(() => ManifestSerializer.Deserialize(json)).Errors);
+        Assert.Equal("values.file", error.Field);
+    }
 }
