@@ -23,6 +23,7 @@ public static class CommandIds
     public const string EditorFormat = "editor.format";
     public const string WorkspaceOpenFolder = "workspace.openFolder";
     public const string WorkspaceRefresh = "workspace.refresh";
+    public const string WorkspaceFilter = "workspace.filter";
     public const string ProjectBind = "project.bind";
     public const string ProjectSettings = "project.settings";
     public const string ProjectShare = "project.share";

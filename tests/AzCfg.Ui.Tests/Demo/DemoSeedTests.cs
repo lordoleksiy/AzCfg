@@ -94,13 +94,25 @@ public sealed class DemoSeedTests
         Assert.True(File.Exists(Path.Combine(demo.OrdersApiFolder, "appsettings.json")));
         var projects = await new CsprojDetector().DetectAsync(shop, CancellationToken.None);
         Assert.Equal(
-            [("Billing.Worker", false), ("Orders.Api", false), ("Orders.Functions", false), ("Orders.Tests", true), ("Shop.Contracts", true)],
+            [("Admin.Cli", false), ("Admin.Core", true), ("Billing.Worker", false), ("Orders.Api", false), ("Orders.Functions", false), ("Orders.Tests", true), ("Shop.Contracts", true)],
             projects.Select(p => (p.Name, p.IsLibrary)).Order());
         Assert.NotNull(projects.Single(p => p.Name == "Orders.Api").UserSecretsId);
         Assert.True(projects.Single(p => p.Name == "Orders.Functions").IsAzureFunctions);
         Assert.True(File.Exists(Path.Combine(shop, "src", "Orders.Functions", "local.settings.json")));
         Assert.Contains("tests", projects.Single(p => p.Name == "Orders.Tests").CsprojPath);
         Assert.DoesNotContain("Orders.Tests", await File.ReadAllTextAsync(Path.Combine(shop, "Shop.slnx")));
+    }
+
+    [Fact]
+    public async Task Full_WritesASecondSolutionForTheExplorerFilter()
+    {
+        await using var demo = await DemoApp.StartAsync("--demo");
+
+        var scan = await new WorkspaceScanner(new CsprojDetector()).ScanAsync(demo.Location.Workspace, CancellationToken.None);
+
+        Assert.Equal(["Admin", "Shop"], scan.Solutions.Select(s => s.Name).Order());
+        var admin = scan.Solutions.Single(s => s.Name == "Admin");
+        Assert.Equal(["Admin.Cli", "Admin.Core"], admin.ProjectPaths.Select(Path.GetFileNameWithoutExtension).Order());
     }
 
     [Fact]

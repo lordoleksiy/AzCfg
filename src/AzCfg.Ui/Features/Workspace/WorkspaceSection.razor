@@ -15,16 +15,36 @@
         </FluentButton>
     </div>
 
-    @if (Workspace.Tree is not { } tree)
+    @if (Workspace.Tree is not { } fullTree)
     {
         <EmptyState Text="Open a folder to start" ActionText="Open…" OnAction="() => Commands.ExecuteAsync(CommandIds.WorkspaceOpenFolder)" />
     }
-    else if (tree.Solutions.Count == 0 && tree.LooseProjects.Count == 0)
+    else if (fullTree.Solutions.Count == 0 && fullTree.LooseProjects.Count == 0)
     {
         <EmptyState Text="No .NET projects in this folder" />
     }
     else
     {
+        var tree = WorkspaceTreeFilter.Apply(fullTree, _filter);
+        <div class="az-ws-filterbar">
+            <input class="az-input az-ws-filter" placeholder="Filter projects" aria-label="Filter projects" value="@_filter.Text"
+                   @ref="_filterInput" @oninput="OnFilterInputAsync" @onkeydown="OnFilterKeyDownAsync" />
+            <div class="az-ws-chips">
+                <FluentButton Appearance="@ChipAppearance(_filter.AppsOnly)" Size="ButtonSize.Small" aria-pressed="@Pressed(_filter.AppsOnly)"
+                              Title="Hide class libraries and test projects" OnClick="() => SetFilterAsync(_filter with { AppsOnly = !_filter.AppsOnly })">Apps</FluentButton>
+                <FluentButton Appearance="@ChipAppearance(_filter.BoundOnly)" Size="ButtonSize.Small" aria-pressed="@Pressed(_filter.BoundOnly)"
+                              Title="Only projects bound to a service" OnClick="() => SetFilterAsync(_filter with { BoundOnly = !_filter.BoundOnly })">Bound</FluentButton>
+                <FluentButton Appearance="@ChipAppearance(_filter.SharedOnly)" Size="ButtonSize.Small" aria-pressed="@Pressed(_filter.SharedOnly)"
+                              Title="Only projects shared via azcfg.json" OnClick="() => SetFilterAsync(_filter with { SharedOnly = !_filter.SharedOnly })">Shared</FluentButton>
+            </div>
+        </div>
+
+        @if (tree.Solutions.Count == 0 && tree.LooseProjects.Count == 0)
+        {
+            <EmptyState Text="@NoMatchText" ActionText="Clear" OnAction="() => SetFilterAsync(ExplorerFilter.None)" />
+        }
+        else
+        {
         <FluentTreeView @key="_generation">
             @foreach (var solution in tree.Solutions)
             {
@@ -47,6 +67,7 @@
                 </FluentTreeItem>
             }
         </FluentTreeView>
+        }
     }
 
     @if (SelectedNode is { } selected)
@@ -96,7 +117,14 @@
                          SelectedChanged="selected => OnProjectSelected(node, selected)">
             @foreach (var file in node.Project.ConfigFiles)
             {
-                <FluentTreeItem Text="@FileText(node, file)" IconStart="@FileIcon(file)" title="@file.Path" />
+                var roles = Roles(node, file);
+                <FluentTreeItem Text="@FileText(node, file)" IconStart="@FileIcon(file)" title="@file.Path" Class="@(roles.Count > 0 ? "az-ws-target" : null)"
+                                SelectedChanged="selected => OnFileSelected(node, file, selected)">
+                    @foreach (var role in roles)
+                    {
+                        <span class="az-ws-role">@role</span>
+                    }
+                </FluentTreeItem>
             }
         </FluentTreeItem>;
 }

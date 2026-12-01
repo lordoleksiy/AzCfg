@@ -1,6 +1,7 @@
 using AzCfg.Core.Environments;
 using AzCfg.Core.UseCases;
 using AzCfg.Ui.Application.Environments;
+using AzCfg.Ui.Application.Layout;
 using AzCfg.Ui.Application.Operations;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Sync;
@@ -38,6 +39,7 @@ public abstract class ShellContext : UiTestContext
         Services.AddSingleton<IProjectSettingsService>(ProjectSettings);
         Services.AddSingleton<ISyncWorkflowService>(Sync);
         Services.AddSingleton<IActivationFlow>(Activation);
+        Services.AddSingleton<ILayoutStore>(LayoutStore);
         Services.AddScoped<WorkspaceState>();
         Services.AddScoped<ProjectSessions>();
         Services.AddScoped<ProtectedUnlockState>();
@@ -70,6 +72,8 @@ public abstract class ShellContext : UiTestContext
     internal FakeSyncWorkflowService Sync { get; } = new();
 
     internal FakeActivationFlow Activation { get; } = new();
+
+    internal FakeLayoutStore LayoutStore { get; } = new();
 
     protected WorkspaceState Workspace => Services.GetRequiredService<WorkspaceState>();
 

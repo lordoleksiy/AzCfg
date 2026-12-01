@@ -1,10 +1,14 @@
 using AzCfg.Core.Model;
 using AzCfg.Core.Sync;
+using AzCfg.Ui.Application.Configuration;
+using AzCfg.Ui.Application.Layout;
 using AzCfg.Ui.Application.Operations;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Workspace;
+using AzCfg.Ui.Features.Platform;
 using AzCfg.Ui.Shared;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
@@ -19,6 +23,10 @@ namespace AzCfg.Ui.Features.Workspace;
 /// <c>azcfg.json</c> carries the badge "shared (azcfg.json)"; one whose manifest cannot be applied shows "azcfg.json error" (the
 /// reason in its tooltip and the selection panel); one whose binding differs from its <c>azcfg.json</c> shows "azcfg.json changed"
 /// until Apply azcfg.json. The selection panel offers Share with team for a bound project not shared yet.
+/// S1a: the filter box (palette "Filter projects", <c>Esc</c> clears) and chips Apps · Bound · Shared narrow the tree
+/// (<see cref="WorkspaceTreeFilter"/>) and are saved per workspace root through <see cref="ILayoutStore"/>; the applying
+/// <c>azcfg.json</c> is a row of each project; bound target files are accented with <c>values</c>/<c>secrets</c> badges and open the
+/// project in Browse filtered to that source.
 /// </summary>
 public sealed partial class WorkspaceSection : IDisposable
 {
@@ -30,6 +38,13 @@ public sealed partial class WorkspaceSection : IDisposable
     private readonly HashSet<ProjectSession> _hooked = [];
     private string? _root;
     private int _generation;
+    private ExplorerFilter _filter = ExplorerFilter.None;
+    private ElementReference _filterInput;
+    private IDisposable? _filterCommand;
+
+    [Inject] private ILayoutStore Layouts { get; set; } = default!;
+
+    [Inject] private LayoutState Layout { get; set; } = default!;
 
     [Inject] private WorkspaceState Workspace { get; set; } = default!;
 
@@ -53,20 +68,30 @@ public sealed partial class WorkspaceSection : IDisposable
 
     private ProjectNode? SelectedNode => Workspace.SelectedProjectId is { } id ? Workspace.FindProject(id) : null;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         Workspace.Changed += OnChanged;
         Sessions.Changed += OnChanged;
         Runner.Changed += OnChanged;
-        Prepare();
+        _filterCommand = Commands.Register(new UiCommand(CommandIds.WorkspaceFilter, "Filter projects", "Workspace",
+            KeyBindings.ShortcutOf(CommandIds.WorkspaceFilter), FocusFilterAsync, () => Workspace.Tree is not null));
+        if (Prepare())
+        {
+            await RestoreFilterAsync();
+        }
     }
 
-    /// <summary>A newly opened folder starts with its solutions expanded; sessions of the tree's projects are watched for counters.</summary>
-    private void Prepare()
+    /// <summary>
+    /// A newly opened folder starts with its solutions expanded and its saved explorer filter (restored by the caller when this returns
+    /// <c>true</c>); sessions of the tree's projects are watched for counters.
+    /// </summary>
+    private bool Prepare()
     {
+        var opened = false;
         if (Workspace.Tree is { } tree && tree.RootPath != _root)
         {
             _root = tree.RootPath;
+            _filter = ExplorerFilter.None;
             _open.Clear();
             foreach (var solution in tree.Solutions)
             {
@@ -75,6 +100,7 @@ public sealed partial class WorkspaceSection : IDisposable
 
             _open.Add(LooseId);
             _generation++;
+            opened = true;
         }
 
         foreach (var node in AllProjects())
@@ -84,7 +110,55 @@ public sealed partial class WorkspaceSection : IDisposable
                 session.Changed += OnChanged;
             }
         }
+
+        return opened;
     }
+
+    private async Task RestoreFilterAsync()
+    {
+        if (_root is not { } root)
+        {
+            return;
+        }
+
+        var layout = await Layouts.LoadAsync(CancellationToken.None);
+        if (root == _root)
+        {
+            _filter = layout.ExplorerFor(root);
+        }
+    }
+
+    private async Task SetFilterAsync(ExplorerFilter filter)
+    {
+        _filter = filter;
+        if (_root is { } root)
+        {
+            await Layouts.UpdateAsync(layout => layout.WithExplorer(root, filter), CancellationToken.None);
+        }
+    }
+
+    private Task OnFilterInputAsync(ChangeEventArgs e) =>
+        SetFilterAsync(_filter with { Text = e.Value as string is { Length: > 0 } text ? text : null });
+
+    private Task OnFilterKeyDownAsync(KeyboardEventArgs e) =>
+        e.Key == "Escape" && _filter.Text is not null ? SetFilterAsync(_filter with { Text = null }) : Task.CompletedTask;
+
+    private async Task FocusFilterAsync()
+    {
+        if (!Layout.SidebarVisible)
+        {
+            Layout.ToggleSidebar();
+        }
+
+        await InvokeAsync(StateHasChanged);
+        await _filterInput.FocusAsync();
+    }
+
+    private string NoMatchText => string.IsNullOrWhiteSpace(_filter.Text) ? "No projects match the filter" : $"No projects match ‘{_filter.Text.Trim()}’";
+
+    private static ButtonAppearance ChipAppearance(bool on) => on ? ButtonAppearance.Primary : ButtonAppearance.Outline;
+
+    private static string Pressed(bool on) => on ? "true" : "false";
 
     private IEnumerable<ProjectNode> AllProjects() =>
         Workspace.Tree is { } tree ? tree.Solutions.SelectMany(s => s.Projects).Concat(tree.LooseProjects) : [];
@@ -170,10 +244,32 @@ public sealed partial class WorkspaceSection : IDisposable
             : tip;
     }
 
+    /// <summary>
+    /// The file name (<c>user-secrets</c> for the secrets store); the manifest by its path relative to the project folder plus
+    /// "shared" when it names this project.
+    /// </summary>
     private static string FileText(ProjectNode node, ConfigFileInfo file)
     {
-        var name = file.Kind == ConfigFileKind.UserSecrets ? "user-secrets" : Path.GetFileName(file.Path);
-        var roles = new List<string>();
+        var name = file.Kind switch
+        {
+            ConfigFileKind.UserSecrets => "user-secrets",
+            ConfigFileKind.Manifest => ManifestText(node, file),
+            _ => Path.GetFileName(file.Path),
+        };
+        return $"{name}{(file.Exists ? string.Empty : " (not created)")}";
+    }
+
+    private static string ManifestText(ProjectNode node, ConfigFileInfo file)
+    {
+        var projectDir = Path.GetDirectoryName(node.Project.Project.CsprojPath) ?? string.Empty;
+        var relative = Path.GetRelativePath(projectDir, file.Path).Replace('\\', '/');
+        return node.IsShared ? $"{relative} · shared" : relative;
+    }
+
+    /// <summary>"values" and/or "secrets" when the file is a bound local target of the project; empty otherwise.</summary>
+    private static List<string> Roles(ProjectNode node, ConfigFileInfo file)
+    {
+        var roles = new List<string>(2);
         if (node.Binding is { } binding && TargetKind(file.Kind) is { } kind)
         {
             if (binding.ValuesTarget.Kind == kind)
@@ -187,12 +283,27 @@ public sealed partial class WorkspaceSection : IDisposable
             }
         }
 
-        return $"{name}{(file.Exists ? string.Empty : " (not created)")}{(roles.Count > 0 ? $" · {string.Join(", ", roles)}" : string.Empty)}";
+        return roles;
     }
 
-    private static Icon FileIcon(ConfigFileInfo file) => file.Kind == ConfigFileKind.UserSecrets
-        ? new Icons.Regular.Size16.Key()
-        : new Icons.Regular.Size16.Document();
+    private static Icon FileIcon(ConfigFileInfo file) => file.Kind switch
+    {
+        ConfigFileKind.UserSecrets => new Icons.Regular.Size16.Key(),
+        ConfigFileKind.Manifest => new Icons.Regular.Size16.Settings(),
+        _ => new Icons.Regular.Size16.Document(),
+    };
+
+    /// <summary>A bound target row opens the project in Browse filtered to that source; other rows are informational.</summary>
+    private void OnFileSelected(ProjectNode node, ConfigFileInfo file, bool selected)
+    {
+        if (!selected || Roles(node, file).Count == 0 || TargetKind(file.Kind) is not { } kind)
+        {
+            return;
+        }
+
+        Workspace.SelectProject(node.Id);
+        Navigator.OpenProject(node.Id, source: LocalSources.Of(kind));
+    }
 
     private static LocalTargetKind? TargetKind(ConfigFileKind kind) => kind switch
     {
@@ -226,14 +337,20 @@ public sealed partial class WorkspaceSection : IDisposable
     private async Task CopyPathAsync(ProjectNode node) =>
         await JS.InvokeVoidAsync("navigator.clipboard.writeText", Path.GetDirectoryName(node.Project.Project.CsprojPath) ?? node.Project.Project.CsprojPath);
 
-    private void OnChanged() => InvokeAsync(() =>
+    private void OnChanged() => InvokeAsync(async () =>
     {
-        Prepare();
+        if (Prepare())
+        {
+            StateHasChanged();
+            await RestoreFilterAsync();
+        }
+
         StateHasChanged();
     });
 
     public void Dispose()
     {
+        _filterCommand?.Dispose();
         Workspace.Changed -= OnChanged;
         Sessions.Changed -= OnChanged;
         Runner.Changed -= OnChanged;

@@ -79,8 +79,8 @@ public sealed class WorkspaceSectionTests : ShellContext
         var cut = Render<WorkspaceSection>();
         var texts = cut.FindComponents<FluentTreeItem>().Select(i => i.Instance.Text!).ToList();
         Assert.Contains("appsettings.json", texts);
-        Assert.Contains("appsettings.local.json · values", texts);
-        Assert.Contains("user-secrets · secrets", texts);
+        Assert.Equal(["values"], Item(cut, "appsettings.local.json").FindAll(".az-ws-role").Select(b => b.TextContent.Trim()));
+        Assert.Equal(["secrets"], Item(cut, "user-secrets").FindAll(".az-ws-role").Select(b => b.TextContent.Trim()));
         var localSettings = Item(cut, "local.settings.json");
         Assert.Equal("local.settings.json", localSettings.Instance.Text);
         Assert.DoesNotContain("read-only", cut.Markup);
@@ -93,7 +93,7 @@ public sealed class WorkspaceSectionTests : ShellContext
         var files = new[] { File("Orders.Api", ConfigFileKind.LocalSettings) };
         SeedTree(Tree([Solution("Shop", Node("Orders.Api", functions, false, files))]));
         var cut = Render<WorkspaceSection>();
-        Assert.Equal("local.settings.json · values", Item(cut, "local.settings.json").Instance.Text);
+        Assert.Equal(["values"], Item(cut, "local.settings.json").FindAll(".az-ws-role").Select(b => b.TextContent.Trim()));
     }
 
     [Fact]

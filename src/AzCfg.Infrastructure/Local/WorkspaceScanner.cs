@@ -11,6 +11,9 @@ namespace AzCfg.Infrastructure.Local;
 /// <see cref="IWorkspaceScanner"/> over the file system: <c>*.sln</c>/<c>*.slnx</c> files (read with SolutionPersistence),
 /// projects from <see cref="IProjectDetector"/> and the well-known config files of each project folder. Directories skipped
 /// by <see cref="CsprojDetector"/> are skipped here too. An unreadable solution is logged and skipped.
+/// The <c>azcfg.json</c> that applies to a project (same walk as <c>FileProjectManifestStore.FindAsync</c>: from the project
+/// folder up to the first git root) is listed as <see cref="ConfigFileKind.Manifest"/> without being parsed; the walk never goes
+/// above the scan root's git root, or above the scan root itself when it is not inside a git repository.
 /// </summary>
 public sealed class WorkspaceScanner(IProjectDetector detector, ILogger<WorkspaceScanner>? logger = null) : IWorkspaceScanner
 {
@@ -31,8 +34,9 @@ public sealed class WorkspaceScanner(IProjectDetector detector, ILogger<Workspac
             }
         }
 
+        var ceiling = GitRootOf(root) ?? root;
         var projects = (await detector.DetectAsync(root, ct))
-            .Select(p => new WorkspaceProject(p, ConfigFilesOf(p)))
+            .Select(p => new WorkspaceProject(p, ConfigFilesOf(p, ceiling)))
             .ToList();
         solutions.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
 
@@ -89,7 +93,45 @@ public sealed class WorkspaceScanner(IProjectDetector detector, ILogger<Workspac
         }
     }
 
-    private static List<ConfigFileInfo> ConfigFilesOf(ProjectInfo project)
+    private static string? GitRootOf(string directory)
+    {
+        for (var dir = directory; dir is not null; dir = Path.GetDirectoryName(dir))
+        {
+            if (IsGitRoot(dir))
+            {
+                return dir;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsGitRoot(string directory)
+    {
+        var git = Path.Combine(directory, ".git");
+        return Directory.Exists(git) || File.Exists(git);
+    }
+
+    private static string? FindManifest(string projectDirectory, string ceiling)
+    {
+        for (var dir = projectDirectory; dir is not null; dir = Path.GetDirectoryName(dir))
+        {
+            var candidate = Path.Combine(dir, IProjectManifestStore.FileName);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            if (IsGitRoot(dir) || string.Equals(dir, ceiling, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private static List<ConfigFileInfo> ConfigFilesOf(ProjectInfo project, string ceiling)
     {
         var dir = Path.GetDirectoryName(project.CsprojPath)!;
         var files = new List<ConfigFileInfo>();
@@ -122,6 +164,11 @@ public sealed class WorkspaceScanner(IProjectDetector detector, ILogger<Workspac
         {
             var secrets = PathHelper.GetSecretsPathFromSecretsId(id);
             files.Add(new ConfigFileInfo(secrets, ConfigFileKind.UserSecrets, null, File.Exists(secrets)));
+        }
+
+        if (FindManifest(dir, ceiling) is { } manifest)
+        {
+            files.Add(new ConfigFileInfo(manifest, ConfigFileKind.Manifest, null, true));
         }
 
         return files;

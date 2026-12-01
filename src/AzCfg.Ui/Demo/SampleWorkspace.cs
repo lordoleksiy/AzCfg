@@ -3,7 +3,8 @@ namespace AzCfg.Ui.Demo;
 /// <summary>
 /// Writes the sample solution <c>Shop</c>: <c>Shop.slnx</c> with <c>src/Orders.Api</c> (Web SDK, user secrets,
 /// <c>appsettings.json</c>), <c>src/Billing.Worker</c> (Worker SDK) and <c>src/Shop.Contracts</c> (library), plus the loose test
-/// project <c>tests/Orders.Tests</c> that is not part of the solution.
+/// project <c>tests/Orders.Tests</c> that is not part of the solution; and the second solution <c>Admin</c>:
+/// <c>Admin.slnx</c> with <c>tools/Admin.Cli</c> (console app) and <c>tools/Admin.Core</c> (library).
 /// </summary>
 public static class SampleWorkspace
 {
@@ -34,6 +35,25 @@ public static class SampleWorkspace
         WriteProject(workspace, "tests/Orders.Tests", "Orders.Tests", "Microsoft.NET.Sdk", "<IsTestProject>true</IsTestProject>", """
             <ProjectReference Include="..\..\src\Orders.Api\Orders.Api.csproj" />
             """, withAppSettings: false);
+        WriteAdminSolution(workspace);
+    }
+
+    /// <summary>The second solution <c>Admin</c> (so the explorer filter has something to narrow): a console app and its library.</summary>
+    private static void WriteAdminSolution(string workspace)
+    {
+        File.WriteAllText(
+            Path.Combine(workspace, "Admin.slnx"),
+            """
+            <Solution>
+              <Project Path="tools/Admin.Cli/Admin.Cli.csproj" />
+              <Project Path="tools/Admin.Core/Admin.Core.csproj" />
+            </Solution>
+
+            """);
+        WriteProject(workspace, "tools/Admin.Cli", "Admin.Cli", "Microsoft.NET.Sdk", "<OutputType>Exe</OutputType>", """
+            <ProjectReference Include="..\Admin.Core\Admin.Core.csproj" />
+            """, withAppSettings: true);
+        WriteProject(workspace, "tools/Admin.Core", "Admin.Core", "Microsoft.NET.Sdk", "", "", withAppSettings: false);
     }
 
     private static void WriteFunctionsSettings(string workspace, string folder)
