@@ -2,7 +2,7 @@
 
 Status: accepted, **amended 2026-11-20 and 2026-11-21** (see «Amendment» and «Amendment 2» at the end): CLI 0.6.0
 ships only the minimal manifest of Amendment 2; most of the model below is deferred. Release renumbered 2026-11-21
-(`docs/cli-roadmap.md` §8.1): the manifest ships as **0.7.0**, after the UI (0.6.0); read «0.6.0» below as 0.7.0.
+(the CLI roadmap analysis, git history): the manifest ships as **0.7.0**, after the UI (0.6.0); read «0.6.0» below as 0.7.0.
 
 ## Context
 - Today AzCfg is zero-config (ADR 0001): everything is auto-detected and the choice is remembered in user state
@@ -185,7 +185,7 @@ ships only the minimal manifest of Amendment 2; most of the model below is defer
 - Release: CLI 0.4.0.
 
 ## Amendment (2026-11-20)
-Decided with the owner after `docs/cli-roadmap.md`; supersedes the conflicting parts above.
+Decided with the owner after the CLI roadmap analysis (git history); supersedes the conflicting parts above.
 - **Order:** the daily-workflow release (ADR 0013, CLI 0.4.0) and the health release (`status --check`, 0.5.0) come
   first. This ADR ships as CLI **0.6.0** (stage 10), via `release/0.6.0` from `master`, before the UI reaches `master`.
 - **Command budget:** no `azcfg validate` command — `ValidateAsync`/`CompareAsync` feed the `HealthReport` shown by
@@ -196,7 +196,7 @@ Decided with the owner after `docs/cli-roadmap.md`; supersedes the conflicting p
 - Unchanged: manifest model and validation, discovery, value-free guarantees, CI/CD model as data only.
 
 ## Amendment 2 (2026-11-21): minimal manifest, no `adopt`
-Decided with the owner after reviewing the remaining scope (`docs/cli-roadmap.md` §8). Supersedes the parts above that
+Decided with the owner after reviewing the remaining scope (the CLI roadmap analysis, git history). Supersedes the parts above that
 conflict with it; the value-free guarantees stay.
 
 **Why.** As amended, 0.6.0 would write a manifest that nothing reads except validation (manifest-driven resolution was a

@@ -1,7 +1,7 @@
 # 0013. CLI daily workflow: `status`, `diff`, key selection, safe `use`
 
-Status: accepted (CLI 0.4.0, stage 8 of `docs/mvp-plan.md`; ships to `master` **before** the UI). Analysis behind it:
-`docs/cli-roadmap.md`.
+Status: accepted (CLI 0.4.0, MVP stage 8; ships to `master` **before** the UI). Analysis behind it:
+the CLI roadmap analysis (git history).
 
 ## Context
 - The everyday loop is «switch env → see what differs → change one or two keys → push/pull them». Today the CLI covers it
@@ -68,7 +68,7 @@ Status: accepted (CLI 0.4.0, stage 8 of `docs/mvp-plan.md`; ships to `master` **
 - No new packages, no new ports.
 
 ## Amendment (CLI 0.5.0): `status --check` — configuration health
-Replaces the rejected `doctor`/`validate` commands (stage 9 of `docs/mvp-plan.md`). No new top-level command.
+Replaces the rejected `doctor`/`validate` commands (MVP stage 9). No new top-level command.
 
 ### Core
 - `IHealthService.CheckAsync(string repoPath, CancellationToken ct) → HealthReport` (`Core/Health`, DI in `AddAzCfg()`).

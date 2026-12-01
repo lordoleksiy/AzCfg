@@ -1,44 +1,25 @@
-# CLI — історія MVP і беклог
+# Backlog (after 0.7.x, not in work)
 
-> **Статус (2026-12-01):** етапи 1–10 виконано й випущено (CLI 0.1.0–0.7.0, історія — `CHANGELOG.md`; рішення — ADR і
-> `docs/architecture.md`). Поточна робота — лише `docs/finalization-plan.md` (0.7.1). Етапи 11–12 нижче — **беклог**:
-> не в роботі, беруться лише за рішенням власника (тоді — окрема сесія оркестратора і ADR).
-> Де текст задачі розходиться з ADR — правильний ADR.
+> Not in work. Scope decided with the owner on 2026-12-01: stable 0.7.x. These stages are taken only on the owner's
+> decision — then as a separate orchestrator session that starts with the ADR task (RP0 / MV0). Where a task here
+> differs from an ADR, the ADR wins. Released history: `CHANGELOG.md`; architecture: `docs/architecture.md`.
 
-Робочий процес: одна гілка `master`; задача = `feature/<id>-<slug>` від `origin/master` → PR у `master` (`/feature`);
-реліз = окремий PR зі зміною `<Version>` (публікує лише він, `--skip-duplicate`). Паралельні агенти — у власних worktree.
+## Why (analysis 2026-11-20, condensed)
+AzCfg can serve third-party .NET teams (App Service / Functions settings, no App Configuration, other key conventions)
+without re-architecture: ports, `ConfigState` + 3-way diff, plan → apply, `SecretString`, `status --check` and the command
+budget are already universal. Three additive generalisations are missing:
+1. **Remote as an abstraction** — ADR 0014 providers, App Service / Function App settings (stage 11, 0.8.0).
+2. **Key layout** instead of the hard-wired `<service>:` / `global:` (ADR 0004 becomes the default of `KeyLayout`).
+3. **Team-level environments** — optional `environments` in `azcfg.json` v2; onboarding «clone → `az login` → `pull`».
 
-## Принципи
-- Логіка живе в трьох сервісах Core (`SetupService`, `ProjectService`, `SyncService`) і статичних хелперах
-  (`KeyMapper`, `ScopeMerger`, `JsonProjection`, `ThreeWayDiff`). Новий клас/порт — лише якщо без нього не можна
-  (межа IO/Azure).
-- Готові бібліотеки замість власного коду, якщо вони є (див. задачі). Пакети — лише через `Directory.Packages.props`.
-- Core тестується на fake-реалізаціях портів, написаних вручну в `tests/AzCfg.Core.Tests/Fakes/` (без mock-бібліотек).
-- Кожна задача Infrastructure сама реєструє свій тип в `AddAzCfg()`.
-- Не роби нічого поза своєю задачею.
-
-## Ключові рішення MVP
-- **Pull повністю перезаписує** локальні цілі (значення → `ValuesTarget`, секрети → `SecretsTarget`; якщо ціль
-  одна — один запис), крім ігнорованих ключів (ADR 0008). Щоб не втратити локальні зміни, pull відмовляє, якщо є
-  незапушені зміни (див. E1), поки не передано `force`.
-- **Захищене середовище**: `ConfigEnvironment.IsProtected`. За замовчуванням визначається за назвою
-  (`prod`, `production`, `prd` — без урахування регістру), користувач може змінити в `init`. Apply в захищене
-  середовище вимагає ввести його назву.
-- **Активне середовище проєкту**: `ProjectBinding.ActiveEnvironment` — яке середовище зараз у локальних файлах.
-  Команди без `--env` працюють з ним. `azcfg use <env>` = pull цього середовища + запам'ятати його активним.
-- **Promote** (`azcfg promote dev stage`): беремо ключі сервісу, які є в `dev`, але відсутні в `stage`;
-  відкриваємо їх як edit JSON для `stage`; розробник правиться під stage; plan → push у `stage`.
-  Promote лише **додає** ключі — ніколи не оновлює й не видаляє існуючі. Секрети не копіюються: вони приходять
-  як `{ "@kv": "<name>", "value": null }`, і розробник мусить вписати значення для stage або прибрати ключ.
-  `global:*` не промоутиться.
-
----
-
-## Беклог (після 0.7.x, не в роботі)
+Settings levels: `profile.json` (developer) → `azcfg.json` (team) → `projects.json` (personal per project); precedence:
+flag > personal fields > team (shared fields win) > developer > auto-detection. Moving config between sources needs no new
+command: `diff dev@app dev`, `promote dev@app dev --key <pattern>`, then `RemoteDrift` in `status --check`.
+No breaking changes: every new field defaults to today's behaviour. ADR 0015 (stage 12) is not written yet (task MV0).
 
 ### Етап 11. App Service / Function App settings — CLI 0.8.0
 
-Контракт — ADR 0014 (провайдери) + поправка RP0. Обґрунтування потреби — `docs/cli-roadmap.md` §9: сервіси на App Service
+Контракт — ADR 0014 (провайдери) + поправка RP0. Обґрунтування — «Why» вище: сервіси на App Service
 тримають деплоєний конфіг в App Settings (часто без App Configuration у рантаймі), Functions — цільова аудиторія 0.6.0.
 Нових команд немає: `--remote`, сторона `env@remote`, `config project.remote.*`. Значення секретів — як і раніше, ніде.
 
@@ -135,16 +116,15 @@
 - [ ] **MV6. Випуск 0.9.0** — README (онбординг «clone → `az login` → `pull`», розкладки ключів), `CHANGELOG.md`, `<Version>`.
   - Залежить від: MV3, MV4, MV5
 
-## Поза MVP
-Кандидати — лише з конкретним користувачем і окремим ADR:
-- Прив'язка без локальних цілей (застосунок читає App Configuration у рантаймі, azcfg — лише `edit`/`diff`/`status`).
-- Key Vault як самостійний ремоут (команди з `AddAzureKeyVault` без App Configuration) — потребує поправки ADR 0014.
-- UI «ефективна конфігурація» (read-only шари `appsettings*.json` → ціль → env vars), Container Apps як ремоут.
-- `promote --changed`, git remote як сигнал для зіставлення сервісу, ранжування vault-ів з Resource Graph, створення Key Vault.
+## Candidates (only with a concrete user and a separate ADR)
+- Binding without local targets (the app reads App Configuration at runtime; azcfg only `edit`/`diff`/`status`).
+- Key Vault as a standalone remote (`AddAzureKeyVault` without App Configuration) — needs an ADR 0014 amendment.
+- UI «effective configuration» (read-only layers `appsettings*.json` → target → env vars), Container Apps as a remote.
+- `promote --changed`, git remote as a service-matching signal, vault ranking via Resource Graph, creating Key Vaults.
+- VS Code extension over `azcfg --json`; a desktop host over the same Core.
 
-Не плануються (`docs/cli-roadmap.md` §9):
-- З ADR 0012 (поправка 2): `adopt`, discovery-сканери (`launchSettings`, `.env*`, `docker-compose*`, `.github/workflows`),
-  drift-звіт, джерела/tier-и секретів/`KeySpec` у маніфесті, профілі конвенцій і `standardize`, CI/CD-модель і
-  генерація GitHub Actions, `pull`/`push` за повним маніфестом.
-- Менеджер env vars / `.env`, запис у tracked `appsettings*.json`, постійна синхронізація App Configuration → App Service.
-(`LabelResolver` реалізовано в 0.2.0 — ADR 0008; `diff` і `status --check` — етапи 8–9.)
+## Never
+- From ADR 0012 (amendment 2): `adopt`, discovery scanners (`launchSettings`, `.env*`, `docker-compose*`,
+  `.github/workflows`), drift report, secret sources/tiers/`KeySpec` in the manifest, convention profiles and `standardize`,
+  CI/CD model and GitHub Actions generation, `pull`/`push` driven by a full manifest.
+- An env-var / `.env` manager, writing tracked `appsettings*.json`, continuous App Configuration → App Service sync.

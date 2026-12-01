@@ -1054,4 +1054,4 @@ Tests:
 | Q8 | Environment rename | Next iteration (with snapshot and binding migration) |
 | Q9 | Vault ranking (ADR 0005 step 4) | Next iteration, in Core for CLI and UI |
 | Q10 | Light theme | Next iteration (Fluent supports it; tokens already separated) |
-| Q11 | Browser E2E (Playwright) | Not planned; the pack smoke checks the JS initializers instead (`docs/finalization-plan.md` F2) |
+| Q11 | Browser E2E (Playwright) | Not planned; the pack smoke checks the JS initializers and the circuit instead (ADR 0016) |
