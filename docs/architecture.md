@@ -344,7 +344,7 @@ azcfg ui                                     локальний веб-UI (0.6.0
 `--json` — з першого дня (база для VS Code extension / UI). Користувацька довідка — `README.md`.
 
 ## Стан і подальша робота
-Випущено 0.1.0–0.7.0 (CLI етапи 1–10, UI як `azcfg ui`, маніфест `azcfg.json`) — історія в `CHANGELOG.md`, рішення — ADR.
-Поточна робота — лише `docs/finalization-plan.md` (0.7.1). Довідник UI — `docs/ui-mvp-plan.md`.
-Беклог, не в роботі (рішення 2026-12-01: стабільна 0.7.x) — `docs/backlog.md`: 0.8.0 App Service / Function App settings
-як ремоути (ADR 0014), 0.9.0 маніфест v2 — середовища команди, `KeyLayout`, власна назва JSON-цілі (ADR 0015, ще не написаний).
+Випущено 0.1.0–0.7.2 (CLI етапи 1–10, UI як `azcfg ui`, маніфест `azcfg.json`) — історія в `CHANGELOG.md`, рішення — ADR.
+Поточна робота — `docs/development-plan.md` (S1–S4: 0.8.0 explorer і грід UI, 0.9.0 значення в `appsettings*.json`,
+шари і конвенції (ADR 0017), 0.10.0 App Service / Function App settings як ремоути і міграція (ADR 0014), 1.0.0 UI і
+фіналізація). Довідник UI — `docs/ui-mvp-plan.md`. Беклог після 1.0.0 — `docs/backlog.md` (маніфест v2, `KeyLayout`, ADR 0015).

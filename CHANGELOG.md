@@ -7,8 +7,10 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 ## [Unreleased]
 
 ### Planned
-- 0.8.0 (ADR 0014): App Service / Function App settings as remotes (`--remote`, `env@remote`, `promote --key`).
-- 0.9.0 (ADR 0015): manifest v2 — team environments, key layout, custom JSON target file.
+- 0.8.0: UI — filter projects in the explorer, highlighted sync target files, resizable and optional grid columns.
+- 0.9.0 (ADR 0017): App Configuration values (never secrets) in `appsettings*.json`, configuration layers, target conventions.
+- 0.10.0 (ADR 0014): App Service / Function App settings as remotes, migration into App Configuration.
+- 1.0.0: remotes and migration in the UI.
 
 ## [0.7.2]
 ### Fixed
