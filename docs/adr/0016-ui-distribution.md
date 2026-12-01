@@ -28,9 +28,21 @@ Status: accepted (2026-11-21). Реалізовано задачею X1 (`docs/u
   `AppContext.BaseDirectory`, а `ApplicationName` — з збірки, що має `<name>.staticwebassets.endpoints.json` поряд
   (`AzCfg.Cli`, не `AzCfg.Ui`; `MapStaticAssets` шукає маніфест за іменем застосунку). Інакше (`dotnet run`, тести) —
   дефолти ASP.NET Core. Реалізація: `AzCfgUiApp.CreateWebOptions`.
-- CI: скрипт `.github/scripts/pack-smoke.sh` (pack → `dotnet tool install --tool-path <tmp>` → `azcfg ui --demo --no-browser
-  --json --port 5199` з чужого cwd → `GET /login?t=` = 302, по одному ресурсу `_content/Microsoft.FluentUI…` і
-  `_content/BlazorMonaco` = 200 → kill) викликається з `ci.yml` і `publish-cli.yml` (перед `nuget push`).
+- JS-ініціалізатори (поправка 2026-12-01, 0.7.1): Blazor дізнається про них з `/_blazor/initializers`, який читає
+  `<ApplicationName>.modules.json` з web root. SDK за замовчуванням називає файл `$(PackageId).modules.json`
+  (`AzCfg.modules.json`), тому в 0.6.0 і 0.7.0 список був порожній: Fluent UI не завантажувався, circuit падав на першому
+  JS-виклику (біла сторінка). У Cli задано `JSModuleManifestRelativePath=$(AssemblyName).modules.json`; регресію ловить
+  `tests/AzCfg.Cli.Tests/UiStaticAssetsTests.cs`.
+- CI: скрипт `.github/scripts/pack-smoke.sh` викликається з `ci.yml` і `publish-cli.yml` (перед `nuget push`):
+  pack → `dotnet tool install --tool-path <tmp>` з єдиним джерелом — текою пакета (інакше вже опублікована версія могла б
+  прийти з nuget.org) → `azcfg ui --demo --no-browser --json --port 5199` з чужого cwd → `GET /login?t=` = 302
+  (cookie зберігається) → `GET /` = 200 → `/_blazor/initializers` = 200 і містить Fluent `lib.module.js`, кожен шлях зі
+  списку = 200 → по одному ресурсу `_content/Microsoft.FluentUI…` і `_content/BlazorMonaco` = 200 →
+  `ui-circuit-check.mjs` у headless-браузері → у лозі сервера немає `fail:`/`crit:`/unhandled exception → kill.
+- `.github/scripts/ui-circuit-check.mjs` (DevTools Protocol, без пакетів: Node 20.10+ і встановлений Chrome/Chromium/Edge,
+  `CHROME_BIN` перевизначає пошук; обидва є на `ubuntu-latest`): компоненти `fluent-button`, `Blazor.theme` і `KeyCode`
+  визначені, welcome-вкладка відрендерена circuit-ом, клік по demo-теці показує `Orders.Api` (circuit живий), без
+  помилок у консолі та відповідей HTTP ≥ 400 (крім favicon). Playwright не додаємо.
 
 ## Spike result (2026-11-21, SDK 11.0.100 preview, runtime 10.0.15)
 - Лише `ProjectReference` на `AzCfg.Ui` при `Microsoft.NET.Sdk` у Cli: пакет містить `AzCfg.Ui.dll`, але **без**
@@ -49,4 +61,6 @@ Status: accepted (2026-11-21). Реалізовано задачею X1 (`docs/u
   не додає хостинг у CLI-шлях).
 - Регресії пакування ловить CI до публікації; нова залежність UI з власними статичними ресурсами перевіряється тим самим
   скриптом лише вибірково (Fluent UI, Monaco) — нові бібліотеки з ресурсами варто додати в цикл скрипта.
+- Перевірка в браузері залежить від demo-даних і класів welcome-вкладки (`.az-welcome-title`, `.az-recent-item`,
+  проєкт `Orders.Api`): змінюючи їх, оновіть `ui-circuit-check.mjs`.
 - Реліз (версія, CHANGELOG) робить оркестратор, не X1.

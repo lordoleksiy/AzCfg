@@ -322,7 +322,7 @@ azcfg plan [--delete] / push [--delete]      локальні файли → App
 azcfg edit [--set K=V] [--unset K]           JSON у $EDITOR (або патч без редактора) → plan → підтвердження → push
 azcfg promote <from> <to> [--in <file>]      нові ключі <from> → <to> через редактор
 (без adopt/standardize/validate: azcfg.json — через майстер і project.shared, перевірки — status --check)
-azcfg ui                                     UI (0.6.0, задача X1 `docs/ui-mvp-plan.md`)
+azcfg ui                                     локальний веб-UI (0.6.0, ADR 0016)
 Глобальні: --env, --json, --yes, --project <path>
 ```
 Бюджет команд (ADR 0013, `docs/cli-roadmap.md` §8): нові команди — лише `status`, `diff` і `ui`; решта — прапорці й ключі `config`.
@@ -335,9 +335,11 @@ UX: label середовища, реальні цілі, `//@global`, відфо
 0.5.0 — здоров'я конфігурації (`status --check`) і `config project.*` — етап 9 (ADR 0013, 0014).
 З 2026-11-21 — одна гілка `master` і сесії оркестратора (`docs/mvp-plan.md`, перестановка 2026-11-21): 0.5.1 — `local.settings.json`; 0.6.0 — UI як `azcfg ui`;
 0.7.0 — мінімальний маніфест (етап 10, ADR 0012 поправка 2) одразу в CLI і UI.
-Аналіз і обґрунтування — `docs/cli-roadmap.md` (§8). План UI — `docs/ui-mvp-plan.md`.
+Аналіз і обґрунтування — `docs/cli-roadmap.md` (§8). Довідник UI — `docs/ui-mvp-plan.md`.
+Поточна робота — лише `docs/finalization-plan.md` (0.7.1).
 
 ## Майбутнє
+Беклог, не в роботі (рішення 2026-12-01: стабільна 0.7.x); задачі — `docs/mvp-plan.md` «Беклог».
 - 0.8.0 — етап 11 (ADR 0014): провайдери віддаленої конфігурації, App Service / Function App settings, `--remote`,
   `env@remote` у `diff`/`promote`, `promote --key`.
 - 0.9.0 — етап 12 (ADR 0015): маніфест v2 — середовища команди, розкладка ключів (`KeyLayout`), власна назва JSON-цілі.

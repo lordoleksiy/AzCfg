@@ -62,13 +62,14 @@ tests/AzCfg.Cli.Tests     command tests + Scenario/ (end-to-end on in-memory fak
 
 ## Documentation
 - Full architecture, models, ports, CLI: `docs/architecture.md`
-- CLI plan: `docs/mvp-plan.md` (stages 1–9 done, CLI 0.1.0–0.5.0; 0.5.1 = `local.settings.json`; reorder 2026-11-21:
-  0.6.0 = UI (`azcfg ui`), 0.7.0 = stage 10 manifest for CLI + UI (done); orchestrator sessions and branching; where it
-  differs from later ADRs, the ADR wins, except release numbers — `docs/cli-roadmap.md` §8.1)
+- **Active plan: `docs/finalization-plan.md`** (0.7.1: fix the blank `azcfg ui` page of the packed tool, pack smoke,
+  release; scope = stable 0.7.x, decided 2026-12-01). Nothing else is in work.
+- CLI history, MVP decisions and backlog (stages 11–12, not in work): `docs/mvp-plan.md`; released: 0.1.0–0.7.0
+  (`CHANGELOG.md`). Where a plan differs from an ADR, the ADR wins.
 - Branching: one trunk `master` — `feature/<id>-<slug>` from `origin/master`, PR into `master`; a release is a PR that
-  changes `<Version>` (NuGet publishes only then, `--skip-duplicate`). No `dev`/`release/*` branches after session 0.
-- CLI roadmap analysis (command budget, why this order, 2026-11-21 scope revision §8): `docs/cli-roadmap.md`
-- UI plan (tasks for the orchestrator): `docs/ui-mvp-plan.md`
+  changes `<Version>` (NuGet publishes only then, `--skip-duplicate`).
+- CLI roadmap analysis (command budget, why this order, scope revision §8): `docs/cli-roadmap.md`
+- UI reference (FR, UX spec, AD-*, contracts, security invariants): `docs/ui-mvp-plan.md`
 - User-facing CLI reference, RBAC roles, release: `README.md`
 - Decisions (ADR): `docs/adr/` (0001 zero-config, 0002 stores per env, 0003 core never prompts,
   0004 key naming, 0005 KV discovery, 0006 local targets and binding, 0007 sync state and secret safety,
