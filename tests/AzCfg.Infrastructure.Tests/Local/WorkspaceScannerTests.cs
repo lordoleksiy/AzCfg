@@ -106,6 +106,67 @@ public sealed class WorkspaceScannerTests : IDisposable
     }
 
     [Fact]
+    public async Task ScanAsync_ManifestInProjectFolder_AddsManifestFile()
+    {
+        Write(".git/HEAD", "ref");
+        Write("Api/Api.csproj", Csproj);
+        Write("Api/azcfg.json", "{}");
+        Write("azcfg.json", "{}");
+
+        var file = (await _scanner.ScanAsync(_root, CancellationToken.None)).Projects.Single().ConfigFiles.Single();
+
+        Assert.Equal(new ConfigFileInfo(Full("Api/azcfg.json"), ConfigFileKind.Manifest, null, true), file);
+    }
+
+    [Fact]
+    public async Task ScanAsync_ManifestInAncestorFolder_AddsAncestorPath()
+    {
+        Write(".git", "gitdir: elsewhere");
+        Write("azcfg.json", "not parsed {");
+        Write("src/Api/Api.csproj", Csproj);
+
+        var file = (await _scanner.ScanAsync(Full("src"), CancellationToken.None)).Projects.Single().ConfigFiles.Single();
+
+        Assert.Equal(new ConfigFileInfo(Full("azcfg.json"), ConfigFileKind.Manifest, null, true), file);
+    }
+
+    [Fact]
+    public async Task ScanAsync_ManifestAboveGitRoot_IsNotFound()
+    {
+        Write("azcfg.json", "{}");
+        Write("repo/.git/HEAD", "ref");
+        Write("repo/Api/Api.csproj", Csproj);
+
+        var files = (await _scanner.ScanAsync(Full("repo"), CancellationToken.None)).Projects.Single().ConfigFiles;
+
+        Assert.Empty(files);
+    }
+
+    [Fact]
+    public async Task ScanAsync_NoGitRoot_DoesNotSearchAboveScanRoot()
+    {
+        Write("azcfg.json", "{}");
+        Write("work/Api/Api.csproj", Csproj);
+
+        var files = (await _scanner.ScanAsync(Full("work"), CancellationToken.None)).Projects.Single().ConfigFiles;
+
+        Assert.Empty(files);
+    }
+
+    [Fact]
+    public async Task ScanAsync_NestedGitRoot_StopsAtProjectsGitRoot()
+    {
+        Write(".git/HEAD", "ref");
+        Write("azcfg.json", "{}");
+        Write("vendor/Lib/.git", "gitdir: x");
+        Write("vendor/Lib/Lib.csproj", Csproj);
+
+        var files = (await _scanner.ScanAsync(_root, CancellationToken.None)).Projects.Single().ConfigFiles;
+
+        Assert.Empty(files);
+    }
+
+    [Fact]
     public async Task ScanAsync_CancelledToken_Throws()
     {
         Write("A/A.csproj", Csproj);

@@ -50,3 +50,29 @@
     font-size: 12px;
     color: var(--colorPaletteRedForeground1);
 }
+
+.az-ws-filterbar {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 8px 6px;
+}
+
+.az-ws-chips {
+    display: flex;
+    gap: 4px;
+}
+
+.az-ws ::deep .az-ws-target,
+.az-ws ::deep fluent-tree-item.az-ws-target > span[part="text"] {
+    color: var(--colorBrandForeground1);
+}
+
+.az-ws ::deep .az-ws-role {
+    margin-left: 6px;
+    font-size: 11px;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: var(--colorBrandBackground2);
+    color: var(--colorBrandForeground2);
+}
