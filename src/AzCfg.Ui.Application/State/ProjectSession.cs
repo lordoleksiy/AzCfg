@@ -26,6 +26,12 @@ public sealed class ProjectSession(string projectId)
 
     public string? SelectedKey { get; private set; }
 
+    /// <summary>
+    /// The local source the Browse rows are limited to (<see cref="LocalSources"/> names), <c>null</c> = all. Survives mode
+    /// and environment changes and <see cref="Invalidate"/>.
+    /// </summary>
+    public string? SourceFilter { get; private set; }
+
     public bool JsonView { get; private set; }
 
     public ConfigurationView? View { get; private set; }
@@ -63,6 +69,8 @@ public sealed class ProjectSession(string projectId)
     public void SetSyncView(SyncView view) => Update(() => SyncView = view);
 
     public void SetFilter(ConfigFilter filter) => Update(() => Filter = filter);
+
+    public void SetSourceFilter(string? source) => Update(() => SourceFilter = source);
 
     public void Select(string? key) => Update(() => SelectedKey = key);
 

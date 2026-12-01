@@ -124,4 +124,20 @@ public sealed class ProjectSessionTests
         Assert.Equal(right, session.CompareRight);
         Assert.Null(session.Comparison);
     }
+
+    [Fact]
+    public void SetSourceFilter_SurvivesModeAndEnvironmentChange()
+    {
+        var session = new ProjectSession("p");
+        var changed = 0;
+        session.Changed += () => changed++;
+        session.SetSourceFilter("user-secrets");
+        session.SetMode(ProjectMode.Compare);
+        session.SetEnvironment("dev");
+        session.Invalidate();
+        Assert.Equal("user-secrets", session.SourceFilter);
+        Assert.True(changed >= 1);
+        session.SetSourceFilter(null);
+        Assert.Null(session.SourceFilter);
+    }
 }

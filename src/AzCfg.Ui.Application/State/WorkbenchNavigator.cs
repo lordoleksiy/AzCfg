@@ -5,9 +5,10 @@ public sealed class WorkbenchNavigator(TabsState tabs, ProjectSessions sessions,
 {
     /// <summary>
     /// Opens/activates the project tab (title = project name, else the .csproj file name) and applies the optional env, mode
-    /// and selected key to its session.
+    /// and selected key to its session. A <paramref name="source"/> (a <c>LocalSources</c> name) switches to Browse and sets
+    /// <see cref="ProjectSession.SourceFilter"/> (the explorer's target-file rows).
     /// </summary>
-    public void OpenProject(string projectId, string? environment = null, ProjectMode? mode = null, string? key = null)
+    public void OpenProject(string projectId, string? environment = null, ProjectMode? mode = null, string? key = null, string? source = null)
     {
         var title = workspace.FindProject(projectId)?.Project.Project.Name ?? Path.GetFileNameWithoutExtension(projectId);
         tabs.Open(new TabDescriptor(TabKind.Project, projectId), title);
@@ -25,6 +26,12 @@ public sealed class WorkbenchNavigator(TabsState tabs, ProjectSessions sessions,
         if (key is not null)
         {
             session.Select(key);
+        }
+
+        if (source is not null)
+        {
+            session.SetMode(ProjectMode.Browse);
+            session.SetSourceFilter(source);
         }
     }
 
