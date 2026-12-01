@@ -12,10 +12,10 @@
     <JSModuleManifestRelativePath>$(AssemblyName).modules.json</JSModuleManifestRelativePath>
     <ToolCommandName>azcfg</ToolCommandName>
     <PackageId>AzCfg</PackageId>
-    <Version>0.7.0</Version>
+    <Version>0.7.1</Version>
     <Description>Local manager for Azure App Configuration and Key Vault: sync configs with local files and edit them as JSON.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>0.7.0: azcfg.json project manifest (config set project.shared true, bound without the wizard), status --check ManifestInvalid and SecretLikeKeyInTrackedFile, UI Share with team. See https://github.com/lordoleksiy/AzCfg/blob/master/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>0.7.1: fixed azcfg ui from the installed tool showing a blank page (Fluent UI scripts were not loaded). See https://github.com/lordoleksiy/AzCfg/blob/master/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>
