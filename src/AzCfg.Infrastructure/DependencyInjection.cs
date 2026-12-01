@@ -40,7 +40,11 @@ public static class DependencyInjection
         services.AddSingleton<IProjectSettingsService, ProjectSettingsService>();
         services.AddSingleton<IEnvironmentResolver, ProfileEnvironmentResolver>();
         services.AddSingleton<ISecretFingerprinter>(sp =>
-            new HmacSecretFingerprinter(sp.GetRequiredService<IUserStateStore>().GetOrCreateFingerprintKeyAsync(CancellationToken.None).GetAwaiter().GetResult()));
+        {
+            // Off the caller's SynchronizationContext: resolved inside a Blazor circuit, the blocking wait would deadlock it.
+            var store = sp.GetRequiredService<IUserStateStore>();
+            return new HmacSecretFingerprinter(Task.Run(() => store.GetOrCreateFingerprintKeyAsync(CancellationToken.None)).GetAwaiter().GetResult());
+        });
         services.AddSingleton<IProjectService, ProjectService>();
         services.AddSingleton<ISyncService, SyncService>();
         services.AddSingleton<IConfigComparisonService, ConfigComparisonService>();
