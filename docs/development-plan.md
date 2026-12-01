@@ -9,7 +9,7 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | Session | Release | Theme | Owner's remarks covered | Status |
 | --- | --- | --- | --- | --- |
 | S0 | — | Smoke of 0.7.2, remote branch clean-up | — | **user**, not started |
-| S1 | 0.8.0 | Workspace explorer and key grid (UI) | 1, 5, file highlighting | done (0.8.0) |
+| S1 | 0.8.0 | Workspace explorer and key grid (UI) | 1, 5, file highlighting | done (PR #73–#76) |
 | S2 | 0.9.0 | Local files: App Configuration values in `appsettings*.json`, layers, conventions | 2, 4 | **next** |
 | S3 | 0.10.0 | App Service / Function App settings as remotes + migration (Core, CLI) | 3 | waits for S2 |
 | S4 | 1.0.0 | Remotes and migration in the UI, finalization | 3 (UI), finalization | waits for S3 |
