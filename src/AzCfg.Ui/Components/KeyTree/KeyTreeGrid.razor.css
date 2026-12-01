@@ -4,6 +4,13 @@
     height: 100%;
     min-height: 0;
     font-size: 13px;
+    overflow-x: auto;
+}
+
+/* Wide columns scroll the header and the rows together instead of spilling into the inspector. */
+.az-keytree-header,
+.az-keytree-body {
+    min-width: var(--az-keytree-minw);
 }
 
 .az-keytree-header,

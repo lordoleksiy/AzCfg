@@ -3,7 +3,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<div class="az-keytree" role="treegrid" aria-label="@AriaLabel" style="--az-keytree-cols: @GridColumns" @ref="_root">
+<div class="az-keytree" role="treegrid" aria-label="@AriaLabel" style="--az-keytree-cols: @GridColumns; --az-keytree-minw: @MinTotalWidth" @ref="_root">
     <div class="az-keytree-header" role="row" title="Right-click to choose columns" @oncontextmenu="OpenChooser" @oncontextmenu:preventDefault="true">
         <div class="az-keytree-cell az-keytree-headcell" role="columnheader" data-track="@KeyTrack">
             <span class="az-keytree-title">@KeyHeader</span>

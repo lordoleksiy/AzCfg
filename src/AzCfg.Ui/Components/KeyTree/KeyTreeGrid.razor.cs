@@ -65,6 +65,21 @@ public sealed partial class KeyTreeGrid<TRow> : IAsyncDisposable
 
     private string GridColumns => string.Join(' ', _visible.Select(Track).Prepend(KeyTrack));
 
+    /// <summary>
+    /// Smallest width of a row: the px of every fixed track plus the minimum of each <c>minmax(Npx, …)</c> track (80 px for any
+    /// other). Header and rows get it as <c>min-width</c>, so wide columns scroll horizontally instead of spilling into the inspector.
+    /// </summary>
+    internal string MinTotalWidth => $"{_visible.Select(Track).Prepend(KeyTrack).Sum(MinOf)}px";
+
+    private static int MinOf(string track)
+    {
+        var text = track.StartsWith("minmax(", StringComparison.Ordinal) ? track["minmax(".Length..] : track;
+        var px = text.IndexOf("px", StringComparison.Ordinal);
+        return px > 0 && int.TryParse(text[..px], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n)
+            ? n
+            : ColumnMinWidth;
+    }
+
     private string Track(KeyTreeColumn<TRow> column) =>
         column.IsConfigurable && _layout.Column(LayoutGrid, column.LayoutKey)?.Width is { } width ? $"{width}px" : column.Width;
 

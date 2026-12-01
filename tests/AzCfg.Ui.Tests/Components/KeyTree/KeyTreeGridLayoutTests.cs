@@ -71,7 +71,15 @@ public sealed class KeyTreeGridLayoutTests : UiTestContext
     {
         _store.Layout = UiLayout.Empty.WithColumn(Grid, "Key", new ColumnLayout(310)).WithColumn(Grid, "Value", new ColumnLayout(140));
         var cut = RenderGrid();
-        Assert.Equal("--az-keytree-cols: 310px 140px 32px", Template(cut));
+        Assert.Equal("--az-keytree-cols: 310px 140px 32px; --az-keytree-minw: 482px", Template(cut));
+    }
+
+    [Fact]
+    public void Render_MinWidthSumsFixedTracksAndMinmaxMinimums()
+    {
+        // Key default minmax(240px, 1.2fr) + Value 1fr (80) + actions 32px: wide columns scroll instead of spilling over.
+        var cut = RenderGrid();
+        Assert.EndsWith("--az-keytree-minw: 352px", Template(cut), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -121,7 +129,7 @@ public sealed class KeyTreeGridLayoutTests : UiTestContext
         _store.Layout = UiLayout.Empty.WithColumn(Grid, "Value", new ColumnLayout(null, Visible: false));
         var cut = RenderGrid();
         Assert.DoesNotContain("Value", Headers(cut));
-        Assert.Equal("--az-keytree-cols: minmax(240px, 1.2fr) 32px", Template(cut));
+        Assert.Equal("--az-keytree-cols: minmax(240px, 1.2fr) 32px; --az-keytree-minw: 272px", Template(cut));
     }
 
     [Fact]
