@@ -10,6 +10,10 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 - 0.8.0 (ADR 0014): App Service / Function App settings as remotes (`--remote`, `env@remote`, `promote --key`).
 - 0.9.0 (ADR 0015): manifest v2 — team environments, key layout, custom JSON target file.
 
+## [0.7.1]
+### Fixed
+- `azcfg ui` from the installed tool showed a blank page (Fluent UI scripts were not loaded). Affected 0.6.0 and 0.7.0.
+
 ## [0.7.0]
 ### Added
 - Project manifest `azcfg.json` (ADR 0012, amendment 2): the shared, git-tracked half of the binding (service, values and
