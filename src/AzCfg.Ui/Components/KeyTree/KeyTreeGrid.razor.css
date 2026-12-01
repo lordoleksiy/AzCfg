@@ -85,3 +85,80 @@
     color: var(--colorNeutralForeground3);
     font-size: 11px;
 }
+
+.az-keytree-headcell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 100%;
+}
+
+.az-keytree-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.az-keytree-resize {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 6px;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.az-keytree-resize:hover,
+.az-keytree.resizing .az-keytree-resize {
+    box-shadow: inset -2px 0 0 var(--colorBrandStroke1);
+}
+
+.az-keytree.resizing {
+    cursor: col-resize;
+    user-select: none;
+}
+
+.az-keytree-menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+}
+
+.az-keytree-menu {
+    position: fixed;
+    z-index: 901;
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    padding: 4px 0;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 4px;
+    background: var(--colorNeutralBackground3);
+    box-shadow: var(--shadow16);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.az-keytree-menu button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border: none;
+    background: transparent;
+    color: var(--colorNeutralForeground1);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.az-keytree-menu button:hover {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+.az-keytree-check {
+    display: inline-flex;
+    width: 16px;
+}

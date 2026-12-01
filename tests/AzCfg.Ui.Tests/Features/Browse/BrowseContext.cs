@@ -3,6 +3,7 @@ using AzCfg.Core.Security;
 using AzCfg.Core.UseCases;
 using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Environments;
+using AzCfg.Ui.Application.Layout;
 using AzCfg.Ui.Application.Operations;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Sync;
@@ -11,6 +12,7 @@ using AzCfg.Ui.Features.Browse;
 using AzCfg.Ui.Features.Platform;
 using AzCfg.Ui.Features.Project;
 using AzCfg.Ui.Shared;
+using AzCfg.Ui.Tests.Components.KeyTree;
 using AzCfg.Ui.Tests.Features.Browse.Fakes;
 using AzCfg.Ui.Tests.Support;
 using Bunit;
@@ -40,6 +42,7 @@ public abstract class BrowseContext : UiTestContext
         Services.AddSingleton<IWorkspaceService>(WorkspaceService);
         Services.AddSingleton<ISyncService>(sync);
         Services.AddSingleton<IActivationFlow>(Activation);
+        Services.AddSingleton<ILayoutStore>(LayoutStore);
         Services.AddScoped<IBindingFlow, NotAvailableBindingFlow>();
         Services.AddScoped<WorkspaceState>();
         Services.AddScoped<ProjectSessions>();
@@ -72,6 +75,9 @@ public abstract class BrowseContext : UiTestContext
     internal Fakes.FakeWorkspaceService WorkspaceService { get; } = new();
 
     internal FakeActivationFlow Activation { get; } = new();
+
+    /// <summary>The saved UI layout (grid columns of <c>browse</c> / <c>browse-remote</c>).</summary>
+    internal FakeLayoutStore LayoutStore { get; } = new();
 
     protected WorkspaceState Workspace => Services.GetRequiredService<WorkspaceState>();
 

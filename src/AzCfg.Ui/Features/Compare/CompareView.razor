@@ -87,7 +87,7 @@
                 }
                 else if (Model(view) is { TotalCount: > 0 } model)
                 {
-                    <KeyTreeGrid TRow="CompareRow" Model="model" Columns="Columns(view)" AriaLabel="Compared keys"
+                    <KeyTreeGrid TRow="CompareRow" Model="model" Columns="Columns(view)" GridId="compare" AriaLabel="Compared keys"
                                  SelectedPath="@Session.SelectedKey" SelectedPathChanged="Session.Select" HighlightText="@Session.Filter.Text" />
                 }
                 else
@@ -112,8 +112,8 @@
 
     private static IReadOnlyList<KeyTreeColumn<CompareRow>> Columns(ComparisonView view) =>
     [
-        new(CompareSides.Name(view.Left), "minmax(160px, 1fr)", row => @<CompareCellValue Cell="row.Item?.Left" />),
-        new(CompareSides.Name(view.Right), "minmax(160px, 1fr)", row => @<CompareCellValue Cell="row.Item?.Right" />),
+        new(CompareSides.Name(view.Left), "minmax(160px, 1fr)", row => @<CompareCellValue Cell="row.Item?.Left" />, Key: "Left"),
+        new(CompareSides.Name(view.Right), "minmax(160px, 1fr)", row => @<CompareCellValue Cell="row.Item?.Right" />, Key: "Right"),
         new("Result", "64px", row => Result(row.Item, view)),
     ];
 

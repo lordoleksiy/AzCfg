@@ -26,6 +26,37 @@
     height: 24px;
 }
 
+.az-browse-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 22px;
+    padding: 0 2px 0 8px;
+    border: 1px solid var(--colorBrandStroke1);
+    border-radius: 11px;
+    background: var(--colorNeutralBackground3);
+    color: var(--colorNeutralForeground1);
+    font-size: 12px;
+}
+
+.az-browse-chip-remove {
+    display: inline-flex;
+    padding: 1px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--colorNeutralForeground2);
+    cursor: pointer;
+}
+
+.az-browse-chip-remove:hover {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+.az-browse-sourcename {
+    color: var(--colorNeutralForeground2);
+}
+
 .az-browse-viewswitch {
     display: inline-flex;
     margin-left: auto;

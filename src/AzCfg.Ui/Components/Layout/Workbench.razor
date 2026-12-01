@@ -33,7 +33,7 @@
 </div>
 
 @code {
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         Layout.Changed += OnChanged;
         KeyCodes.RegisterListener(OnKeyAsync);
@@ -41,6 +41,8 @@
         {
             Navigator.OpenWelcome();
         }
+
+        await Layout.LoadAsync(CancellationToken.None);
     }
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
