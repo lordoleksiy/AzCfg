@@ -1,3 +1,4 @@
+using AzCfg.Core.Layers;
 using AzCfg.Core.Sync;
 using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Sync;
@@ -7,7 +8,8 @@ namespace AzCfg.Ui.Application.State;
 /// <summary>
 /// State of one open project tab (AD-4): selected environment, mode, filter, selection, the cached Browse view and
 /// comparison, and the drafts per environment (OrdinalIgnoreCase). Caches are cleared on environment change and
-/// <see cref="Invalidate"/>; drafts survive both.
+/// <see cref="Invalidate"/>; drafts survive both. Layers (ADR 0017 D6): <see cref="RuntimeEnvironment"/> for the inspector's
+/// Layers section, the cached <see cref="Layers"/>, and <see cref="LayerFilter"/> for file rows that are not a bound target.
 /// </summary>
 public sealed class ProjectSession(string projectId)
 {
@@ -31,6 +33,18 @@ public sealed class ProjectSession(string projectId)
     /// and environment changes and <see cref="Invalidate"/>.
     /// </summary>
     public string? SourceFilter { get; private set; }
+
+    /// <summary>
+    /// A config file name whose keys the Browse rows are limited to (Layers filter, ADR 0017 D6), <c>null</c> = none. Exclusive
+    /// with <see cref="SourceFilter"/>: setting one clears the other.
+    /// </summary>
+    public string? LayerFilter { get; private set; }
+
+    /// <summary>The runtime environment the Layers section shows (UI picker), default <c>Development</c>; never guessed by azcfg.</summary>
+    public string RuntimeEnvironment { get; private set; } = "Development";
+
+    /// <summary>Cached <see cref="IConfigLayersService.GetAsync"/> result for <see cref="RuntimeEnvironment"/>; null until loaded.</summary>
+    public ConfigLayers? Layers { get; private set; }
 
     public bool JsonView { get; private set; }
 
@@ -70,7 +84,40 @@ public sealed class ProjectSession(string projectId)
 
     public void SetFilter(ConfigFilter filter) => Update(() => Filter = filter);
 
-    public void SetSourceFilter(string? source) => Update(() => SourceFilter = source);
+    public void SetSourceFilter(string? source) => Update(() =>
+    {
+        SourceFilter = source;
+        if (source is not null)
+        {
+            LayerFilter = null;
+        }
+    });
+
+    public void SetLayerFilter(string? fileName) => Update(() =>
+    {
+        LayerFilter = fileName;
+        if (fileName is not null)
+        {
+            SourceFilter = null;
+        }
+    });
+
+    /// <summary>A different name (OrdinalIgnoreCase) clears <see cref="Layers"/>.</summary>
+    public void SetRuntimeEnvironment(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Update(() =>
+        {
+            if (!string.Equals(RuntimeEnvironment, name, StringComparison.OrdinalIgnoreCase))
+            {
+                Layers = null;
+            }
+
+            RuntimeEnvironment = name;
+        });
+    }
+
+    public void SetLayers(ConfigLayers? layers) => Update(() => Layers = layers);
 
     public void Select(string? key) => Update(() => SelectedKey = key);
 
@@ -105,10 +152,11 @@ public sealed class ProjectSession(string projectId)
 
     public int PendingCount(string environment) => _pending.GetValueOrDefault(environment);
 
-    /// <summary><see cref="View"/> = <see cref="Comparison"/> = <see cref="Summary"/> = null; drafts are kept.</summary>
+    /// <summary><see cref="View"/> = <see cref="Comparison"/> = <see cref="Summary"/> = <see cref="Layers"/> = null; drafts are kept.</summary>
     public void Invalidate() => Update(() =>
     {
         View = null;
+        Layers = null;
         Summary = null;
         Comparison = null;
     });

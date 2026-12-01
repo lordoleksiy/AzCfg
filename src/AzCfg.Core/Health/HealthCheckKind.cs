@@ -17,4 +17,14 @@ public enum HealthCheckKind
 
     /// <summary>The project manifest <c>azcfg.json</c> is unreadable, fails the schema or has an unsupported version (ADR 0012, health).</summary>
     ManifestInvalid,
+
+    /// <summary>The binding differs from the project kind's recommended targets (Info; ADR 0017 D7).</summary>
+    TargetNotConventional,
+
+    /// <summary>
+    /// A bound target the app does not load at runtime (Warning; ADR 0017 D7, backlog MV5): <c>appsettings.local.json</c> or a
+    /// custom file not referenced in the project's <c>*.cs</c>, user-secrets without <c>UserSecretsId</c>,
+    /// <c>local.settings.json</c> in a non-Functions project.
+    /// </summary>
+    LocalTargetNotLoaded,
 }

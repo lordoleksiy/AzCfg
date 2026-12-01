@@ -1,6 +1,7 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Environments;
 using AzCfg.Core.Health;
+using AzCfg.Core.Layers;
 using AzCfg.Core.Security;
 using AzCfg.Core.UseCases;
 using AzCfg.Infrastructure.Azure;
@@ -52,6 +53,7 @@ public static class DependencyInjection
         services.AddSingleton<IAccessErrorClassifier, AzureAccessErrorClassifier>();
         services.AddSingleton<ITrackedSettingsReader, GitTrackedSettingsReader>();
         services.AddSingleton<IHealthService, HealthService>();
+        services.AddSingleton<IConfigLayersService, ConfigLayersService>();
         return services;
     }
 }

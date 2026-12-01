@@ -77,6 +77,29 @@ test stubs that gain `NotSupportedException` members.
      from `ProjectSession` (member names), so S2c does not invent state.
    - Push, open the PR, merge after green CI. Record the merge hash — **every agent branches from it**.
 
+### 2a. Contract as built (`feature/s2-contract`)
+Baseline before S2 (master `edb9361`): Core 878, Infrastructure 265, CLI 292, UI 815 tests. After the contract: Core 948, UI 822.
+Where things are, per agent (the ADR is the spec):
+- **S2a:** `LocalTargetBinding.FileName`/`ResolvedFileName` (validated), `ManifestTarget.File` (serializer/validator done;
+  mapping manifest ↔ binding in `ProjectService`/`ManifestBinding` is S2a's), target name `appsettings` in
+  `ProjectLookup.KindNames` (`#file` parsing in `ProjectSettingsService.ParseTargetAsync` is S2a's), `PullOptions`,
+  `PullBlockReason`, `PullResult.BlockReason/BlockDetail` (S2a sets `LocalChanges` on the existing blocked result),
+  `SyncWarningKind.TrackedFileChanged/SecretKeyInTrackedFile/SecretLikeKeyInTrackedFile`, `SyncPlan.LocalOnly`,
+  `ConfigDiff.LocalOnly`, `Security/SecretLikeKey`. `ISyncService.PullAsync(…, PullOptions, …)` is a default interface
+  method delegating to the old overload — `SyncService` must implement it and make the old overload call it.
+  Fake: `tests/AzCfg.Core.Tests/Fakes/FakePatchableLocalTarget.cs`.
+- **S2d:** port `Abstractions/IPatchableLocalTarget` + `Model/LocalPatch`, `Model/PatchCheck`; `LocalTargetKind.AppSettings`.
+- **S2b:** `Model/ProjectKind`, `ProjectInfo.Kind` (init; detector must set `Web`), `Conventions/TargetConventions` +
+  `TargetRecommendation` (implemented, tested — S2b owns `Core/Conventions/**` too), `Layers/*` records,
+  `IConfigLayersService` + placeholder `ConfigLayersService` (returns no layers; S2b implements, DI already registered),
+  `HealthSeverity.Info = -1`, `HealthCheckKind.TargetNotConventional/LocalTargetNotLoaded`, port
+  `Abstractions/IProjectSourceProbe` (S2b implements it in `Infrastructure/Local/ProjectSourceProbe.cs` + DI line).
+  CLI `HealthView` groups only Errors/Warnings today — add Info.
+- **S2c:** `ProjectSession.RuntimeEnvironment` (default `Development`), `SetRuntimeEnvironment`, `Layers`/`SetLayers`
+  (cleared by runtime change and `Invalidate`), `LayerFilter`/`SetLayerFilter` (exclusive with `SourceFilter`).
+  `ProblemsSection.razor` labels non-Error groups "Warnings" — add Info. The demo host must register a demo
+  `IConfigLayersService`.
+
 ## 3. Phase B — delegation
 
 Launch all four in one message: `Agent` with `isolation: "worktree"`, `run_in_background: true`. Model/effort: S2d
