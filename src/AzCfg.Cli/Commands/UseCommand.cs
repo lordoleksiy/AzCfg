@@ -17,6 +17,7 @@ public sealed class UseCommand : PullCommandBase<UseSettings>
 {
     private readonly ISyncService sync;
     private readonly IAnsiConsole console;
+    private string? typed;
 
     public UseCommand(
         IProjectService projects, IProjectSettingsService projectSettings, ISyncService sync, IUserStateStore state, IEnvironmentResolver resolver, IAnsiConsole console)
@@ -127,8 +128,13 @@ public sealed class UseCommand : PullCommandBase<UseSettings>
         }
 
         console.MarkupLineInterpolated($"[yellow]Secrets of {env} will be written to local files.[/]");
-        return string.Equals(console.Prompt(new TextPrompt<string>($"Type [bold]{Markup.Escape(env)}[/] to continue:")), env, StringComparison.OrdinalIgnoreCase);
+        typed = console.Prompt(new TextPrompt<string>($"Type [bold]{Markup.Escape(env)}[/] to continue:"));
+        return string.Equals(typed, env, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>The name typed for the protected-environment prompt above is reused (one prompt per <c>use</c>).</summary>
+    protected override string? ConfirmedEnvironment(ProjectBinding binding, ConfigEnvironment env, UseSettings settings) =>
+        typed ?? base.ConfirmedEnvironment(binding, env, settings);
 
     private int Refuse(UseSettings settings, UseRefusal refusal, bool listKeys)
     {

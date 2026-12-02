@@ -58,6 +58,9 @@ public sealed class ScenarioHost
 
     public FixedResourceDiscovery Discovery { get; }
 
+    /// <summary>The project's tracked <c>appsettings.json</c> (ADR 0017); registered as a local target only when set.</summary>
+    public InMemoryAppSettingsTarget? AppSettings { get; set; }
+
     /// <summary>The repository's <c>azcfg.json</c> files (in memory, serialized like on disk).</summary>
     public InMemoryProjectManifestStore Manifests { get; }
 
@@ -106,6 +109,10 @@ public sealed class ScenarioHost
             .AddSingleton<ITrackedSettingsReader>(new FixedTrackedSettingsReader())
             .AddSingleton<IProjectManifestStore>(Manifests)
             .AddSingleton<IHealthService, HealthService>();
+        if (AppSettings is not null)
+        {
+            services.AddSingleton<ILocalTarget>(AppSettings);
+        }
 
         var app = new CommandApp(new TypeRegistrar(services));
         app.Configure(c =>

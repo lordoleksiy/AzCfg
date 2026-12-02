@@ -24,7 +24,13 @@ internal sealed class FakePatchableLocalTarget(bool canHandle = true) : IPatchab
     public Task<LocalTargetOption> InspectAsync(LocalTargetBinding target, CancellationToken ct) =>
         Task.FromResult(new LocalTargetOption(target, true, false));
 
-    public Task EnsureGitIgnoredAsync(LocalTargetBinding target, CancellationToken ct) => Task.CompletedTask;
+    public List<LocalTargetBinding> EnsureGitIgnoredCalls { get; } = [];
+
+    public Task EnsureGitIgnoredAsync(LocalTargetBinding target, CancellationToken ct)
+    {
+        EnsureGitIgnoredCalls.Add(target);
+        return Task.CompletedTask;
+    }
 
     public Task<IReadOnlyList<LocalValue>> ReadAsync(LocalTargetBinding target, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<LocalValue>>([.. Contents]);

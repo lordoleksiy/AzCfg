@@ -25,9 +25,12 @@ public static class ProjectSettingKeys
     /// <summary>The <see cref="UserSetting.Hint"/> of a change written to the shared <c>azcfg.json</c>.</summary>
     public const string SharedHint = "Shared via azcfg.json — commit it.";
 
-    /// <summary>The value of <c>project.values</c> / <c>project.secrets</c> for <paramref name="target"/>: <c>&lt;target&gt;:&lt;project path&gt;</c>.</summary>
+    /// <summary>
+    /// The value of <c>project.values</c> / <c>project.secrets</c> for <paramref name="target"/>: <c>&lt;target&gt;:&lt;project path&gt;</c>,
+    /// followed by <c>#&lt;file&gt;</c> when <see cref="LocalTargetBinding.FileName"/> is set (ADR 0017 D1).
+    /// </summary>
     public static string TargetValue(LocalTargetBinding target) =>
-        $"{ProjectLookup.KindNames.First(k => k.Kind == target.Kind).Name}:{target.ProjectPath}";
+        $"{ProjectLookup.KindNames.First(k => k.Kind == target.Kind).Name}:{target.ProjectPath}{(target.FileName is { } file ? $"#{file}" : "")}";
 
     /// <summary><c>true</c> for any key in the <c>project.</c> namespace, whether known or not.</summary>
     public static bool IsProjectKey(string key) => key.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);

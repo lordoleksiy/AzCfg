@@ -234,7 +234,7 @@ public sealed class ProjectSettingsService(
     private async Task PrepareTargetAsync(LocalTargetBinding target, UserProfile? profile, bool checkSecrets, CancellationToken ct)
     {
         var local = targets.First(t => t.Kind == target.Kind);
-        if (profile?.GitIgnoreLocalFiles == true)
+        if (profile?.GitIgnoreLocalFiles == true && target.Kind != LocalTargetKind.AppSettings) // a tracked appsettings*.json stays tracked
         {
             await local.EnsureGitIgnoredAsync(target, ct);
         }
@@ -245,10 +245,17 @@ public sealed class ProjectSettingsService(
         }
     }
 
-    /// <summary>Parses <c>&lt;target&gt;[:&lt;project path&gt;]</c> into a binding; the path defaults to <paramref name="current"/>'s.</summary>
+    /// <summary>
+    /// Parses <c>&lt;target&gt;[:&lt;project path&gt;][#&lt;file&gt;]</c> into a binding; the path defaults to <paramref name="current"/>'s.
+    /// <c>#&lt;file&gt;</c> (after the last <c>#</c>) is the bare file name of an <c>appsettings</c> / <c>appsettings-local</c> target
+    /// (ADR 0017 D1, validated by <see cref="LocalTargetBinding"/>). <c>appsettings</c> is a values-only target: rejected for secrets.
+    /// </summary>
     private async Task<LocalTargetBinding> ParseTargetAsync(ProjectBinding binding, string key, string? value, LocalTargetBinding current, CancellationToken ct)
     {
         var text = value?.Trim() ?? "";
+        var hash = text.LastIndexOf('#');
+        var file = hash < 0 ? null : text[(hash + 1)..].Trim();
+        text = hash < 0 ? text : text[..hash].TrimEnd();
         var colon = text.IndexOf(':');
         var kindName = colon < 0 ? text : text[..colon];
         var path = colon < 0 ? "" : text[(colon + 1)..].Trim();
@@ -256,7 +263,24 @@ public sealed class ProjectSettingsService(
         var kind = ProjectLookup.KindNames.FirstOrDefault(k => k.Name.Equals(kindName, StringComparison.OrdinalIgnoreCase));
         if (kind.Name is null)
         {
-            throw Invalid(key, value, "<target>[:<project path>] with target user-secrets, appsettings-local or local-settings");
+            throw Invalid(key, value, "<target>[:<project path>][#<file>] with target user-secrets, appsettings-local, local-settings or appsettings (values only)");
+        }
+
+        if (kind.Kind == LocalTargetKind.AppSettings && key.Equals(ProjectSettingKeys.Secrets, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException($"Invalid value '{value}' for '{key}': '{kind.Name}' is a values-only target (a tracked appsettings file never holds secrets).");
+        }
+
+        var format = kind.Kind == LocalTargetKind.LocalSettings ? LocalFileFormat.FlatDictionary : LocalFileFormat.NestedJson;
+        try
+        {
+            _ = new LocalTargetBinding(kind.Kind, "project.csproj", format, file);
+        }
+        catch (ArgumentException)
+        {
+            throw new ArgumentException(kind.Kind is LocalTargetKind.AppSettings or LocalTargetKind.AppSettingsLocal
+                ? $"Invalid value '{value}' for '{key}': '#{file}' is not a valid file name for target '{kind.Name}' (appsettings: appsettings.json or appsettings.<Name>.json; appsettings-local: a *.json file name)."
+                : $"Invalid value '{value}' for '{key}': target '{kind.Name}' takes no '#<file>'.");
         }
 
         var local = targets.FirstOrDefault(t => t.Kind == kind.Kind)
@@ -272,8 +296,7 @@ public sealed class ProjectSettingsService(
             throw new ArgumentException($"Invalid value '{value}' for '{key}': target '{kind.Name}' does not apply to project '{project.Name}'.");
         }
 
-        var format = kind.Kind == LocalTargetKind.LocalSettings ? LocalFileFormat.FlatDictionary : LocalFileFormat.NestedJson;
-        return new(kind.Kind, project.CsprojPath, format);
+        return new(kind.Kind, project.CsprojPath, format, file);
     }
 
     /// <summary>The nearest manifest when it describes this project (<see cref="ManifestBinding.AppliesToAsync"/>); another project's is ignored.</summary>

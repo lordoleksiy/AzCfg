@@ -71,7 +71,8 @@ public sealed class ProjectService(
             {
                 var format = target.Kind == LocalTargetKind.LocalSettings ? LocalFileFormat.FlatDictionary : LocalFileFormat.NestedJson;
                 var option = await target.InspectAsync(new(target.Kind, project.CsprojPath, format), ct);
-                options.Add(profile?.GitIgnoreLocalFiles == true ? option with { IsSafeForSecrets = true } : option);
+                // A tracked appsettings*.json is never safe for secrets, git-ignored or not (ADR 0017 D1).
+                options.Add(profile?.GitIgnoreLocalFiles == true ? option with { IsSafeForSecrets = target.Kind != LocalTargetKind.AppSettings } : option);
             }
         }
 
@@ -91,12 +92,24 @@ public sealed class ProjectService(
         return binding;
     }
 
-    /// <summary>In the gitignore mode git-ignores both targets' files; then rejects a secrets target that is not safe for secrets.</summary>
+    /// <summary>
+    /// Rejects a values-only <see cref="LocalTargetKind.AppSettings"/> secrets target (ADR 0017 D1); in the gitignore mode git-ignores
+    /// both targets' files (never a tracked <c>appsettings*.json</c>); then rejects a secrets target that is not safe for secrets.
+    /// </summary>
     private async Task PrepareTargetsAsync(LocalTargetBinding valuesTarget, LocalTargetBinding secretsTarget, CancellationToken ct)
     {
+        if (secretsTarget.Kind == LocalTargetKind.AppSettings)
+        {
+            throw new InvalidOperationException($"{secretsTarget.ResolvedFileName} is a values-only target: it is not safe for secrets.");
+        }
+
         if ((await state.LoadProfileAsync(ct))?.GitIgnoreLocalFiles == true)
         {
-            await targets.First(t => t.Kind == valuesTarget.Kind).EnsureGitIgnoredAsync(valuesTarget, ct);
+            if (valuesTarget.Kind != LocalTargetKind.AppSettings)
+            {
+                await targets.First(t => t.Kind == valuesTarget.Kind).EnsureGitIgnoredAsync(valuesTarget, ct);
+            }
+
             if (secretsTarget != valuesTarget)
             {
                 await targets.First(t => t.Kind == secretsTarget.Kind).EnsureGitIgnoredAsync(secretsTarget, ct);
@@ -202,7 +215,7 @@ public sealed class ProjectService(
         }
 
         var format = kind == LocalTargetKind.LocalSettings ? LocalFileFormat.FlatDictionary : LocalFileFormat.NestedJson;
-        return new(kind, project.CsprojPath, format);
+        return new(kind, project.CsprojPath, format, shared.File);
     }
 
     public Task<ProjectBinding> AddIgnoreAsync(string repoPath, string pattern, CancellationToken ct) =>

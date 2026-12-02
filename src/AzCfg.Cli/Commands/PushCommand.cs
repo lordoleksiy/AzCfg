@@ -20,7 +20,7 @@ public sealed class PushCommand(IProjectService projects, ISyncService sync, IUs
     public override async Task<int> ExecuteAsync(CommandContext context, PushFilesSettings settings, CancellationToken ct)
     {
         var (binding, env) = await ResolveAsync(settings, ct);
-        return await PushAsync(settings, binding, env, new PushSource.LocalFiles(settings.Delete), ct);
+        return await PushAsync(settings, binding, env, new PushSource.LocalFiles(settings.Delete, IncludeLocalOnly: settings.Key.Length == 0 ? null : settings.Key), ct);
     }
 
     protected override async Task<SyncPlan> PlanAsync(PushFilesSettings settings, ProjectBinding binding, ConfigEnvironment env, PushSource source, CancellationToken ct)
