@@ -7,9 +7,40 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 ## [Unreleased]
 
 ### Planned
-- 0.9.0 (ADR 0017): App Configuration values (never secrets) in `appsettings*.json`, configuration layers, target conventions.
 - 0.10.0 (ADR 0014): App Service / Function App settings as remotes, migration into App Configuration.
 - 1.0.0: remotes and migration in the UI.
+
+## [0.9.0]
+### Added
+- Values target `appsettings` (ADR 0017): App Configuration **values** (never secrets) in the project's own, usually
+  git-tracked `appsettings.json` or `appsettings.{Name}.json`:
+  `azcfg config set project.values appsettings:<project>[#<file>]`; `azcfg.json` targets accept `appsettings` and an
+  optional `"file"`. It is values-only: never accepted as a secrets target, Key Vault references still go to the
+  secrets target.
+- Custom git-ignored file name for `appsettings-local`: `config set project.values appsettings-local:<project>#<file>`.
+- Managed keys only: pull writes and removes only keys that exist in Azure (service + global) or in the last pull;
+  framework keys such as `Logging` and `AllowedHosts` are never touched and never block a pull. `plan`/`push` list them
+  as "local only, not pushed" (`localOnly` in `--json`); they are pushed only when selected with `--key` or the UI checkbox.
+- In-place patch: the tracked file keeps its comments, formatting, key order, trailing commas and `//@global` markers;
+  a file that cannot be patched safely blocks the pull with the reason (`blockReason: targetNotPatchable`) and is never
+  rewritten.
+- Pull/use warnings `TrackedFileChanged` ("commit or revert appsettings.json"), `SecretLikeKeyInTrackedFile` (a plain
+  value under a secret-like key) and `SecretKeyInTrackedFile` (a file value of a Key Vault key is ignored, never pushed).
+- `pull`/`use` of a protected environment into a tracked file need the typed environment name (`--confirm <ENV>`;
+  `blockReason: environmentNotConfirmed` in `--json`).
+- `status --check`: an **Info** group (never fails the check), `TargetNotConventional` (Info: the binding differs from
+  the recommendation for the project kind) and `LocalTargetNotLoaded` (warning: `appsettings.local.json` or a custom file
+  not referenced in the project's `*.cs`, user-secrets without `UserSecretsId`, `local.settings.json` in a
+  non-Functions project).
+- Project kinds (web, worker, Azure Functions isolated and in-process) detected from the `.csproj`; recommended targets:
+  Functions → `local.settings.json` for values and secrets, web/worker → `appsettings.local.json` + user-secrets.
+- UI: inspector **Layers** section — where the selected key's runtime value comes from (`appsettings.json` →
+  `appsettings.{Runtime}.json` → user-secrets → bound targets, the winner marked, the last pull from Azure as a reference
+  row) with a runtime environment picker; secrets shown only masked.
+- UI: every config file row in the explorer is clickable — a sync target opens Browse filtered to that file, any other
+  `appsettings*.json` opens Browse with a **Layers** filter showing that file's keys.
+- UI bind wizard: `appsettings.json` offered for values (never for secrets); recommended targets preselected with a
+  one-line reason. Problems panel shows the Info group with a **Rebind…** action.
 
 ## [0.8.0]
 ### Added

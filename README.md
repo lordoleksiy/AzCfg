@@ -86,14 +86,18 @@ Project settings (the binding created by the first `pull`/`use`, also per user) 
 
 ```bash
 azcfg config set project.service orders-api                  # rebind to another service (clears the active env)
-azcfg config set project.values appsettings-local            # <target>[:<project path>]
+azcfg config set project.values appsettings-local            # <target>[:<project path>][#<file>]
+azcfg config set project.values appsettings:src/Api          # values in the tracked appsettings.json (see below)
+azcfg config set project.values appsettings-local:src/Api#appsettings.mine.json   # custom git-ignored file
 azcfg config set project.secrets user-secrets:src/Api/Api.csproj
 azcfg config set project.vault.dev https://my-kv.vault.azure.net/
 azcfg config set project.vault.dev ""                        # unset
 ```
 
-Targets: `user-secrets`, `appsettings-local`, `local-settings` (Azure Functions). Changing a target does not move data: run `azcfg pull --force` to fill
-the new one. A secrets target must be git-ignored. `project.active` and `project.ignore` are read-only (use `azcfg use`
+Targets: `user-secrets`, `appsettings-local`, `local-settings` (Azure Functions) and `appsettings` (values only, see
+[Values in `appsettings.json`](#values-in-appsettingsjson)). `#<file>` picks the file name: `appsettings.json` (default) or
+`appsettings.<Name>.json` for `appsettings`, any git-ignored `*.json` for `appsettings-local`. Changing a target does not
+move data: run `azcfg pull --force` to fill the new one. A secrets target must be git-ignored. `project.active` and `project.ignore` are read-only (use `azcfg use`
 and `azcfg ignore`). `pull`/`use --service X` on a project bound to another service fails with the
 `config set project.service` command to run.
 
@@ -110,11 +114,14 @@ azcfg pull --key Db:Host --force  # resolve one conflict by keeping the remote v
 
 `use` is safe by default: it lists the blocking keys when local changes would be overwritten, asks before the first
 activation overwrites unmanaged local keys (`--yes` skips it) and, for a protected environment, before secrets are
-written to local files (`--confirm <ENV>` skips it). With `--json` it never prompts and reports the refusal as data.
+written to local files (`--confirm <ENV>` skips it). `pull` and `use` of a protected environment into a tracked
+`appsettings*.json` always need the typed name (`--confirm <ENV>`). With `--json` it never prompts and reports the refusal as data.
 
 On the first pull azcfg binds the project to a service and to local targets: user-secrets (outside the repo)
 or `appsettings.local.json` next to the `.csproj`; for Azure Functions projects also `local.settings.json` (see below).
 Only application projects are offered as targets — class libraries and test projects are skipped.
+Recommended per project kind (detected from the `.csproj`): Azure Functions → `local.settings.json` for values and
+secrets; web apps and workers → `appsettings.local.json` for values, user-secrets for secrets.
 
 ### 3. Change config and push it back
 
@@ -189,6 +196,15 @@ secret-like key: the last non-numeric key segment contains `password`, `secret`,
 `Tokens`, `Passwords` or `ConnectionStrings`. Placeholders (`#{X}#`, `${X}`, `__X__`, `{X}`) are ignored. The finding
 names the file and the key, never the value; the check is skipped outside git.
 
+Findings are grouped as **Errors**, **Warnings** and **Info**; only errors set exit code 1. Two checks look at the
+local targets (file names only in the findings):
+
+- **TargetNotConventional** (info) — the binding differs from the recommendation for the project kind (see
+  *Get the config of an environment*); the fix is the `config set` command.
+- **LocalTargetNotLoaded** (warning) — the bound file would not be read by the app: `appsettings.local.json` or a
+  custom file name not referenced in the project's `*.cs`, user-secrets bound without `<UserSecretsId>` (fix:
+  `dotnet user-secrets init`), or `local.settings.json` in a project that is not an Azure Functions project.
+
 ### 8. Protected environments
 
 Applying to a protected environment (by default `prod`, `production`, `prd`) requires typing its name, or
@@ -232,6 +248,34 @@ key between scopes:
 `dotnet user-secrets set` rewrites the file without comments, so the markers are lost there (the keys become
 service keys).
 
+## Values in `appsettings.json`
+
+App Configuration **values** (never secrets) can live in the project's own, usually git-tracked `appsettings.json` or
+`appsettings.<Name>.json`:
+
+```bash
+azcfg config set project.values appsettings:src/Api                              # appsettings.json
+azcfg config set project.values appsettings:src/Api#appsettings.Development.json  # another file
+azcfg pull --force                                                               # fill it
+```
+
+- **Values only.** `appsettings` is never accepted as a secrets target (even when git-ignored); Key Vault references
+  still go to the secrets target (user-secrets or a git-ignored file). A plain value under a secret-like key gets the
+  warning `SecretLikeKeyInTrackedFile`; a file value of a key that is a Key Vault reference is ignored and never pushed
+  (`SecretKeyInTrackedFile`).
+- **Managed keys only.** Pull writes, updates and removes only keys that exist in Azure (service + global) or came from
+  the last pull. Everything else in the file (`Logging`, `AllowedHosts`, …) is left alone and never blocks a pull.
+  `plan`/`push` list such keys as "local only, not pushed" (`localOnly` in `--json`); push one only by selecting it:
+  `azcfg push --key "Logging:*"`.
+- **Patched in place.** Comments, formatting, key order, trailing commas and `//@global` markers are kept; new keys are
+  appended to their section. A file that cannot be patched safely (invalid JSON, duplicate keys, …) blocks the pull
+  with the reason and is never rewritten.
+- **Visible in git.** A pull that changes the file warns `TrackedFileChanged` ("commit or revert appsettings.json"), and
+  a protected environment needs the typed name (`--confirm <ENV>`).
+
+In `azcfg.json` the same binding is `"values": { "target": "appsettings", "project": "src/Api", "file":
+"appsettings.Development.json" }` (`file` is optional; for `appsettings-local` it names the custom git-ignored file).
+
 ## Azure Functions: `local.settings.json`
 
 For a Functions project (`<AzureFunctionsVersion>` in the `.csproj`) azcfg offers `local.settings.json` next to the
@@ -261,7 +305,8 @@ azcfg config set project.secrets local-settings:src/Functions/Functions.csproj
 ```
 
 - The schema is strict: an unknown field is an error (a `value` or `password` field is rejected by name), `service` is
-  not empty, has no `:` and is not `global`, `target` is `user-secrets`, `appsettings-local` or `local-settings`,
+  not empty, has no `:` and is not `global`, `target` is `user-secrets`, `appsettings-local`, `local-settings` or
+  `appsettings` (values only; optional `file`),
   `project` is a path relative to the manifest folder that stays inside it, vault URIs are absolute https. `vaults`
   is optional. Comments and trailing commas are allowed. A file with a newer `schemaVersion` asks you to update azcfg.
 - Lookup: the nearest `azcfg.json` from the project folder upward, up to the git root (or the drive root outside git).
@@ -327,8 +372,16 @@ environments). The **Problems** panel shows the `azcfg status --check` report.
 
 In a big workspace, type in the filter box under **WORKSPACE** (or "Filter projects" in the palette) and use the
 **Apps** · **Bound** · **Shared** chips to narrow the tree. The files a project syncs to are highlighted (`values` /
-`secrets`); click one to see only that file's keys in Browse. Key grids have resizable columns (drag the header edge,
+`secrets`); click one to see only that file's keys in Browse. Any other config file row (`appsettings.json` when it is not
+a target, `appsettings.{Env}.json`) opens Browse with a **Layers** filter showing that file's keys. Key grids have resizable columns (drag the header edge,
 double-click to reset) and optional ones such as **Source** (right-click the header). The layout is remembered.
+
+The inspector's **Layers** section shows where the selected key's value comes from at runtime: `appsettings.json` →
+`appsettings.{Runtime}.json` → user-secrets (Development only) → the bound files, the winner marked, and the last pull
+from Azure as a reference row (same / differs / missing). Pick the runtime environment in the section header (default
+`Development`; azcfg never guesses it from `launchSettings.json`). Secrets appear only masked. The bind wizard
+preselects the recommended targets for the project kind with a one-line reason and offers `appsettings.json` for values
+only; the Problems panel shows Info findings with a **Rebind…** action.
 
 **Share with team…** in the selected project's panel in the Workspace sidebar (or the command palette entry "Share
 project with team (azcfg.json)…") writes `azcfg.json` after a confirmation, same as `config set project.shared true`.

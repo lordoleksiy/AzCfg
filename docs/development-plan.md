@@ -10,11 +10,11 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | --- | --- | --- | --- | --- |
 | S0 | — | Smoke of 0.7.2, remote branch clean-up | — | **user**, not started |
 | S1 | 0.8.0 | Workspace explorer and key grid (UI) | 1, 5, file highlighting | done (PR #73–#76) |
-| S2 | 0.9.0 | Local files: App Configuration values in `appsettings*.json`, layers, conventions | 2, 4 | **next** |
-| S3 | 0.10.0 | App Service / Function App settings as remotes + migration (Core, CLI) | 3 | waits for S2 |
+| S2 | 0.9.0 | Local files: App Configuration values in `appsettings*.json`, layers, conventions | 2, 4 | done (PR #78–#82, #83) |
+| S3 | 0.10.0 | App Service / Function App settings as remotes + migration (Core, CLI) | 3 | **next** |
 | S4 | 1.0.0 | Remotes and migration in the UI, finalization | 3 (UI), finalization | waits for S3 |
 
-**Next action:** the owner smokes the published 0.8.0 (S0-style checklist), then start S2.
+**Next action:** the owner smokes the published 0.9.0 (S0-style checklist), then start S3.
 
 Decided and **not** in this plan: filtering the JSON view (dropped by the owner — the JSON view always shows the whole
 document); multi-root workspaces; user-configurable convention profiles (ADR 0012 "Never"); scanning `launchSettings.json`
@@ -49,58 +49,6 @@ One session = one orchestrator run = one release. Use `/issue-orchestrator` with
 
 ---
 
-## S2. Local files: values in `appsettings*.json`, layers, conventions — 0.9.0
-Remarks: (2) sync **App Configuration values (not secrets)** into the project's own `appsettings.json` /
-`appsettings.{Name}.json`, not only `appsettings.local.json`; (4) see each config file and how a local value relates to
-Azure; recommend where things belong for web apps vs Function Apps. Absorbs backlog MV4 (custom JSON file) and MV5
-(`LocalTargetNotLoaded`) and the "effective configuration" candidate.
-
-**Read first:** ADR 0006, 0007, 0009, 0012 (health, "Never"), 0013 (key selection); `docs/architecture.md` local targets;
-`src/AzCfg.Infrastructure/Local/*Target.cs`, `GitTrackedSettingsReader.cs`.
-**Carried over from S1:** the Compare **Matrix** table (not `KeyTreeGrid`) has no resize/column chooser; the inspector
-width is persisted but has no drag handle (`Components/Common/InspectorPane`); the "shared" badge in the selected
-project's panel is not a link (the explorer's `azcfg.json` row is). S1's layout store, `SourceFilter` and
-`WorkbenchNavigator.OpenProject(source:)` are what S2c's file rows build on.
-
-**Step 0 (orchestrator): ADR 0017 "Values in tracked appsettings files, configuration layers, target conventions"** —
-supersedes the "never write tracked `appsettings*.json`" line of the backlog; the security rule "secrets are never
-written to git-tracked files" stays absolute. Decisions to write (confirm with the owner before merging the ADR):
-1. **Target.** `LocalTargetKind.AppSettings` + optional `LocalTargetBinding.FileName` (default `appsettings.json`; any
-   `appsettings.{Name}.json`; for `AppSettingsLocal` the same field gives MV4's custom git-ignored name). `AppSettings` is
-   **values-only**: never offered or accepted as a secrets target (`IsSafeForSecrets = false` even if git-ignored).
-2. **No secrets in it.** KV references go to the secrets target; with no secrets target the pull of that key is an
-   `ApplyBlocker`. A plain value under a secret-like key → plan warning (reuse the `SecretLikeKeyInTrackedFile` rule).
-3. **Managed keys only.** Pull writes/updates only keys of the service (+ global) scope; keys the file already has that
-   Azure never had (`Logging`, `AllowedHosts`, …) are untouched. Push from a tracked file: such unmanaged keys are listed
-   as "local only, not pushed" and are pushed only when selected (`--key`, UI checkbox) — no surprise uploads of defaults.
-4. **In-place edit.** The writer patches values and keeps formatting, comments, key order and `//@global` markers; a file
-   it cannot patch safely (JSON with comments it cannot round-trip) → blocker with the reason, never a rewrite.
-5. **Visible git impact.** A pull/use that changes a tracked file adds warning `TrackedFileChanged` ("commit or revert
-   appsettings.json"); `use <protected env>` into a tracked file needs the same confirmation as a protected apply.
-6. **Layers (read-only).** Core `ConfigLayers` for a project + runtime environment name (UI picker, default
-   `Development`; azcfg never guesses it from `launchSettings.json`): ordered sources `appsettings.json` →
-   `appsettings.{Runtime}.json` → user-secrets (Development only) → bound targets → Azure, each value or `***`, and which
-   one wins at runtime. No values of secrets, only presence/fingerprint.
-7. **Conventions (hard-coded, not configurable).** Project kind from the `.csproj` (Functions: `AzureFunctionsVersion` or
-   the Functions worker SDK package; otherwise web/worker). Recommended: Functions → values + secrets `local.settings.json`;
-   web/worker → values `appsettings.local.json` (or `appsettings.json` per decision 1), secrets user-secrets. Bind wizard
-   preselects the recommendation; `status --check` adds `TargetNotConventional` (Info) and MV5 `LocalTargetNotLoaded`
-   (Warning: `appsettings.local.json`/custom file not referenced in the project's `*.cs`, user-secrets without
-   `UserSecretsId`, `local.settings.json` in a non-Functions project). File names only in reports.
-
-| Agent | Area | Delivers | Accepted when |
-| --- | --- | --- | --- |
-| S2a | Targets: Core sync rules + Infrastructure targets + CLI binding | `AppSettings` target and `FileName` (decisions 1–5): plan rules in Core (TDD), in-place JSON patcher in Infrastructure, `config set project.values appsettings:<project>[#<file>]` and `appsettings-local:<project>#<file>`, `azcfg.json` schema accepts `file`. | Core tests for every decision 1–5; Infrastructure tests: comments/order preserved, unmanaged keys untouched, unpatchable file → blocker; scenario test: bind values to `appsettings.json` → `pull` → edit → `push` (unmanaged `Logging` not pushed) → canary secret never in the file or `--json`. |
-| S2b | Layers + conventions (Core `Layers/`, `Health/`, CLI `status`) | `ConfigLayers` service (decision 6), project-kind detection + recommendations (decision 7), health kinds `TargetNotConventional`, `LocalTargetNotLoaded`, `TrackedFileChanged` wiring; `status --check` output + `--json`. | TDD for layer order/winner incl. secrets masked; detection on fixture `.csproj` files; health check tests; `status --check --json` snapshot test. |
-| S2c | UI (`Features/Project` bind wizard, `Features/Browse` inspector, `Features/Workspace` file rows) | Bind wizard: `appsettings.json` option for values (never in the secrets list), recommended targets preselected with a one-line reason. Every config file row is clickable: target → Browse with `SourceFilter` (S1); non-target (`appsettings.json` when not a target, `appsettings.{Env}.json`) → Browse with a **Layers** filter showing that file's keys. Inspector **Layers** section: the ordered sources for the selected key, the winner marked, runtime-environment picker in the section header. Problems panel shows the new health kinds with "Rebind…" action. | bUnit tests for wizard options and the Layers section; demo world gets a web project bound to `appsettings.json` and a Functions project with `local.settings.json`. |
-
-**Done when:** a web project can be bound with values in `appsettings.json`; pull changes only managed keys and keeps
-comments; the inspector shows where a key's runtime value comes from; the Functions demo project is recommended
-`local.settings.json`; no secret value ever reaches a tracked file (canary test). ADR 0017 linked from `CLAUDE.md`;
-CLAUDE.md *Key conventions* updated (targets).
-
----
-
 ## S3. App Service / Function App settings as remotes, migration — 0.10.0 (Core, Infrastructure, CLI)
 Remark (3): find configuration that lives in the App Settings of App Services / Function Apps and propose moving it into
 App Configuration — the step that makes several services (multi-app workspaces) manageable from one store.
@@ -108,6 +56,13 @@ Replaces backlog stage 11 (RP0–RP6).
 
 **Read first:** ADR 0014 (providers), 0004 (key naming), 0005, 0008, 0012; backlog stage 11 in git history
 (`git show bf73a38:docs/backlog.md`) for the RP1–RP5 details reused below.
+**Carried over from S2:** S1 UI carry-overs still open — the Compare **Matrix** table has no resize/column chooser, the
+inspector has no drag handle (`Components/Common/InspectorPane`), the "shared" badge in the selected project's panel is not
+a link; the user-secrets layer in the inspector's Layers section is labelled `secrets.json`; open owner questions —
+should `TargetNotConventional` (Info) fire for web/worker projects bound to user-secrets for both values and secrets, and
+should pull remove a stale plain value from a tracked `appsettings*.json` when the key became a Key Vault reference
+(today it is kept with `SecretKeyInTrackedFile`); Functions detection via `Directory.Build.props` reads every props file
+up the tree (no stop at the repository root).
 
 **Step 0 (orchestrator): ADR 0014 amendment** (= RP0) + migration rules:
 1. Providers as in RP1/RP3: `IRemoteConfigProvider`, capabilities, `AppConfigurationProvider` (today's behaviour moved
