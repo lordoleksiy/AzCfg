@@ -341,6 +341,36 @@ public sealed class AppSettingsLocalTargetTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task FileName_CustomGitIgnoredFile_IsWrittenReadAndInspected()
+    {
+        RunGit("init");
+        File.WriteAllText(Path.Combine(_root, ".gitignore"), "settings.private.json\n");
+        File.WriteAllText(FilePath(), "{}");
+        var binding = new LocalTargetBinding(LocalTargetKind.AppSettingsLocal, CsprojPath(), LocalFileFormat.NestedJson, "settings.private.json");
+
+        await _target.WriteAsync(binding, [new LocalValue("A:B", "v")], CancellationToken.None);
+        var read = await _target.ReadAsync(binding, CancellationToken.None);
+        var option = await _target.InspectAsync(binding, CancellationToken.None);
+
+        Assert.Equal("{}", File.ReadAllText(FilePath()));
+        Assert.True(File.Exists(Path.Combine(_root, "settings.private.json")));
+        Assert.Equal([new LocalValue("A:B", "v")], read);
+        Assert.True(option.Exists);
+        Assert.True(option.IsSafeForSecrets);
+    }
+
+    [Fact]
+    public async Task FileName_CustomFile_EnsureGitIgnoredAsync_IgnoresThatName()
+    {
+        RunGit("init");
+        var binding = new LocalTargetBinding(LocalTargetKind.AppSettingsLocal, CsprojPath(), LocalFileFormat.NestedJson, "settings.private.json");
+
+        await _target.EnsureGitIgnoredAsync(binding, CancellationToken.None);
+
+        Assert.Equal(["settings.private.json"], File.ReadAllLines(Path.Combine(_root, ".gitignore")));
+    }
+
     private LocalTargetBinding Binding() =>
         new(LocalTargetKind.AppSettingsLocal, CsprojPath(), LocalFileFormat.NestedJson);
 

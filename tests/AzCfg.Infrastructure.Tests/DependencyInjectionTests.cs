@@ -42,6 +42,10 @@ public sealed class DependencyInjectionTests
         Assert.Contains(new ServiceCollection().AddAzCfg(), d => d.ServiceType == typeof(IProjectManifestStore) && d.ImplementationType == typeof(FileProjectManifestStore));
 
     [Fact]
+    public void AddAzCfg_RegistersAppSettingsTarget() =>
+        Assert.Contains(new ServiceCollection().AddAzCfg(), d => d.ServiceType == typeof(ILocalTarget) && d.ImplementationType == typeof(AppSettingsTarget));
+
+    [Fact]
     public void AddAzCfgInMemory_StillReplacesCredential()
     {
         var world = new InMemoryWorld();

@@ -50,7 +50,7 @@ public abstract class JsonFileTarget : ILocalTarget
         return Task.FromResult(values);
     }
 
-    public async Task WriteAsync(LocalTargetBinding target, IReadOnlyList<LocalValue> values, CancellationToken ct)
+    public virtual async Task WriteAsync(LocalTargetBinding target, IReadOnlyList<LocalValue> values, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(values);
