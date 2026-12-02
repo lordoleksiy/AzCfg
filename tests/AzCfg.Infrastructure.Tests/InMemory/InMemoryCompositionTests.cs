@@ -40,6 +40,7 @@ public sealed class InMemoryCompositionTests
         Assert.Collection(
             targets,
             t => Assert.IsType<AppSettingsLocalTarget>(t),
+            t => Assert.IsType<AppSettingsTarget>(t),
             t => Assert.IsType<LocalSettingsTarget>(t),
             t => Assert.Same(_world.UserSecrets, t));
     }

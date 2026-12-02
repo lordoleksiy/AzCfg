@@ -9,15 +9,14 @@ namespace AzCfg.Infrastructure.Local;
 /// application projects (not libraries) that already have any <c>appsettings*.json</c> (e.g. <c>appsettings.json</c>,
 /// <c>appsettings.Development.json</c>, <c>appsettings.Local.json</c>; case-insensitive) next to the <c>.csproj</c>
 /// (see <see cref="CanHandle"/>). An existing local file is matched case-insensitively and keeps its real name
-/// (e.g. <c>appsettings.Local.json</c>); otherwise <c>appsettings.local.json</c> is used. A secrets target must live outside git's
+/// (e.g. <c>appsettings.Local.json</c>); otherwise <c>appsettings.local.json</c> is used. A binding's
+/// <see cref="LocalTargetBinding.FileName"/> (ADR 0017 D1, a custom git-ignored file) replaces that default name. A secrets target must live outside git's
 /// reach: <see cref="InspectAsync"/> reports it safe only when the file is git-ignored
 /// (<c>git check-ignore -q</c>) and not already tracked (<c>git ls-files --error-unmatch</c> fails);
 /// outside a git repository it is always unsafe.
 /// </summary>
 public sealed class AppSettingsLocalTarget : JsonFileTarget
 {
-    private const string DefaultFileName = "appsettings.local.json";
-
     public override LocalTargetKind Kind => LocalTargetKind.AppSettingsLocal;
 
     public override bool CanHandle(ProjectInfo project) =>
@@ -45,17 +44,24 @@ public sealed class AppSettingsLocalTarget : JsonFileTarget
         return GitIgnoreGuard.EnsureIgnoredAsync(GetFilePath(target), ct);
     }
 
-    protected override string GetFilePath(LocalTargetBinding target)
+    protected override string GetFilePath(LocalTargetBinding target) => ResolvePath(target);
+
+    /// <summary>
+    /// The file next to the <c>.csproj</c> named <see cref="LocalTargetBinding.ResolvedFileName"/>; an existing file whose name
+    /// differs only in case keeps its real name.
+    /// </summary>
+    internal static string ResolvePath(LocalTargetBinding target)
     {
         var directory = Path.GetDirectoryName(target.ProjectPath);
-        var fileName = FindLocalFileName(string.IsNullOrEmpty(directory) ? "." : directory) ?? DefaultFileName;
+        var wanted = target.ResolvedFileName;
+        var fileName = FindFileName(string.IsNullOrEmpty(directory) ? "." : directory, wanted) ?? wanted;
         return string.IsNullOrEmpty(directory) ? fileName : Path.Combine(directory, fileName);
     }
 
-    private static string? FindLocalFileName(string directory) =>
+    private static string? FindFileName(string directory, string wanted) =>
         Directory.Exists(directory)
             ? Directory.EnumerateFiles(directory, "*.json")
                 .Select(Path.GetFileName)
-                .FirstOrDefault(f => string.Equals(f, DefaultFileName, StringComparison.OrdinalIgnoreCase))
+                .FirstOrDefault(f => string.Equals(f, wanted, StringComparison.OrdinalIgnoreCase))
             : null;
 }
