@@ -111,13 +111,19 @@ public sealed class SyncService(
             var gone = local.File.Select(v => v.Key).Where(k => snapshot?.Items.ContainsKey(k) == true && !remoteScopes.ContainsKey(k) && !Ignored(k));
             var patch = TrackedFile.Patch(local.File, values.Take(valuesWritten), gone);
             List<SyncWarning> all = [.. warnings, .. local.Warnings, .. TrackedFile.SecretLike(values.Take(valuesWritten))];
-            await secretsTarget.WriteAsync(binding.SecretsTarget, secrets, ct);
+
+            // The patch first: a patcher failure (file untouched) blocks the pull before secrets or the snapshot are written.
             if (!TrackedFile.IsEmpty(patch))
             {
-                await PatchTarget(binding).PatchAsync(binding.ValuesTarget, patch, ct);
+                if (await TryPatchAsync(binding, patch, ct) is { } failure)
+                {
+                    return Blocked(env, PullBlockReason.TargetNotPatchable, failure);
+                }
+
                 all.Add(TrackedFile.Changed(binding.ValuesTarget));
             }
 
+            await secretsTarget.WriteAsync(binding.SecretsTarget, secrets, ct);
             warnings = all.Count == 0 ? warnings : all;
         }
         else if (binding.ValuesTarget == binding.SecretsTarget)
@@ -227,7 +233,12 @@ public sealed class SyncService(
             var patch = TrackedFile.Patch(local.Values, set, remove);
             if (!TrackedFile.IsEmpty(patch))
             {
-                await PatchTarget(binding).PatchAsync(binding.ValuesTarget, patch, ct);
+                // Before the secrets target and the snapshot: a patcher failure leaves everything unchanged.
+                if (await TryPatchAsync(binding, patch, ct) is { } failure)
+                {
+                    return Blocked(env, PullBlockReason.TargetNotPatchable, failure);
+                }
+
                 fileWarnings.Add(TrackedFile.Changed(binding.ValuesTarget));
             }
 
@@ -536,6 +547,24 @@ public sealed class SyncService(
     private IPatchableLocalTarget PatchTarget(ProjectBinding binding) =>
         targets.OfType<IPatchableLocalTarget>().FirstOrDefault(t => t.Kind == binding.ValuesTarget.Kind)
             ?? throw new InvalidOperationException($"No patchable target is registered for {binding.ValuesTarget.Kind}.");
+
+    /// <summary>
+    /// Patches the tracked values file; <c>null</c> on success, else the patcher's value-free reason. The port throws
+    /// <see cref="InvalidOperationException"/> (file untouched) for content it cannot patch even after
+    /// <see cref="IPatchableLocalTarget.CheckPatchAsync"/> passed (e.g. a key that is an object in the file).
+    /// </summary>
+    private async Task<string?> TryPatchAsync(ProjectBinding binding, LocalPatch patch, CancellationToken ct)
+    {
+        try
+        {
+            await PatchTarget(binding).PatchAsync(binding.ValuesTarget, patch, ct);
+            return null;
+        }
+        catch (InvalidOperationException e)
+        {
+            return e.Message;
+        }
+    }
 
     private Task<PatchCheck> PatchableAsync(ProjectBinding binding, CancellationToken ct) => PatchTarget(binding).CheckPatchAsync(binding.ValuesTarget, ct);
 

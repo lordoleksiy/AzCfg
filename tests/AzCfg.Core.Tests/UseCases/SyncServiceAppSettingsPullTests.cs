@@ -248,6 +248,38 @@ public sealed class SyncServiceAppSettingsPullTests
     }
 
     [Fact]
+    public async Task Pull_PatchFailsAfterCheckPassed_IsBlocked_SecretsAndSnapshotNotWritten()
+    {
+        var s = Create([Plain("Api", "u"), Secret("Db:Password")]);
+        s.File.PatchFailure = "'Api' is an object in appsettings.json";
+
+        var result = await s.Service.PullAsync(Binding(), Dev, new PullOptions(), null, Ct);
+
+        Assert.True(result.Blocked);
+        Assert.Equal(PullBlockReason.TargetNotPatchable, result.BlockReason);
+        Assert.Equal("'Api' is an object in appsettings.json", result.BlockDetail);
+        Assert.Equal([Logging, AllowedHosts], s.File.Contents);
+        Assert.Empty(s.SecretsTarget.Writes);
+        Assert.Null(s.State.SavedSnapshot);
+        Assert.Null(s.State.Binding);
+    }
+
+    [Fact]
+    public async Task PullSelected_PatchFailsAfterCheckPassed_IsBlocked_SecretsAndSnapshotNotWritten()
+    {
+        var s = Create([Plain("Api", "u"), Secret("Db:Password")]);
+        s.State.Snapshots["dev"] = Snapshot(("Api", "old"));
+        s.File.PatchFailure = "'Api' is an object in appsettings.json";
+
+        var result = await s.Service.PullSelectedAsync(Binding("dev"), Dev, ["Api", "Db:Password"], Ct);
+
+        Assert.True(result.Blocked);
+        Assert.Equal(PullBlockReason.TargetNotPatchable, result.BlockReason);
+        Assert.Empty(s.SecretsTarget.Writes);
+        Assert.Null(s.State.SavedSnapshot);
+    }
+
+    [Fact]
     public async Task Pull_AppSettingsAsSecretsTarget_ThrowsBeforeAnyWrite()
     {
         var s = Create([Plain("Api:Url", "u"), Secret("Db:Password")]);

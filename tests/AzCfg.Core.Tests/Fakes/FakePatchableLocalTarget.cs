@@ -19,6 +19,12 @@ internal sealed class FakePatchableLocalTarget(bool canHandle = true) : IPatchab
 
     public string? BlockReason { get; set; }
 
+    /// <summary>
+    /// When set, <see cref="PatchAsync"/> throws <see cref="InvalidOperationException"/> (file untouched) although
+    /// <see cref="CheckPatchAsync"/> passed — as the real patcher does for a key that is an object in the file.
+    /// </summary>
+    public string? PatchFailure { get; set; }
+
     public bool CanHandle(ProjectInfo project) => canHandle;
 
     public Task<LocalTargetOption> InspectAsync(LocalTargetBinding target, CancellationToken ct) =>
@@ -46,6 +52,11 @@ internal sealed class FakePatchableLocalTarget(bool canHandle = true) : IPatchab
         if (BlockReason is not null)
         {
             throw new InvalidOperationException(BlockReason);
+        }
+
+        if (PatchFailure is not null)
+        {
+            throw new InvalidOperationException(PatchFailure);
         }
 
         Patches.Add((target, patch));
