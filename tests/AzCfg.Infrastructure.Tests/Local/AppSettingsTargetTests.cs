@@ -134,6 +134,22 @@ public sealed class AppSettingsTargetTests : IDisposable
     }
 
     [Fact]
+    public async Task PatchAsync_WritesThroughATempFile_AndLeavesNoTempFileBehind()
+    {
+        byte[] bom = [0xEF, 0xBB, 0xBF];
+        await File.WriteAllBytesAsync(FilePath("appsettings.json"), [.. bom, .. "{\r\n  \"A\": \"1\"\r\n}"u8]);
+
+        await _target.PatchAsync(Binding(), new LocalPatch([new LocalValue("B", "2")], []), CancellationToken.None);
+        await _target.PatchAsync(Binding("appsettings.Development.json"), new LocalPatch([new LocalValue("C", "3")], []), CancellationToken.None);
+
+        var written = await File.ReadAllBytesAsync(FilePath("appsettings.json"));
+        Assert.Equal([.. bom, .. "{\r\n  \"A\": \"1\",\r\n  \"B\": \"2\"\r\n}"u8], written);
+        Assert.Equal(
+            ["appsettings.Development.json", "appsettings.json"],
+            Directory.GetFiles(_root).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task PatchAsync_NothingChanges_LeavesTheFileUntouched()
     {
         var path = FilePath("appsettings.json");

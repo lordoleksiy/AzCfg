@@ -307,7 +307,7 @@ internal sealed partial class JsonPatcher
 
     private void Replace(JsonSyntaxNode node, LocalValue value)
     {
-        if (!SameValue(node.Text, value.Value))
+        if (!ReadsAs(node.Kind, node.Text, value.Value))
         {
             Edit(node.Start, node.End, Literal(node, value.Value));
         }
@@ -418,10 +418,14 @@ internal sealed partial class JsonPatcher
         _ => Quote(value),
     };
 
-    /// <summary>Configuration reads booleans as <c>True</c>/<c>False</c>; a remote <c>true</c> is the same value.</summary>
-    private static bool SameValue(string? current, string? expected) =>
+    /// <summary>
+    /// Whether a scalar of <paramref name="kind"/> reading as <paramref name="current"/> already equals <paramref name="expected"/>:
+    /// ordinal, except that a JSON literal <c>true</c>/<c>false</c> (read by configuration as <c>True</c>/<c>False</c>) matches
+    /// either case. A JSON string is always compared exactly.
+    /// </summary>
+    private static bool ReadsAs(JsonTokenType kind, string? current, string? expected) =>
         string.Equals(current, expected, StringComparison.Ordinal)
-        || (bool.TryParse(current, out var x) && bool.TryParse(expected, out var y) && x == y);
+        || (kind is JsonTokenType.True or JsonTokenType.False && bool.TryParse(expected, out var b) && b == (kind == JsonTokenType.True));
 
     private static string Child(string path, string segment) => path.Length == 0 ? segment : path + ":" + segment;
 
@@ -431,7 +435,9 @@ internal sealed partial class JsonPatcher
     {
         using var output = new MemoryStream(_text.Length + 256);
         var position = 0;
-        foreach (var edit in _edits.OrderBy(e => e.Start).ThenBy(e => e.Order))
+        // At one position, inserts go before a deletion that starts there (the output is the same either way, and a deletion
+        // first would leave the insert behind the cursor).
+        foreach (var edit in _edits.OrderBy(e => e.Start).ThenBy(e => e.Start == e.End ? 0 : 1).ThenBy(e => e.Order))
         {
             if (edit.Start < position)
             {
@@ -451,7 +457,7 @@ internal sealed partial class JsonPatcher
     private void Verify(byte[] result, LocalPatch patch)
     {
         var setKeys = patch.Set.Select(v => v.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var expected = new Dictionary<string, string?>(Flatten(_root), StringComparer.OrdinalIgnoreCase);
+        var expected = Flatten(_root).ToDictionary(p => p.Key, p => p.Value.Text, StringComparer.OrdinalIgnoreCase);
         var markers = new HashSet<string>(JsonProjection.ReadGlobalMarkers(Encoding.UTF8.GetString(_text)), StringComparer.OrdinalIgnoreCase);
         foreach (var key in patch.Remove.Where(k => !setKeys.Contains(k)))
         {
@@ -475,7 +481,7 @@ internal sealed partial class JsonPatcher
         var actual = Flatten(Parse(result));
         var actualMarkers = JsonProjection.ReadGlobalMarkers(Encoding.UTF8.GetString(result));
         var same = actual.Count == expected.Count
-            && actual.All(p => expected.TryGetValue(p.Key, out var v) && SameValue(p.Value, v))
+            && actual.All(p => expected.TryGetValue(p.Key, out var v) && ReadsAs(p.Value.Kind, p.Value.Text, v))
             && markers.SetEquals(actualMarkers);
         if (!same)
         {
@@ -483,9 +489,10 @@ internal sealed partial class JsonPatcher
         }
     }
 
-    private static Dictionary<string, string?> Flatten(JsonSyntaxNode root)
+    /// <summary>Scalar leaves by configuration path (ignoring case).</summary>
+    private static Dictionary<string, JsonSyntaxNode> Flatten(JsonSyntaxNode root)
     {
-        var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var values = new Dictionary<string, JsonSyntaxNode>(StringComparer.OrdinalIgnoreCase);
         Walk(root, "");
         return values;
 
@@ -501,7 +508,7 @@ internal sealed partial class JsonPatcher
                 }
                 else
                 {
-                    values[key] = item.Value.Text;
+                    values[key] = item.Value;
                 }
             }
         }

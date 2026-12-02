@@ -136,6 +136,35 @@ public sealed class JsonPatcherTests
             """), patched);
     }
 
+    [Theory]
+    [InlineData("""{ "a": 1, "b": 2 }""", "", """{ "a": 1, "c": "3" }""")]
+    [InlineData("""{ "A": { "x": 1, "y": 2 } }""", "A:", """{ "A": { "x": 1, "c": "3" } }""")]
+    [InlineData("""{ "a": 1, "b": 2, }""", "", """{ "a": 1, "c": "3", }""")]
+    public void Apply_RemoveAndAddInOneObject_MembersOnOneLine_AppendsAfterTheLastKeptMember(string json, string prefix, string expected)
+    {
+        var removed = prefix.Length == 0 ? "b" : prefix + "y";
+
+        var patched = Patch(json, new LocalPatch([new LocalValue(prefix + "c", "3")], [removed]));
+
+        Assert.Equal(expected, patched);
+    }
+
+    [Fact]
+    public void Apply_JsonStringTrue_DiffersFromTrueWithOtherCase_AndIsUpdated()
+    {
+        Assert.Equal("""{ "A": "True" }""", Patch("""{ "A": "true" }""", Set(new LocalValue("A", "True"))));
+    }
+
+    [Theory]
+    [InlineData("True")]
+    [InlineData("true")]
+    public void Apply_JsonLiteralTrue_ReadsAsTrue_AndIsLeftAsWritten(string value)
+    {
+        var file = Bytes("""{ "A": true }""");
+
+        Assert.Same(file, JsonPatcher.Apply(file, Set(new LocalValue("A", value))));
+    }
+
     [Fact]
     public void Apply_NewGlobalKey_GetsGlobalMarker_AndScopeChangesMoveMarkers()
     {

@@ -1,3 +1,4 @@
+using System.Text;
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Mapping;
 using AzCfg.Core.Model;
@@ -11,7 +12,8 @@ namespace AzCfg.Infrastructure.Local;
 /// whose name differs only in case keeps its real name. Values only: <see cref="InspectAsync"/> always reports it unsafe for
 /// secrets (even when git-ignored), and <see cref="EnsureGitIgnoredAsync"/> never git-ignores it (it belongs in the repo).
 /// It is read like any nested JSON target and written only by <see cref="PatchAsync"/> (<see cref="JsonPatcher"/>), which keeps
-/// comments, formatting and unmanaged keys; <see cref="WriteAsync"/> throws <see cref="NotSupportedException"/>.
+/// comments, formatting and unmanaged keys, and writes through a temp file in the same directory moved over the target;
+/// <see cref="WriteAsync"/> throws <see cref="NotSupportedException"/>.
 /// Offered for the same projects as <see cref="AppSettingsLocalTarget"/> (applications with any <c>appsettings*.json</c>).
 /// </summary>
 public sealed class AppSettingsTarget : JsonFileTarget, IPatchableLocalTarget
@@ -87,7 +89,7 @@ public sealed class AppSettingsTarget : JsonFileTarget, IPatchableLocalTarget
                 Directory.CreateDirectory(directory);
             }
 
-            await File.WriteAllTextAsync(path, JsonProjection.ToNestedJsonText(patch.Set), ct);
+            await WriteAtomicallyAsync(path, Encoding.UTF8.GetBytes(JsonProjection.ToNestedJsonText(patch.Set)), ct);
             return;
         }
 
@@ -95,7 +97,25 @@ public sealed class AppSettingsTarget : JsonFileTarget, IPatchableLocalTarget
         var patched = JsonPatcher.Apply(content, patch);
         if (!ReferenceEquals(patched, content))
         {
-            await File.WriteAllBytesAsync(path, patched, ct);
+            await WriteAtomicallyAsync(path, patched, ct);
+        }
+    }
+
+    /// <summary>Writes a temp file next to <paramref name="path"/> and moves it over the target, so a failure never leaves a half-written file.</summary>
+    private static async Task WriteAtomicallyAsync(string path, byte[] content, CancellationToken ct)
+    {
+        var temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            await File.WriteAllBytesAsync(temp, content, ct);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp))
+            {
+                File.Delete(temp);
+            }
         }
     }
 
