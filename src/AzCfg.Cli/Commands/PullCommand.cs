@@ -46,6 +46,6 @@ public sealed class PullCommand(
             return new PullResult(env.Name, 0, 0, true, changed);
         }
 
-        return await Sync.PullSelectedAsync(binding, env, [.. items.Select(i => i.Key)], ct);
+        return await Sync.PullSelectedAsync(binding, env, [.. items.Select(i => i.Key)], new PullOptions(settings.Force, ConfirmedEnvironment(binding, env, settings)), ct);
     }
 }

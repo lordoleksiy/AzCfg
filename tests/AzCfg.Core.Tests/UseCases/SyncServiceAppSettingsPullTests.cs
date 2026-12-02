@@ -177,6 +177,55 @@ public sealed class SyncServiceAppSettingsPullTests
     }
 
     [Fact]
+    public async Task Pull_RemoteKeyTurnedIntoKeyVaultReference_DoesNotBlock_KeepsTheFileValueWithWarning()
+    {
+        var s = Create([Secret("Db:Password")]);
+        s.State.Snapshots["dev"] = Snapshot(("Db:Password", "old-plain"));
+        s.File.Contents = [Logging, new("Db:Password", "old-plain")];
+
+        var status = await s.Service.StatusAsync(Binding("dev"), Dev, Ct);
+        var result = await s.Service.PullAsync(Binding("dev"), Dev, new PullOptions(), null, Ct);
+
+        Assert.Equal((0, 1), (status.LocalChanges, status.RemoteChanges));
+        Assert.Empty(status.Conflicts);
+        Assert.Empty(status.BlockedKeys);
+        Assert.False(result.Blocked);
+        Assert.Contains(new LocalValue("Db:Password", "old-plain"), s.File.Contents);
+        Assert.Equal([new LocalValue("Db:Password", SecretText)], Assert.Single(s.SecretsTarget.Writes).Values);
+        Assert.Contains(result.Warnings, w => w is { Kind: SyncWarningKind.SecretKeyInTrackedFile, Key: "Db:Password" });
+    }
+
+    [Fact]
+    public async Task PullSelected_ProtectedEnvironment_NeedsTheTypedName()
+    {
+        var s = Create([Plain("Api:Url", "new")], [Plain("Api:Url", "new")]);
+        s.State.Snapshots["prod"] = Snapshot(("Api:Url", "old"));
+        s.File.Contents = [new("Api:Url", "old")];
+
+        var blocked = await s.Service.PullSelectedAsync(Binding("prod"), Prod, ["Api:Url"], Ct);
+        var unconfirmed = await s.Service.PullSelectedAsync(Binding("prod"), Prod, ["Api:Url"], new PullOptions(), Ct);
+        Assert.Empty(s.File.Patches);
+        var confirmed = await s.Service.PullSelectedAsync(Binding("prod"), Prod, ["Api:Url"], new PullOptions(ConfirmedEnvironment: "prod"), Ct);
+
+        Assert.Equal(PullBlockReason.EnvironmentNotConfirmed, blocked.BlockReason);
+        Assert.Equal(PullBlockReason.EnvironmentNotConfirmed, unconfirmed.BlockReason);
+        Assert.False(confirmed.Blocked);
+        Assert.Single(s.File.Patches);
+    }
+
+    [Fact]
+    public async Task ResolveConflictKeepRemote_ProtectedTrackedFile_Throws()
+    {
+        var s = Create([Plain("Api:Url", "new")], [Plain("Api:Url", "new")]);
+        s.State.Snapshots["prod"] = Snapshot(("Api:Url", "old"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => s.Service.ResolveConflictAsync(Binding("prod"), Prod, "Api:Url", ConflictResolution.KeepRemote, Ct));
+
+        Assert.Empty(s.File.Patches);
+    }
+
+    [Fact]
     public async Task Pull_ProtectedEnvironment_WithoutTypedName_IsBlockedAndWritesNothing()
     {
         var s = Create([Plain("Api:Url", "u"), Secret("Db:Password")]);

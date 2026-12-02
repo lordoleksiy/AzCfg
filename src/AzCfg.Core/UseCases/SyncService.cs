@@ -110,7 +110,14 @@ public sealed class SyncService(
             // Managed keys only: remote plain values are set, keys the snapshot knew that are gone remotely are removed.
             var gone = local.File.Select(v => v.Key).Where(k => snapshot?.Items.ContainsKey(k) == true && !remoteScopes.ContainsKey(k) && !Ignored(k));
             var patch = TrackedFile.Patch(local.File, values.Take(valuesWritten), gone);
-            List<SyncWarning> all = [.. warnings, .. local.Warnings, .. TrackedFile.SecretLike(values.Take(valuesWritten))];
+            // After this pull every key that is a Key Vault reference (remotely or in the old snapshot) has its file value ignored (D2).
+            var kvKeys = entries.Where(e => e.Value is ConfigValue.KeyVaultRef or ConfigValue.ResolvedSecret).Select(e => e.Key).Concat(secretKeys).ToHashSet(StringComparer.Ordinal);
+            List<SyncWarning> all =
+            [
+                .. warnings,
+                .. local.File.Select(v => v.Key).Where(kvKeys.Contains).Distinct(StringComparer.Ordinal).Select(TrackedFile.SecretKey),
+                .. TrackedFile.SecretLike(values.Take(valuesWritten)),
+            ];
 
             // The patch first: a patcher failure (file untouched) blocks the pull before secrets or the snapshot are written.
             if (!TrackedFile.IsEmpty(patch))
@@ -162,13 +169,27 @@ public sealed class SyncService(
     /// <summary>
     /// Pulls only <paramref name="keys"/> (see <see cref="ISyncService.PullSelectedAsync"/>). A key already in a local target
     /// keeps its position there; a new one is appended. A target whose content does not change is not rewritten.
-    /// <see cref="PullResult.Warnings"/> are limited to the selected keys.
+    /// <see cref="PullResult.Warnings"/> are limited to the selected keys. Unconfirmed: see the <see cref="PullOptions"/> overload.
     /// </summary>
-    public async Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, CancellationToken ct)
+    public Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, CancellationToken ct) =>
+        PullSelectedAsync(binding, env, keys, new PullOptions(), ct);
+
+    /// <summary>
+    /// As the overload without options; a protected environment pulled into a tracked <c>appsettings*.json</c> needs
+    /// <see cref="PullOptions.ConfirmedEnvironment"/> (ADR 0017 D5), else it is blocked before anything is written.
+    /// </summary>
+    public async Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, PullOptions options, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(keys);
+        ArgumentNullException.ThrowIfNull(options);
         EnsureActive(binding, env);
         var tracked = TrackedFile.IsTracked(binding.ValuesTarget);
+        if (tracked && env.IsProtected && !string.Equals(options.ConfirmedEnvironment, env.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            return Blocked(env, PullBlockReason.EnvironmentNotConfirmed,
+                $"Pulling protected environment '{env.Name}' into the tracked {binding.ValuesTarget.ResolvedFileName} requires typing its name.");
+        }
+
         if (tracked && await PatchableAsync(binding, ct) is { CanPatch: false } check)
         {
             return Blocked(env, PullBlockReason.TargetNotPatchable, check.Reason ?? $"{binding.ValuesTarget.ResolvedFileName} cannot be patched in place.");
@@ -270,7 +291,11 @@ public sealed class SyncService(
         EnsureActive(binding, env);
         if (resolution == ConflictResolution.KeepRemote)
         {
-            await PullSelectedAsync(binding, env, [key], ct);
+            if (await PullSelectedAsync(binding, env, [key], ct) is { Blocked: true } blocked)
+            {
+                throw new InvalidOperationException($"Cannot keep the remote value of '{key}': {blocked.BlockDetail}");
+            }
+
             return;
         }
 
@@ -308,7 +333,7 @@ public sealed class SyncService(
         var (@base, remote, _, _) = await ReadRemoteAsync(binding, env, ct);
         var active = binding.ActiveEnvironment is { } name ? await state.LoadSnapshotAsync(binding.RepoPath, name, ct) : null;
         var local = await ReadLocalAsync(binding, Known(remote, @base, active), ct);
-        var diff = WithoutIgnored(ThreeWayDiff.Compute(@base, ToState([.. local.Values, .. local.Secrets]), remote, fingerprinter), binding);
+        var diff = WithoutIgnored(TurnedSecrets(ThreeWayDiff.Compute(@base, ToState([.. local.Values, .. local.Secrets]), remote, fingerprinter), binding, local), binding);
         var secretKeys = local.Secrets.Select(s => s.Key)
             .Concat(active?.Items.Values.Where(i => i.Value is StateValue.Secret).Select(i => i.Key) ?? [])
             .ToHashSet(StringComparer.Ordinal);
@@ -336,7 +361,7 @@ public sealed class SyncService(
 
         var (@base, remote, _, warnings) = await ReadRemoteAsync(binding, env, ct);
         var local = await ReadLocalAsync(binding, Known(remote, @base), ct);
-        var full = ThreeWayDiff.Compute(@base, ToState([.. local.Values, .. local.Secrets]), remote, fingerprinter);
+        var full = TurnedSecrets(ThreeWayDiff.Compute(@base, ToState([.. local.Values, .. local.Secrets]), remote, fingerprinter), binding, local);
         var items = WithoutIgnored(full, binding).Items;
         static bool IsLocal(DiffKind k) => k is DiffKind.LocalAdded or DiffKind.LocalModified or DiffKind.LocalDeleted;
         static bool IsRemote(DiffKind k) => k is DiffKind.RemoteAdded or DiffKind.RemoteModified or DiffKind.RemoteDeleted;
@@ -396,7 +421,7 @@ public sealed class SyncService(
             local = local with { State = Service(local.State) };
         }
 
-        var diff = ThreeWayDiff.Compute(@base, local.State, remote, fingerprinter);
+        var diff = files is null ? ThreeWayDiff.Compute(@base, local.State, remote, fingerprinter) : TurnedSecrets(ThreeWayDiff.Compute(@base, local.State, remote, fingerprinter), binding, files);
         if (source is PushSource.LocalFiles)
         {
             diff = WithoutIgnored(diff, binding);
@@ -569,34 +594,60 @@ public sealed class SyncService(
     private Task<PatchCheck> PatchableAsync(ProjectBinding binding, CancellationToken ct) => PatchTarget(binding).CheckPatchAsync(binding.ValuesTarget, ct);
 
     /// <summary>
-    /// Keys a tracked file manages (ADR 0017 D3: known to the remote or a snapshot) and keys known as Key Vault references.
+    /// Keys a tracked file manages (ADR 0017 D3: known to the remote or a snapshot) and keys whose file value is ignored as a Key Vault
+    /// key (D2): secret in a snapshot, or secret remotely unless a snapshot still knows it as plain — then the file holds the value last
+    /// pulled, and the remote change (plain → Key Vault reference) is a remote change, not a local deletion.
     /// </summary>
-    private static (HashSet<string> Managed, HashSet<string> SecretKeys) Known(IEnumerable<ConfigEntry> remote, params ConfigState?[] snapshots)
-    {
-        HashSet<string> managed = new(StringComparer.Ordinal), secretKeys = new(StringComparer.Ordinal);
-        foreach (var entry in remote)
-        {
-            managed.Add(entry.Key);
-            if (entry.Value is ConfigValue.KeyVaultRef or ConfigValue.ResolvedSecret)
-            {
-                secretKeys.Add(entry.Key);
-            }
-        }
+    private static (HashSet<string> Managed, HashSet<string> SecretKeys) Known(IEnumerable<ConfigEntry> remote, params ConfigState?[] snapshots) =>
+        Known(remote.Select(e => (e.Key, e.Value is ConfigValue.KeyVaultRef or ConfigValue.ResolvedSecret)), snapshots);
 
+    private static (HashSet<string> Managed, HashSet<string> SecretKeys) Known(IEnumerable<(string Key, bool Secret)> remote, ConfigState?[] snapshots)
+    {
+        HashSet<string> managed = new(StringComparer.Ordinal), secretKeys = new(StringComparer.Ordinal), plainBefore = new(StringComparer.Ordinal);
         foreach (var item in snapshots.OfType<ConfigState>().SelectMany(s => s.Items.Values))
         {
             managed.Add(item.Key);
-            if (item.Value is StateValue.Secret)
+            _ = item.Value is StateValue.Secret ? secretKeys.Add(item.Key) : plainBefore.Add(item.Key);
+        }
+
+        foreach (var (key, secret) in remote)
+        {
+            managed.Add(key);
+            if (secret && !plainBefore.Contains(key))
             {
-                secretKeys.Add(item.Key);
+                secretKeys.Add(key);
             }
         }
 
         return (managed, secretKeys);
     }
 
-    /// <summary><see cref="Known(IEnumerable{ConfigEntry}, ConfigState?[])"/> over normalized states (remote, base, active snapshot).</summary>
-    private static (HashSet<string> Managed, HashSet<string> SecretKeys) Known(params ConfigState?[] states) => Known([], states);
+    /// <summary>The keys of <c>Known</c> with the normalized remote state.</summary>
+    private static (HashSet<string> Managed, HashSet<string> SecretKeys) Known(ConfigState remote, params ConfigState?[] snapshots) => Known(
+        remote.Items.Values.Select(i => (i.Key, i.Value is StateValue.Secret)), snapshots);
+
+    /// <summary>
+    /// ADR 0017 D2: a tracked file still holding the plain value last pulled (the base) for a key that became a Key Vault reference
+    /// remotely is a remote change, not a conflict — the file value is ignored once the secret is pulled. Values are not exposed:
+    /// the local side stays as normalized (a fingerprint).
+    /// </summary>
+    private static ConfigDiff TurnedSecrets(ConfigDiff diff, ProjectBinding binding, LocalRead local)
+    {
+        if (!TrackedFile.IsTracked(binding.ValuesTarget))
+        {
+            return diff;
+        }
+
+        var secretKeys = local.Secrets.Select(v => v.Key).ToHashSet(StringComparer.Ordinal);
+        var file = local.Values.GroupBy(v => v.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal);
+        return diff with
+        {
+            Items = [.. diff.Items.Select(i => i is { Kind: DiffKind.Conflict, Base.Value: StateValue.Plain before, Remote.Value: StateValue.Secret }
+                && !secretKeys.Contains(i.Key) && file.TryGetValue(i.Key, out var value) && value == before.Value
+                    ? i with { Kind = DiffKind.RemoteModified }
+                    : i)],
+        };
+    }
 
     /// <summary>Reads both targets; a tracked values file is split into managed values and unmanaged keys (<see cref="TrackedFile.Split"/>).</summary>
     private async Task<LocalRead> ReadLocalAsync(ProjectBinding binding, IReadOnlySet<string> managed, IReadOnlySet<string> secretKeys, CancellationToken ct)

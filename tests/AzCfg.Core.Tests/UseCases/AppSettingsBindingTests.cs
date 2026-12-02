@@ -133,6 +133,50 @@ public sealed class AppSettingsBindingTests
     }
 
     [Theory]
+    [InlineData("user-secrets", "secrets.json", "values.file")]
+    [InlineData("appsettings", "foo.json", "values.file")]
+    public async Task ResolveAsync_ManifestWithInvalidFile_NamesTheManifestAndField(string target, string file, string field)
+    {
+        var manifest = new ProjectManifest(1, "web", new(target, "Web/Web.csproj", file), new("user-secrets", "Web/Web.csproj"), null);
+        var bound = Bound();
+        var (service, state, _) = Projects(bound, manifest);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResolveAsync(Repo, Ct));
+
+        Assert.Contains(ManifestPath, error.Message, StringComparison.Ordinal);
+        Assert.Contains(field, error.Message, StringComparison.Ordinal);
+        Assert.Same(bound, state.Binding);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_ManifestWithAppSettingsSecrets_NamesTheManifestAndField()
+    {
+        var manifest = new ProjectManifest(1, "web", new("appsettings", "Web/Web.csproj"), new("appsettings", "Web/Web.csproj"), null);
+        var (service, state, _) = Projects(null, manifest);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResolveAsync(Repo, Ct));
+
+        Assert.Contains(ManifestPath, error.Message, StringComparison.Ordinal);
+        Assert.Contains("secrets.target", error.Message, StringComparison.Ordinal);
+        Assert.Null(state.Binding);
+    }
+
+    [Fact]
+    public async Task SetValues_ProjectPathContainingHash_IsNotSplit()
+    {
+        var path = "/repo/C#Web/Web.csproj";
+        var state = new FakeUserStateStore { Profile = Profile, Binding = Bound() };
+        var service = new ProjectSettingsService(
+            state, new FakeProjectDetector(new ProjectInfo(Repo, path, "Web", false, null)), Targets(), new FakeProjectManifestStore());
+
+        await service.SetAsync(Repo, ProjectSettingKeys.Values, "appsettings:C#Web", Ct);
+        Assert.Equal((path, (string?)null), (state.Binding!.ValuesTarget.ProjectPath, state.Binding.ValuesTarget.FileName));
+
+        await service.SetAsync(Repo, ProjectSettingKeys.Values, "appsettings:C#Web#appsettings.Development.json", Ct);
+        Assert.Equal((path, "appsettings.Development.json"), (state.Binding!.ValuesTarget.ProjectPath, state.Binding.ValuesTarget.FileName));
+    }
+
+    [Theory]
     [InlineData("appsettings:Web/Web.csproj", null)]
     [InlineData("appsettings:Web#appsettings.Development.json", "appsettings.Development.json")]
     [InlineData("appsettings#appsettings.Staging.json", "appsettings.Staging.json")]

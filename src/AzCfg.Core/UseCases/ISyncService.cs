@@ -53,8 +53,18 @@ public interface ISyncService
     Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, CancellationToken ct);
 
     /// <summary>
-    /// Resolves a local-files conflict of <paramref name="key"/> (active env only, same rule as <see cref="PullSelectedAsync"/>).
-    /// KeepRemote = <c>PullSelectedAsync([key])</c>. KeepLocal = the snapshot item of <paramref name="key"/> becomes the current
+    /// <see cref="PullSelectedAsync(ProjectBinding, ConfigEnvironment, IReadOnlyCollection{string}, CancellationToken)"/> with the typed
+    /// confirmation of <see cref="PullOptions.ConfirmedEnvironment"/>: a protected environment into a tracked <c>appsettings*.json</c>
+    /// without it is blocked (<see cref="PullBlockReason.EnvironmentNotConfirmed"/>, ADR 0017 D5); <see cref="PullOptions.Force"/> is
+    /// not used here. The old overload is unconfirmed. The default implementation ignores the options (for test doubles).
+    /// </summary>
+    Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, PullOptions options, CancellationToken ct) =>
+        PullSelectedAsync(binding, env, keys, ct);
+
+    /// <summary>
+    /// Resolves a local-files conflict of <paramref name="key"/> (active env only, same rule as <see cref="PullSelectedAsync(ProjectBinding, ConfigEnvironment, IReadOnlyCollection{string}, CancellationToken)"/>).
+    /// KeepRemote = <c>PullSelectedAsync([key])</c>; a blocked pull (ADR 0017: protected environment into a tracked file, unpatchable
+    /// file) throws <see cref="InvalidOperationException"/>. KeepLocal = the snapshot item of <paramref name="key"/> becomes the current
     /// remote item (removed when missing remotely); local files are untouched, so the next <c>PlanPushAsync(LocalFiles)</c>
     /// plans the local value (Add/Update; a local deletion is a Delete only with <c>LocalFiles.Delete</c>, else DeleteSkipped).
     /// </summary>

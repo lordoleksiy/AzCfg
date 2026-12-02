@@ -254,6 +254,11 @@ public sealed class ProjectSettingsService(
     {
         var text = value?.Trim() ?? "";
         var hash = text.LastIndexOf('#');
+        if (hash >= 0 && !IsFileSuffix(text[(hash + 1)..]))
+        {
+            hash = -1; // a '#' inside the project path (e.g. 'C#Web'), not a file name
+        }
+
         var file = hash < 0 ? null : text[(hash + 1)..].Trim();
         text = hash < 0 ? text : text[..hash].TrimEnd();
         var colon = text.IndexOf(':');
@@ -298,6 +303,10 @@ public sealed class ProjectSettingsService(
 
         return new(kind.Kind, project.CsprojPath, format, file);
     }
+
+    /// <summary>The text after a <c>#</c> names a file: a <c>*.json</c> name without a path separator.</summary>
+    private static bool IsFileSuffix(string text) =>
+        text.Trim().EndsWith(".json", StringComparison.OrdinalIgnoreCase) && text.IndexOfAny(['/', '\\']) < 0;
 
     /// <summary>The nearest manifest when it describes this project (<see cref="ManifestBinding.AppliesToAsync"/>); another project's is ignored.</summary>
     private async Task<ManifestLocation?> FindOwnAsync(string repoPath, CancellationToken ct) =>

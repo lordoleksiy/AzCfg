@@ -110,6 +110,17 @@ public sealed class AppSettingsValuesScenarioTests
         Assert.Equal(0, exit);
         Assert.Equal("https://prod-api", host.AppSettings.Local("Api:Url"));
         Assert.Equal("prod", host.Binding!.ActiveEnvironment);
+
+        // pull --key into the tracked file of a protected environment needs the typed name too.
+        host.AppConfig.Set(Store, "orders:Api:Url", "https://prod-api-v2", "Production");
+        (exit, output) = await host.RunAsync("pull", "--key", "Api:*", "--json");
+        Assert.Equal(1, exit);
+        Assert.Equal("environmentNotConfirmed", ScenarioJson.Parse(output).GetProperty("blockReason").GetString());
+        Assert.Equal("https://prod-api", host.AppSettings.Local("Api:Url"));
+
+        (exit, _) = await host.RunAsync("pull", "--key", "Api:*", "--confirm", "prod", "--json");
+        Assert.Equal(0, exit);
+        Assert.Equal("https://prod-api-v2", host.AppSettings.Local("Api:Url"));
     }
 
     [Fact]

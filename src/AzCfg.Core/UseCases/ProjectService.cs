@@ -198,13 +198,33 @@ public sealed class ProjectService(
     private async Task<LocalTargetBinding> ManifestTargetAsync(
         ManifestLocation location, LocalTargetBinding? current, ManifestTarget shared, string field, CancellationToken ct)
     {
+        var kind = ProjectLookup.KindNames.FirstOrDefault(k => k.Name == shared.Target).Kind;
+        if (ProjectLookup.KindNames.All(k => k.Name != shared.Target))
+        {
+            throw new InvalidOperationException($"'{location.FilePath}': {field}.target '{shared.Target}' is not supported by this azcfg.");
+        }
+
+        if (field == "secrets" && kind == LocalTargetKind.AppSettings)
+        {
+            throw new InvalidOperationException($"'{location.FilePath}': secrets.target cannot be '{shared.Target}': it is a values-only target.");
+        }
+
+        var format = kind == LocalTargetKind.LocalSettings ? LocalFileFormat.FlatDictionary : LocalFileFormat.NestedJson;
+        try
+        {
+            _ = new LocalTargetBinding(kind, "project.csproj", format, shared.File);
+        }
+        catch (ArgumentException)
+        {
+            throw new InvalidOperationException($"'{location.FilePath}': {field}.file '{shared.File}' is not a valid file name for target '{shared.Target}'.");
+        }
+
         if (current is not null && ManifestBinding.Matches(current, shared, location.FilePath))
         {
             return current;
         }
 
         var folder = ManifestBinding.FolderOf(location.FilePath);
-        var kind = ProjectLookup.KindNames.First(k => k.Name == shared.Target).Kind;
         var local = targets.FirstOrDefault(t => t.Kind == kind)
             ?? throw new InvalidOperationException($"'{location.FilePath}': {field}.target '{shared.Target}' is not supported by this azcfg.");
         var project = ProjectLookup.Find(await detector.DetectAsync(folder, ct), folder, shared.Project)
@@ -214,7 +234,6 @@ public sealed class ProjectService(
             throw new InvalidOperationException($"'{location.FilePath}': {field}.target '{shared.Target}' does not apply to project '{project.Name}'.");
         }
 
-        var format = kind == LocalTargetKind.LocalSettings ? LocalFileFormat.FlatDictionary : LocalFileFormat.NestedJson;
         return new(kind, project.CsprojPath, format, shared.File);
     }
 
