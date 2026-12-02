@@ -48,9 +48,45 @@ public sealed class DemoApp : IAsyncDisposable
     {
         var root = Location.Root;
         await _app.DisposeAsync();
-        if (Directory.Exists(root))
+        DeleteReserved(root);
+    }
+
+    /// <summary>
+    /// Deletes a reserved demo folder. It is first renamed to a unique name (atomic), so the per-second name is free at once:
+    /// a concurrent <see cref="DemoLocation.Reserve"/> of the same name never lands in a half-deleted folder whose recursive
+    /// delete would then remove that run's files (the flaky demo test seen in full-solution runs). Best-effort: a folder Windows
+    /// keeps busy (a concurrent reservation touching the name) is retried briefly and otherwise left in temp, never failing the test.
+    /// </summary>
+    internal static void DeleteReserved(string root)
+    {
+        var tombstone = Path.Combine(Path.GetDirectoryName(root)!, $".deleted-{Guid.NewGuid():N}");
+        for (var attempt = 0; attempt < 20; attempt++)
         {
-            Directory.Delete(root, recursive: true);
+            if (!Directory.Exists(root))
+            {
+                return;
+            }
+
+            try
+            {
+                Directory.Move(root, tombstone);
+                break;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(25);
+            }
+        }
+
+        try
+        {
+            if (Directory.Exists(tombstone))
+            {
+                Directory.Delete(tombstone, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 }

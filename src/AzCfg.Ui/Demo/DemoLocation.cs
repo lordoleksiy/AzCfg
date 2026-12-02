@@ -28,8 +28,9 @@ public sealed record DemoLocation(string Root)
                 // Another run deleted its folder of the same name between create and reserve: retry the same name.
                 attempt--;
             }
-            catch (IOException) when (File.Exists(Path.Combine(root, ".azcfg-demo")))
+            catch (IOException) when (File.Exists(Path.Combine(root, ".azcfg-demo")) || !Directory.Exists(root))
             {
+                // Taken by another run (its marker exists, or its folder was removed right after the clash): next name.
             }
         }
     }

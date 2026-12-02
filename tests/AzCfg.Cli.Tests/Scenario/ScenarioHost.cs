@@ -31,19 +31,22 @@ public sealed class ScenarioHost
     /// <see cref="Discovery"/> and the repository's <see cref="Manifests"/> with <paramref name="teammate"/>, but has their own
     /// user state and local files.
     /// </summary>
-    public ScenarioHost(ScenarioHost? teammate)
+    /// <param name="teammate">See above.</param>
+    /// <param name="repo">The repository root (default: a temp-like path never touched on disk); pass a real temp directory when a
+    /// real file target (<see cref="AppSettingsTarget"/>) works on disk.</param>
+    public ScenarioHost(ScenarioHost? teammate, string? repo = null)
     {
         AppConfig = teammate?.AppConfig ?? new();
         Secrets = teammate?.Secrets ?? new();
         Discovery = teammate?.Discovery ?? new();
         Manifests = teammate?.Manifests ?? new();
-        Repo = Path.Combine(Path.GetTempPath(), "azcfg-scenario", "repo");
+        Repo = repo ?? Path.Combine(Path.GetTempPath(), "azcfg-scenario", "repo");
         CsprojPath = Path.Combine(Repo, "Orders", "Orders.csproj");
         ProjectPath = Repo;
         Detector = new FixedProjectDetector(new ProjectInfo(Repo, CsprojPath, "Orders", false, "orders-user-secrets"));
     }
 
-    /// <summary>A temp-like absolute path; never touched on disk.</summary>
+    /// <summary>A temp-like absolute path, never touched on disk unless a real directory was passed to the constructor.</summary>
     public string Repo { get; }
 
     public string CsprojPath { get; }
@@ -60,6 +63,12 @@ public sealed class ScenarioHost
 
     /// <summary>The project's tracked <c>appsettings.json</c> (ADR 0017); registered as a local target only when set.</summary>
     public InMemoryAppSettingsTarget? AppSettings { get; set; }
+
+    /// <summary>
+    /// Any <see cref="LocalTargetKind.AppSettings"/> target, e.g. the real Infrastructure <c>AppSettingsTarget</c> on a temp
+    /// directory; registered instead of <see cref="AppSettings"/> when set.
+    /// </summary>
+    public IPatchableLocalTarget? AppSettingsTarget { get; set; }
 
     /// <summary>The repository's <c>azcfg.json</c> files (in memory, serialized like on disk).</summary>
     public InMemoryProjectManifestStore Manifests { get; }
@@ -109,9 +118,9 @@ public sealed class ScenarioHost
             .AddSingleton<ITrackedSettingsReader>(new FixedTrackedSettingsReader())
             .AddSingleton<IProjectManifestStore>(Manifests)
             .AddSingleton<IHealthService, HealthService>();
-        if (AppSettings is not null)
+        if ((AppSettingsTarget ?? AppSettings) is { } appSettings)
         {
-            services.AddSingleton<ILocalTarget>(AppSettings);
+            services.AddSingleton<ILocalTarget>(appSettings);
         }
 
         var app = new CommandApp(new TypeRegistrar(services));
