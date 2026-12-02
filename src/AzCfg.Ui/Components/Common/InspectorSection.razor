@@ -1,10 +1,23 @@
 <section class="az-inspector-section">
-    <h4 class="az-inspector-section-title">@Title</h4>
+    @if (Actions is null)
+    {
+        <h4 class="az-inspector-section-title">@Title</h4>
+    }
+    else
+    {
+        <div class="az-inspector-section-header">
+            <h4 class="az-inspector-section-title">@Title</h4>
+            <span class="az-inspector-section-actions">@Actions</span>
+        </div>
+    }
     <div class="az-inspector-section-body">@ChildContent</div>
 </section>
 
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    /// <summary>Controls in the section header (e.g. the runtime-environment picker of the Layers section).</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
 }

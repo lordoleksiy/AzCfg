@@ -57,7 +57,10 @@ public sealed class SyncWorkflowService(
         sync.UnmanagedLocalKeysAsync(binding, ct);
 
     public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, bool force, CancellationToken ct) =>
-        sync.PullAsync(binding, env, null, force, ct);
+        PullAsync(binding, env, new PullOptions(force), ct);
+
+    public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, PullOptions options, CancellationToken ct) =>
+        sync.PullAsync(binding, env, options, null, ct);
 
     public Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, CancellationToken ct) =>
         sync.PullSelectedAsync(binding, env, keys, ct);

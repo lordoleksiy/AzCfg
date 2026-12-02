@@ -70,7 +70,8 @@ public sealed class WorkspaceService(
         {
             var format = target.Kind == LocalTargetKind.LocalSettings ? LocalFileFormat.FlatDictionary : LocalFileFormat.NestedJson;
             var option = await target.InspectAsync(new LocalTargetBinding(target.Kind, info.CsprojPath, format), ct);
-            options.Add(profile?.GitIgnoreLocalFiles == true ? option with { IsSafeForSecrets = true } : option);
+            // gitignore mode makes local files safe, but a tracked appsettings*.json is never a secrets target (ADR 0017 D1).
+            options.Add(profile?.GitIgnoreLocalFiles == true && target.Kind != LocalTargetKind.AppSettings ? option with { IsSafeForSecrets = true } : option);
         }
 
         return new ProjectSetupProposal(info, new ProjectResolution(candidates, false, options, binding, project.ManifestPath));

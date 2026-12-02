@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AzCfg.Ui.Tests.Demo;
 
+[Collection("Demo")]
 public sealed class DemoSeedTests
 {
     [Fact]
@@ -50,9 +51,9 @@ public sealed class DemoSeedTests
     }
 
     [Theory]
-    [InlineData("dev", 41, 6)]
-    [InlineData("stage", 41, 6)]
-    [InlineData("prod", 41, 7)]
+    [InlineData("dev", 41, 7)]
+    [InlineData("stage", 41, 7)]
+    [InlineData("prod", 41, 8)]
     public async Task Full_EachEnvironment_HasServiceGlobalBillingKeysAndSecrets(string env, int orders, int secretRefs)
     {
         await using var demo = await DemoApp.StartAsync("--demo");
@@ -60,6 +61,7 @@ public sealed class DemoSeedTests
         Assert.Equal(orders, settings.Count(s => s.Key.StartsWith("orders:", StringComparison.Ordinal)));
         Assert.Equal(10, settings.Count(s => s.Key.StartsWith("global:", StringComparison.Ordinal)));
         Assert.Equal(8, settings.Count(s => s.Key.StartsWith("billing:", StringComparison.Ordinal)));
+        Assert.Equal(6, settings.Count(s => s.Key.StartsWith("storefront:", StringComparison.Ordinal)));
         Assert.Equal(secretRefs, settings.Count(s => s.Text is null));
     }
 
@@ -94,7 +96,7 @@ public sealed class DemoSeedTests
         Assert.True(File.Exists(Path.Combine(demo.OrdersApiFolder, "appsettings.json")));
         var projects = await new CsprojDetector().DetectAsync(shop, CancellationToken.None);
         Assert.Equal(
-            [("Admin.Cli", false), ("Admin.Core", true), ("Billing.Worker", false), ("Orders.Api", false), ("Orders.Functions", false), ("Orders.Tests", true), ("Shop.Contracts", true)],
+            [("Admin.Cli", false), ("Admin.Core", true), ("Billing.Worker", false), ("Orders.Api", false), ("Orders.Functions", false), ("Orders.Tests", true), ("Shop.Contracts", true), ("Storefront.Web", false)],
             projects.Select(p => (p.Name, p.IsLibrary)).Order());
         Assert.NotNull(projects.Single(p => p.Name == "Orders.Api").UserSecretsId);
         Assert.True(projects.Single(p => p.Name == "Orders.Functions").IsAzureFunctions);
@@ -121,7 +123,8 @@ public sealed class DemoSeedTests
         await using var demo = await DemoApp.StartAsync("--demo");
         var local = await File.ReadAllTextAsync(Path.Combine(demo.OrdersApiFolder, "appsettings.local.json"));
         Assert.Contains("PageSize", local);
-        var secrets = demo.World.UserSecrets.Values();
+        var binding = await demo.BindingAsync();
+        var secrets = (await demo.World.UserSecrets.ReadAsync(binding.SecretsTarget, CancellationToken.None)).ToDictionary(v => v.Key, v => v.Value);
         Assert.Equal(6, secrets.Count);
         Assert.All(secrets.Values, v => Assert.StartsWith("demo-", v, StringComparison.Ordinal));
         foreach (var file in Directory.EnumerateFiles(demo.Location.Root, "*", SearchOption.AllDirectories))

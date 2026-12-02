@@ -1,9 +1,12 @@
+using AzCfg.Core.Abstractions;
+using AzCfg.Core.Layers;
 using AzCfg.Infrastructure.InMemory;
 using AzCfg.Infrastructure.State;
 using AzCfg.Ui.Application.Workspace;
 using AzCfg.Ui.Hosting;
 using AzCfg.Ui.Shared;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AzCfg.Ui.Demo;
 
@@ -13,7 +16,8 @@ public static class DemoServiceCollectionExtensions
     /// <summary>
     /// Call after <c>AddAzCfg()</c>. Reserves <c>&lt;temp&gt;/azcfg-demo/&lt;timestamp&gt;</c>, replaces the Azure and user-state adapters with
     /// an <see cref="InMemoryWorld"/>, moves the UI state root into the demo folder unless <c>--state-root</c> was given, registers
-    /// <see cref="DemoSeed"/> (run once at startup) and the <c>DEMO</c> status bar item. Throws <see cref="ArgumentException"/> when
+    /// <see cref="DemoSeed"/> (run once at startup), the <c>DEMO</c> status bar item, a demo <c>appsettings.json</c> target and the demo
+    /// layers service (ADR 0017). Throws <see cref="ArgumentException"/> when
     /// <see cref="UiHostOptions.Demo"/> is neither <c>full</c> nor <c>empty</c>.
     /// </summary>
     public static IServiceCollection AddAzCfgDemo(this IServiceCollection services, UiHostOptions options)
@@ -36,6 +40,13 @@ public static class DemoServiceCollectionExtensions
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<DemoSeed>(sp, variant));
         services.AddHostedService<DemoSeedHostedService>();
         services.AddStatusBarItem(typeof(DemoBadge), StatusBarAlignment.Right, 100);
+
+        // ADR 0017: an appsettings.json target (appended, so a real one registered by AddAzCfg is found first) and demo layers.
+        services.AddSingleton<ILocalTarget, DemoAppSettingsTarget>();
+        services.RemoveAll<IConfigLayersService>();
+        services.AddSingleton<IConfigLayersService, DemoConfigLayersService>();
+        services.RemoveAll<IProjectSourceProbe>();
+        services.AddSingleton<IProjectSourceProbe, DemoProjectSourceProbe>();
         return services.AddAzCfgInMemory(world);
     }
 }

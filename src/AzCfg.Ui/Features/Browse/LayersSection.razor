@@ -1,0 +1,111 @@
+@using AzCfg.Core.Layers
+@using AzCfg.Core.Sync
+@using AzCfg.Ui.Application.Configuration
+@using AzCfg.Ui.Application.State
+
+@* Inspector Layers section (ADR 0017 D6): where the selected key's runtime value comes from, for the chosen runtime environment.
+   Values are shown as read by the layers service: plain as is, secrets only as the mask (the layers carry fingerprints only). *@
+<InspectorSection Title="Layers">
+    <Actions>
+        <select class="az-input az-layers-runtime" aria-label="Runtime environment" title="ASPNETCORE_ENVIRONMENT / DOTNET_ENVIRONMENT the app runs with"
+                @onchange="SetRuntime">
+            @foreach (var name in Options)
+            {
+                <option value="@name" selected="@(string.Equals(name, Session.RuntimeEnvironment, StringComparison.OrdinalIgnoreCase))">@name</option>
+            }
+        </select>
+    </Actions>
+    <ChildContent>
+        @if (Error is { } error)
+        {
+            <div class="az-bi-line az-bi-muted" role="alert">Could not read the config files: @error</div>
+        }
+        else if (Session.Layers is not { } layers)
+        {
+            <div class="az-bi-line az-bi-muted" role="status">Reading config files…</div>
+        }
+        else if (layers.Layers.Count == 0)
+        {
+            <div class="az-bi-line az-bi-muted">No config files are loaded for @layers.RuntimeEnvironment.</div>
+        }
+        else
+        {
+            var keyLayers = LayerLookup.Of(layers, Key);
+            <ol class="az-layers" aria-label="@($"Layers of {Key}")">
+                @for (var i = 0; i < layers.Layers.Count; i++)
+                {
+                    var layer = layers.Layers[i];
+                    var value = LayerLookup.ValueIn(layers, Key, i);
+                    var wins = keyLayers?.WinnerLayerIndex == i;
+                    <li class="az-layer @(wins ? "winner" : null) @(value is null ? "unset" : null)" data-file="@layer.FileName">
+                        <span class="az-layer-file az-mono" title="@KindText(layer.Kind)">@layer.FileName</span>
+                        @if (layer.IsBound)
+                        {
+                            <span class="az-layer-bound" title="A bound target of this project">bound</span>
+                        }
+                        <span class="az-layer-value az-mono">@(value is null ? "—" : LayerLookup.Display(value))</span>
+                        @if (wins)
+                        {
+                            <span class="az-layer-wins" title="The app reads this value at runtime">wins</span>
+                        }
+                    </li>
+                }
+                <li class="az-layer azure" data-file="azure">
+                    <span class="az-layer-file">Azure@(AzureEnvironment is { } env ? $" · {env}" : null)</span>
+                    <span class="az-layer-value az-mono">@(keyLayers?.Azure is { } azure ? LayerLookup.Display(azure) : "—")</span>
+                    <span class="az-layer-relation" title="Last pull, compared with the runtime value; a reference, not a runtime layer">@RelationText(keyLayers?.Relation ?? AzureRelation.Unknown, keyLayers is not null)</span>
+                </li>
+            </ol>
+            @if (keyLayers is null || keyLayers.WinnerLayerIndex is null)
+            {
+                <div class="az-bi-line az-bi-muted">No local file sets this key for @layers.RuntimeEnvironment.</div>
+            }
+        }
+    </ChildContent>
+</InspectorSection>
+
+@code {
+    private static readonly string[] Standard = ["Development", "Staging", "Production"];
+
+    [Parameter, EditorRequired] public ProjectSession Session { get; set; } = default!;
+
+    /// <summary>The selected key.</summary>
+    [Parameter, EditorRequired] public string Key { get; set; } = string.Empty;
+
+    /// <summary>Extra runtime environments to offer (the project's <c>appsettings.{Env}.json</c> names).</summary>
+    [Parameter] public IReadOnlyList<string> RuntimeEnvironments { get; set; } = [];
+
+    /// <summary>The environment the Azure reference row comes from (the active one).</summary>
+    [Parameter] public string? AzureEnvironment { get; set; }
+
+    /// <summary>Why reading the layers failed; null otherwise.</summary>
+    [Parameter] public string? Error { get; set; }
+
+    private IEnumerable<string> Options =>
+        Standard.Concat(RuntimeEnvironments).Append(Session.RuntimeEnvironment).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private void SetRuntime(ChangeEventArgs e)
+    {
+        if (e.Value as string is { Length: > 0 } name)
+        {
+            Session.SetRuntimeEnvironment(name);
+        }
+    }
+
+    private static string KindText(ConfigLayerKind kind) => kind switch
+    {
+        ConfigLayerKind.AppSettings => "Base settings, loaded first",
+        ConfigLayerKind.AppSettingsEnvironment => "Settings of the runtime environment",
+        ConfigLayerKind.UserSecrets => "dotnet user-secrets, loaded in Development only",
+        _ => "A bound local target",
+    };
+
+    private static string RelationText(AzureRelation relation, bool known) => !known ? "not in any file or Azure" : relation switch
+    {
+        AzureRelation.Same => "same as runtime",
+        AzureRelation.Differs => "differs from runtime",
+        AzureRelation.MissingLocally => "not in any local file",
+        AzureRelation.MissingInAzure => "not in Azure",
+        _ => "nothing pulled yet",
+    };
+}

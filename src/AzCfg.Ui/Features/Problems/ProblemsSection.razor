@@ -21,6 +21,10 @@
         <div class="az-problems-head">
             <span class="az-problems-count error" title="Errors">@State.Report.Errors errors</span>
             <span class="az-problems-count warning" title="Warnings">@State.Report.Warnings warnings</span>
+            @if (State.Report.Infos > 0)
+            {
+                <span class="az-problems-count info" title="Suggestions">@State.Report.Infos info</span>
+            }
             <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" IconOnly="true" Title="Refresh problems"
                           Disabled="@State.Loading" OnClick="State.RefreshAsync">
                 <FluentIcon Value="@(new Icons.Regular.Size16.ArrowClockwise())" />
@@ -34,7 +38,7 @@
         @foreach (var group in State.Report.Rows.GroupBy(r => r.Severity))
         {
             <div class="az-problems-group" data-severity="@group.Key.ToString().ToLowerInvariant()">
-                <div class="az-problems-group-title">@(group.Key == HealthSeverity.Error ? "Errors" : "Warnings") (@group.Count())</div>
+                <div class="az-problems-group-title">@GroupTitle(group.Key) (@group.Count())</div>
                 @foreach (var row in group)
                 {
                     <div class="az-problem" data-kind="@row.Kind">
@@ -68,7 +72,15 @@
     {
         ProblemAction.OpenKey => "Open in Browse",
         ProblemAction.OpenSettings => "Open settings",
+        ProblemAction.Rebind => "Rebind…",
         _ => "Copy fix",
+    };
+
+    private static string GroupTitle(HealthSeverity severity) => severity switch
+    {
+        HealthSeverity.Error => "Errors",
+        HealthSeverity.Warning => "Warnings",
+        _ => "Info",
     };
 
     private void OnChanged() => InvokeAsync(StateHasChanged);

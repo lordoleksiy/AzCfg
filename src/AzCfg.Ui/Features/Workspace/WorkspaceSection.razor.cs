@@ -26,7 +26,8 @@ namespace AzCfg.Ui.Features.Workspace;
 /// S1a: the filter box (palette "Filter projects", <c>Esc</c> clears) and chips Apps · Bound · Shared narrow the tree
 /// (<see cref="WorkspaceTreeFilter"/>) and are saved per workspace root through <see cref="ILayoutStore"/>; the applying
 /// <c>azcfg.json</c> is a row of each project; bound target files are accented with <c>values</c>/<c>secrets</c> badges and open the
-/// project in Browse filtered to that source.
+/// project in Browse filtered to that source. S2c: every file row is clickable — <c>appsettings.json</c> (when not a target) and
+/// <c>appsettings.{Env}.json</c> open Browse with the Layers filter of that file (<see cref="ConfigFileTargets"/>).
 /// </summary>
 public sealed partial class WorkspaceSection : IDisposable
 {
@@ -267,24 +268,7 @@ public sealed partial class WorkspaceSection : IDisposable
     }
 
     /// <summary>"values" and/or "secrets" when the file is a bound local target of the project; empty otherwise.</summary>
-    private static List<string> Roles(ProjectNode node, ConfigFileInfo file)
-    {
-        var roles = new List<string>(2);
-        if (node.Binding is { } binding && TargetKind(file.Kind) is { } kind)
-        {
-            if (binding.ValuesTarget.Kind == kind)
-            {
-                roles.Add("values");
-            }
-
-            if (binding.SecretsTarget.Kind == kind)
-            {
-                roles.Add("secrets");
-            }
-        }
-
-        return roles;
-    }
+    private static IReadOnlyList<string> Roles(ProjectNode node, ConfigFileInfo file) => ConfigFileTargets.Roles(node.Binding, file);
 
     private static Icon FileIcon(ConfigFileInfo file) => file.Kind switch
     {
@@ -293,25 +277,39 @@ public sealed partial class WorkspaceSection : IDisposable
         _ => new Icons.Regular.Size16.Document(),
     };
 
-    /// <summary>A bound target row opens the project in Browse filtered to that source; other rows are informational.</summary>
-    private void OnFileSelected(ProjectNode node, ConfigFileInfo file, bool selected)
+    /// <summary>
+    /// Every config file row opens the project (ADR 0017 D6): a bound target in Browse filtered to that source; a non-target
+    /// <c>appsettings.json</c> / <c>appsettings.{Env}.json</c> in Browse with the Layers filter of that file (and the runtime
+    /// environment that loads it); any other file (an unbound local file) opens the project as it is. An unbound project starts
+    /// the bind wizard first. The manifest row is informational.
+    /// </summary>
+    private async Task OnFileSelected(ProjectNode node, ConfigFileInfo file, bool selected)
     {
-        if (!selected || Roles(node, file).Count == 0 || TargetKind(file.Kind) is not { } kind)
+        if (!selected || node.Project.Project.IsLibrary || file.Kind == ConfigFileKind.Manifest)
         {
             return;
         }
 
         Workspace.SelectProject(node.Id);
-        Navigator.OpenProject(node.Id, source: LocalSources.Of(kind));
-    }
+        if (node.Binding is null && !await Binding.BindAsync(node.Id))
+        {
+            return;
+        }
 
-    private static LocalTargetKind? TargetKind(ConfigFileKind kind) => kind switch
-    {
-        ConfigFileKind.UserSecrets => LocalTargetKind.UserSecrets,
-        ConfigFileKind.AppSettingsLocal => LocalTargetKind.AppSettingsLocal,
-        ConfigFileKind.LocalSettings => LocalTargetKind.LocalSettings,
-        _ => null,
-    };
+        var binding = Workspace.FindProject(node.Id)?.Binding;
+        if (ConfigFileTargets.TargetOf(binding, file) is { } target)
+        {
+            Navigator.OpenProject(node.Id, source: LocalSources.Of(target));
+        }
+        else if (ConfigFileTargets.LayerOf(file) is { } layer)
+        {
+            Navigator.OpenProject(node.Id, layer: layer.FileName, runtimeEnvironment: layer.RuntimeEnvironment);
+        }
+        else
+        {
+            Navigator.OpenProject(node.Id);
+        }
+    }
 
     private async Task OnProjectSelected(ProjectNode node, bool selected)
     {

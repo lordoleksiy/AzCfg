@@ -23,6 +23,11 @@ public sealed record DemoLocation(string Root)
                 using var marker = new FileStream(Path.Combine(root, ".azcfg-demo"), FileMode.CreateNew, FileAccess.Write);
                 return new DemoLocation(root);
             }
+            catch (DirectoryNotFoundException)
+            {
+                // Another run deleted its folder of the same name between create and reserve: retry the same name.
+                attempt--;
+            }
             catch (IOException) when (File.Exists(Path.Combine(root, ".azcfg-demo")))
             {
             }

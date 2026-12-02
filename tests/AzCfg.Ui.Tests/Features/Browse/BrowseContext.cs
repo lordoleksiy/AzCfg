@@ -43,6 +43,7 @@ public abstract class BrowseContext : UiTestContext
         Services.AddSingleton<ISyncService>(sync);
         Services.AddSingleton<IActivationFlow>(Activation);
         Services.AddSingleton<ILayoutStore>(LayoutStore);
+        Services.AddSingleton<AzCfg.Core.Layers.IConfigLayersService>(LayersService);
         Services.AddScoped<IBindingFlow, NotAvailableBindingFlow>();
         Services.AddScoped<WorkspaceState>();
         Services.AddScoped<ProjectSessions>();
@@ -75,6 +76,9 @@ public abstract class BrowseContext : UiTestContext
     internal Fakes.FakeWorkspaceService WorkspaceService { get; } = new();
 
     internal FakeActivationFlow Activation { get; } = new();
+
+    /// <summary>The configuration layers the Browse view reads (ADR 0017 D6); none by default.</summary>
+    internal FakeConfigLayersService LayersService { get; } = new();
 
     /// <summary>The saved UI layout (grid columns of <c>browse</c> / <c>browse-remote</c>).</summary>
     internal FakeLayoutStore LayoutStore { get; } = new();

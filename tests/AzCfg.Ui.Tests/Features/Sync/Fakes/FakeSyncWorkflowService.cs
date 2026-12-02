@@ -72,8 +72,16 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
 
     public Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct) => Task.FromResult(Unmanaged);
 
-    public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, bool force, CancellationToken ct)
+    /// <summary>The <see cref="PullOptions.ConfirmedEnvironment"/> of every pull, in order.</summary>
+    public List<string?> Confirmed { get; } = [];
+
+    public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, bool force, CancellationToken ct) =>
+        PullAsync(binding, env, new PullOptions(force), ct);
+
+    public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, PullOptions options, CancellationToken ct)
     {
+        var force = options.Force;
+        Confirmed.Add(options.ConfirmedEnvironment);
         Pulls.Add((env, force));
         return Task.FromResult(PullResults.Count > 0 ? PullResults.Dequeue() : new PullResult(env.Name, 2, 1, false, []));
     }

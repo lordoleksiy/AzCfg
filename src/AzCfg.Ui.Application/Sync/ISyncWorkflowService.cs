@@ -30,6 +30,13 @@ public interface ISyncWorkflowService
 
     Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, bool force, CancellationToken ct);
 
+    /// <summary>
+    /// Pull with <see cref="PullOptions"/> (ADR 0017 D5): <see cref="PullOptions.ConfirmedEnvironment"/> is the typed name a
+    /// protected environment needs before a tracked <c>appsettings*.json</c> is written; a blocked result names its
+    /// <see cref="PullResult.BlockReason"/>.
+    /// </summary>
+    Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, PullOptions options, CancellationToken ct);
+
     Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, CancellationToken ct);
 
     Task ResolveConflictAsync(ProjectBinding binding, ConfigEnvironment env, string key, ConflictChoice choice, CancellationToken ct);

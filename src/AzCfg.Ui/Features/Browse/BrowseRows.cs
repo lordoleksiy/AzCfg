@@ -19,13 +19,8 @@ public static class BrowseRows
     /// <summary>The local value of a plain, unmasked key; null otherwise.</summary>
     public static string? PlainLocal(ConfigRow row) => row.Local is { Masked: false, Value: { } value } ? value : null;
 
-    /// <summary>"user-secrets", "appsettings.local.json" or "local.settings.json".</summary>
-    public static string SourceName(LocalTargetBinding target) => target.Kind switch
-    {
-        LocalTargetKind.UserSecrets => "user-secrets",
-        LocalTargetKind.AppSettingsLocal => "appsettings.local.json",
-        _ => "local.settings.json",
-    };
+    /// <summary>"user-secrets", else the target's file name ("appsettings.local.json", "local.settings.json", "appsettings.json", …).</summary>
+    public static string SourceName(LocalTargetBinding target) => LocalSources.Of(target);
 
     /// <summary>"vault-host/secret-name" of a Key Vault reference.</summary>
     public static string ReferenceText(RemoteCell cell) =>

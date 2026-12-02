@@ -6,9 +6,19 @@ public sealed class WorkbenchNavigator(TabsState tabs, ProjectSessions sessions,
     /// <summary>
     /// Opens/activates the project tab (title = project name, else the .csproj file name) and applies the optional env, mode
     /// and selected key to its session. A <paramref name="source"/> (a <c>LocalSources</c> name) switches to Browse and sets
-    /// <see cref="ProjectSession.SourceFilter"/> (the explorer's target-file rows).
+    /// <see cref="ProjectSession.SourceFilter"/> (the explorer's target-file rows). A <paramref name="layer"/> (a config file name,
+    /// ADR 0017 D6) switches to Browse and sets <see cref="ProjectSession.LayerFilter"/> (the explorer's non-target file rows);
+    /// <paramref name="runtimeEnvironment"/> sets <see cref="ProjectSession.RuntimeEnvironment"/> first, so an
+    /// <c>appsettings.{Env}.json</c> layer is loaded.
     /// </summary>
-    public void OpenProject(string projectId, string? environment = null, ProjectMode? mode = null, string? key = null, string? source = null)
+    public void OpenProject(
+        string projectId,
+        string? environment = null,
+        ProjectMode? mode = null,
+        string? key = null,
+        string? source = null,
+        string? layer = null,
+        string? runtimeEnvironment = null)
     {
         var title = workspace.FindProject(projectId)?.Project.Project.Name ?? Path.GetFileNameWithoutExtension(projectId);
         tabs.Open(new TabDescriptor(TabKind.Project, projectId), title);
@@ -28,10 +38,20 @@ public sealed class WorkbenchNavigator(TabsState tabs, ProjectSessions sessions,
             session.Select(key);
         }
 
+        if (runtimeEnvironment is not null)
+        {
+            session.SetRuntimeEnvironment(runtimeEnvironment);
+        }
+
         if (source is not null)
         {
             session.SetMode(ProjectMode.Browse);
             session.SetSourceFilter(source);
+        }
+        else if (layer is not null)
+        {
+            session.SetMode(ProjectMode.Browse);
+            session.SetLayerFilter(layer);
         }
     }
 
