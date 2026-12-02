@@ -245,6 +245,34 @@ public class ConfigLayersServiceTests
     }
 
     [Fact]
+    public async Task Secrets_target_named_like_the_runtime_appsettings_file_is_one_masked_framework_layer()
+    {
+        var rig = new Rig();
+        var binding = Binding with { SecretsTarget = new(LocalTargetKind.AppSettingsLocal, Csproj, LocalFileFormat.NestedJson, "appsettings.Development.json") };
+        rig.AppSettings.Files["appsettings.Development.json"] = [V("Api:Key", Canary)];
+        rig.AppSettingsLocal.Files["appsettings.Development.json"] = [V("Api:Key", Canary)];
+
+        var layers = await rig.GetAsync(binding: binding);
+
+        Assert.Equal([new ConfigLayer(ConfigLayerKind.AppSettingsEnvironment, "appsettings.Development.json", true)], layers.Layers);
+        Assert.Equal(Fp(Canary), Assert.Single(Assert.Single(layers.Keys).Values).Value);
+        Assert.DoesNotContain(Canary, layers.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Values_target_named_like_the_runtime_appsettings_file_is_one_plain_bound_framework_layer()
+    {
+        var rig = new Rig();
+        var binding = Binding with { ValuesTarget = new(LocalTargetKind.AppSettingsLocal, Csproj, LocalFileFormat.NestedJson, "appsettings.development.json") };
+        rig.AppSettingsLocal.Files["appsettings.development.json"] = [V("Api:Url", "u")];
+
+        var layers = await rig.GetAsync(binding: binding);
+
+        Assert.Equal([new ConfigLayer(ConfigLayerKind.AppSettingsEnvironment, "appsettings.development.json", true)], layers.Layers);
+        Assert.Equal(new StateValue.Plain("u"), Assert.Single(Assert.Single(layers.Keys).Values).Value);
+    }
+
+    [Fact]
     public async Task Bound_appsettings_file_of_another_runtime_environment_is_not_a_layer()
     {
         var rig = new Rig();

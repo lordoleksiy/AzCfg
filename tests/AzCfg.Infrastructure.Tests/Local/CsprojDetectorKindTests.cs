@@ -134,6 +134,40 @@ public sealed class CsprojDetectorKindTests : IDisposable
         Assert.Equal(expected == ProjectKind.Library, project.IsLibrary);
     }
 
+    [Fact]
+    public async Task DetectAsync_FunctionsSignalsFromDirectoryBuildProps_UpTheFolderTree_AreHonoured()
+    {
+        Write("Directory.Build.props", "<Project><PropertyGroup><AzureFunctionsVersion>v4</AzureFunctionsVersion></PropertyGroup></Project>");
+        Write("src/Functions/Functions.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>");
+        Write("other/Directory.Build.props", "<Project><ItemGroup><PackageReference Include=\"Microsoft.Azure.Functions.Worker.Sdk\" /></ItemGroup></Project>");
+
+        var functions = Assert.Single(await new CsprojDetector().DetectAsync(_repo, CancellationToken.None));
+
+        Assert.Equal(ProjectKind.Functions, functions.Kind);
+        Assert.True(functions.IsAzureFunctions);
+    }
+
+    [Fact]
+    public async Task DetectAsync_FunctionsPackageInNearestDirectoryBuildProps_AndSiblingPropsDoNotApply()
+    {
+        Write("src/Directory.Build.props", "<Project><ItemGroup><PackageReference Include=\"Microsoft.Azure.Functions.Worker.Sdk\" /></ItemGroup></Project>");
+        Write("src/Functions/Functions.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>");
+        Write("tools/Directory.Build.props", "<Project");
+        Write("tools/Cli/Cli.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>");
+
+        var projects = (await new CsprojDetector().DetectAsync(_repo, CancellationToken.None)).ToDictionary(p => p.Name);
+
+        Assert.Equal(ProjectKind.Functions, projects["Functions"].Kind);
+        Assert.Equal(ProjectKind.Worker, projects["Cli"].Kind);
+    }
+
+    private void Write(string relative, string content)
+    {
+        var path = Path.Combine(_repo, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_repo))

@@ -27,7 +27,7 @@ public sealed class ConfigLayersService(IEnumerable<ILocalTarget> targets, IUser
         List<ConfigLayer> layers = [];
         Dictionary<string, (string Key, List<KeyLayerValue> Values)> keys = new(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var (kind, target, secret) in Candidates(binding, runtimeEnvironment))
+        foreach (var (kind, target, secret, isBound) in Candidates(binding, runtimeEnvironment))
         {
             var local = targets.FirstOrDefault(t => t.Kind == target.Kind);
             if (local is null || !(await local.InspectAsync(target, ct)).Exists)
@@ -36,7 +36,7 @@ public sealed class ConfigLayersService(IEnumerable<ILocalTarget> targets, IUser
             }
 
             var index = layers.Count;
-            layers.Add(new(kind, target.ResolvedFileName, IsBound(binding, target)));
+            layers.Add(new(kind, target.ResolvedFileName, isBound));
             var shared = target == binding.SecretsTarget && target == binding.ValuesTarget;
             foreach (var value in await local.ReadAsync(target, ct))
             {
@@ -61,15 +61,37 @@ public sealed class ConfigLayersService(IEnumerable<ILocalTarget> targets, IUser
         return new(runtimeEnvironment, layers, result);
     }
 
-    /// <summary>Candidate layers in load order: the kind, the binding to read it with, and whether its values are secrets.</summary>
-    private static IEnumerable<(ConfigLayerKind Kind, LocalTargetBinding Target, bool Secret)> Candidates(ProjectBinding binding, string runtime)
+    /// <summary>
+    /// Candidate layers in load order: the kind, the binding to read it with, whether its values are secrets and whether it is bound.
+    /// A bound target named <c>appsettings.json</c> or <c>appsettings.{Runtime}.json</c> (any kind, e.g. an <c>AppSettingsLocal</c>
+    /// secrets file) is that framework layer, read once through the binding with the binding's secret flag.
+    /// </summary>
+    private static IEnumerable<(ConfigLayerKind Kind, LocalTargetBinding Target, bool Secret, bool Bound)> Candidates(ProjectBinding binding, string runtime)
     {
         var project = binding.ValuesTarget.ProjectPath;
-        yield return (ConfigLayerKind.AppSettings, new(LocalTargetKind.AppSettings, project, LocalFileFormat.NestedJson), false);
+        LocalTargetBinding[] bound = [.. new[] { binding.ValuesTarget, binding.SecretsTarget }.Distinct()];
+        List<LocalTargetBinding> framework = [];
 
-        if (EnvironmentFile(project, runtime) is { } environmentFile)
+        foreach (var (kind, file) in new[]
         {
-            yield return (ConfigLayerKind.AppSettingsEnvironment, environmentFile, false);
+            (ConfigLayerKind.AppSettings, (LocalTargetBinding?)new(LocalTargetKind.AppSettings, project, LocalFileFormat.NestedJson)),
+            (ConfigLayerKind.AppSettingsEnvironment, EnvironmentFile(project, runtime)),
+        })
+        {
+            if (file is null)
+            {
+                continue;
+            }
+
+            if (bound.FirstOrDefault(b => SameFile(b, file)) is { } match)
+            {
+                framework.Add(match);
+                yield return (kind, match, IsSecret(binding, match), true);
+            }
+            else
+            {
+                yield return (kind, file, false, false);
+            }
         }
 
         if (runtime.Equals(Development, StringComparison.OrdinalIgnoreCase))
@@ -77,18 +99,17 @@ public sealed class ConfigLayersService(IEnumerable<ILocalTarget> targets, IUser
             var userSecrets = binding.SecretsTarget.Kind == LocalTargetKind.UserSecrets
                 ? binding.SecretsTarget
                 : new LocalTargetBinding(LocalTargetKind.UserSecrets, project, LocalFileFormat.NestedJson);
-            yield return (ConfigLayerKind.UserSecrets, userSecrets, true);
+            yield return (ConfigLayerKind.UserSecrets, userSecrets, true, bound.Contains(userSecrets));
         }
 
-        foreach (var bound in new[] { binding.ValuesTarget, binding.SecretsTarget }.Distinct())
+        // User-secrets and appsettings*.json load only as the framework layers above (or not at all for this runtime).
+        foreach (var target in bound.Where(b => !framework.Contains(b) && b.Kind is not (LocalTargetKind.UserSecrets or LocalTargetKind.AppSettings)))
         {
-            // User-secrets and appsettings*.json load only as the framework layers above (or not at all for this runtime).
-            if (bound.Kind is not (LocalTargetKind.UserSecrets or LocalTargetKind.AppSettings))
-            {
-                yield return (ConfigLayerKind.LocalTarget, bound, bound == binding.SecretsTarget && bound != binding.ValuesTarget);
-            }
+            yield return (ConfigLayerKind.LocalTarget, target, IsSecret(binding, target), true);
         }
     }
+
+    private static bool IsSecret(ProjectBinding binding, LocalTargetBinding target) => target == binding.SecretsTarget && target != binding.ValuesTarget;
 
     /// <summary><c>appsettings.{Runtime}.json</c>, or <c>null</c> when the runtime name cannot form such a file name.</summary>
     private static LocalTargetBinding? EnvironmentFile(string project, string runtime)
@@ -103,11 +124,12 @@ public sealed class ConfigLayersService(IEnumerable<ILocalTarget> targets, IUser
         }
     }
 
-    private static bool IsBound(ProjectBinding binding, LocalTargetBinding target) =>
-        new[] { binding.ValuesTarget, binding.SecretsTarget }.Any(b =>
-            b.Kind == target.Kind
-            && string.Equals(b.ResolvedFileName, target.ResolvedFileName, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(b.ProjectPath, target.ProjectPath, StringComparison.Ordinal));
+    /// <summary>The same file next to the same project, whatever the target kind (file names compare case-insensitively).</summary>
+    private static bool SameFile(LocalTargetBinding a, LocalTargetBinding b) =>
+        a.Kind != LocalTargetKind.UserSecrets
+        && b.Kind != LocalTargetKind.UserSecrets
+        && string.Equals(a.ResolvedFileName, b.ResolvedFileName, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(a.ProjectPath, b.ProjectPath, StringComparison.Ordinal);
 
     /// <summary>The snapshot keyed case-insensitively (first key wins on a case-only duplicate); <c>null</c> without a snapshot.</summary>
     private static Dictionary<string, (string Key, StateValue Value)>? Azure(ConfigState? snapshot)

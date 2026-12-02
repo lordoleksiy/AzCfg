@@ -1,3 +1,4 @@
+using System.Xml;
 using System.Xml.Linq;
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Model;
@@ -73,7 +74,7 @@ public sealed class CsprojDetector : IProjectDetector
         // matched by LocalName rather than by an exact (namespace-qualified) XName.
         var userSecretsId = project?.Descendants()
             .FirstOrDefault(e => e.Name.LocalName == "UserSecretsId")?.Value.Trim();
-        var kind = project is null ? ProjectKind.Library : DetectKind(project);
+        var kind = project is null ? ProjectKind.Library : DetectKind(project, DirectoryBuildProps(repoPath, csprojPath));
 
         return new ProjectInfo(
             RepoPath: repoPath,
@@ -88,11 +89,44 @@ public sealed class CsprojDetector : IProjectDetector
     }
 
     /// <summary>
-    /// ADR 0017 D7: test projects are libraries; Functions = <c>AzureFunctionsVersion</c> or a Functions SDK package (isolated
+    /// Elements of every readable <c>Directory.Build.props</c> from the project's folder up to the repository root (inclusive); only
+    /// their Functions signals are used. Lenient on purpose: MSBuild imports the nearest one, which usually imports its parents.
+    /// </summary>
+    private static List<XElement> DirectoryBuildProps(string repoPath, string csprojPath)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(repoPath));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        List<XElement> elements = [];
+        for (var dir = Path.GetDirectoryName(Path.GetFullPath(csprojPath)); dir is not null; dir = Path.GetDirectoryName(dir))
+        {
+            var props = Path.Combine(dir, "Directory.Build.props");
+            if (File.Exists(props))
+            {
+                try
+                {
+                    elements.AddRange(XDocument.Load(props).Descendants());
+                }
+                catch (XmlException)
+                {
+                    // An unreadable props file adds no signals.
+                }
+            }
+
+            if (string.Equals(Path.TrimEndingDirectorySeparator(dir), root, comparison))
+            {
+                break;
+            }
+        }
+
+        return elements;
+    }
+
+    /// <summary>
+    /// ADR 0017 D7: test projects are libraries; Functions = <c>AzureFunctionsVersion</c> (also from <c>Directory.Build.props</c>) or a Functions SDK package (isolated
     /// <c>Microsoft.Azure.Functions.Worker.Sdk</c>, in-process <c>Microsoft.NET.Sdk.Functions</c>); Web = <c>Microsoft.NET.Sdk.Web</c>;
     /// any other application (worker SDK, <c>OutputType</c> Exe/WinExe) = Worker; else Library.
     /// </summary>
-    private static ProjectKind DetectKind(XElement project)
+    private static ProjectKind DetectKind(XElement project, List<XElement> imported)
     {
         var elements = project.Descendants().ToList();
 
@@ -104,9 +138,7 @@ public sealed class CsprojDetector : IProjectDetector
             return ProjectKind.Library;
         }
 
-        if (elements.Any(e => e.Name.LocalName == "AzureFunctionsVersion")
-            || HasPackage(elements, "Microsoft.Azure.Functions.Worker.Sdk")
-            || HasPackage(elements, "Microsoft.NET.Sdk.Functions"))
+        if (IsFunctions(elements) || IsFunctions(imported))
         {
             return ProjectKind.Functions;
         }
@@ -125,6 +157,11 @@ public sealed class CsprojDetector : IProjectDetector
 
         return isExe || names.Contains("Microsoft.NET.Sdk.Worker", StringComparer.OrdinalIgnoreCase) ? ProjectKind.Worker : ProjectKind.Library;
     }
+
+    private static bool IsFunctions(List<XElement> elements) =>
+        elements.Any(e => e.Name.LocalName == "AzureFunctionsVersion")
+        || HasPackage(elements, "Microsoft.Azure.Functions.Worker.Sdk")
+        || HasPackage(elements, "Microsoft.NET.Sdk.Functions");
 
     private static bool HasPackage(List<XElement> elements, string package) =>
         elements.Any(e => e.Name.LocalName == "PackageReference"

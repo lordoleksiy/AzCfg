@@ -62,6 +62,62 @@ public sealed class ProjectSourceProbeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_mention_in_a_referenced_project_counts()
+    {
+        Write("Orders/Orders.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk.Web">
+              <ItemGroup>
+                <ProjectReference Include="..\Shared\ServiceDefaults\ServiceDefaults.csproj" />
+              </ItemGroup>
+            </Project>
+            """);
+        Write("Orders/Program.cs", "builder.AddServiceDefaults();");
+        Write("Shared/ServiceDefaults/ServiceDefaults.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        Write("Shared/ServiceDefaults/Extensions.cs", "builder.Configuration.AddJsonFile(\"appsettings.local.json\", optional: true);");
+
+        Assert.True(await _probe.ReferencesFileAsync(Project(), "appsettings.local.json", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Project_references_are_followed_transitively_and_cycles_end()
+    {
+        Write("Orders/Orders.csproj", "<Project><ItemGroup><ProjectReference Include=\"../A/A.csproj\" /></ItemGroup></Project>");
+        Write("A/A.csproj", "<Project><ItemGroup><ProjectReference Include=\"../B/B.csproj\" /><ProjectReference Include=\"../Orders/Orders.csproj\" /></ItemGroup></Project>");
+        Write("B/B.csproj", "<Project><ItemGroup><ProjectReference Include=\"../A/A.csproj\" /><ProjectReference Include=\"../Missing/Missing.csproj\" /></ItemGroup></Project>");
+        Write("B/Config.cs", "\"appsettings.local.json\"");
+
+        Assert.True(await _probe.ReferencesFileAsync(Project(), "appsettings.local.json", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Unrelated_project_mentions_do_not_count()
+    {
+        Write("Orders/Orders.csproj", "<Project />");
+        Write("Billing/Billing.csproj", "<Project />");
+        Write("Billing/Program.cs", "\"appsettings.local.json\"");
+
+        Assert.False(await _probe.ReferencesFileAsync(Project(), "appsettings.local.json", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_name_built_at_runtime_from_the_stem_counts()
+    {
+        Write("Orders/Orders.csproj", "<Project />");
+        Write("Orders/Program.cs", "builder.Configuration.AddJsonFile($\"appsettings.local.{extension}\", optional: true);");
+
+        Assert.True(await _probe.ReferencesFileAsync(Project(), "appsettings.local.json", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task An_unreadable_csproj_still_searches_the_project_folder()
+    {
+        Write("Orders/Orders.csproj", "<Project");
+        Write("Orders/Program.cs", "\"appsettings.local.json\"");
+
+        Assert.True(await _probe.ReferencesFileAsync(Project(), "appsettings.local.json", CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Cancelled_token_throws()
     {
         Write("Orders/Program.cs", "x");
