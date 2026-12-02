@@ -42,6 +42,11 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
 - KV secrets: `:` → `--`. The format is a property of the local target (`LocalTargetBinding.Format`): `NestedJson`
   (path segments split on `:`, no scope prefix) for user-secrets/`appsettings.local.json`; `local.settings.json`
   — only `FlatDictionary` (flat `Values` dictionary, `A:B` keys as-is, no nesting).
+- Local targets (`LocalTargetKind`): `UserSecrets`, `AppSettingsLocal` (`appsettings.local.json` or a custom git-ignored
+  `LocalTargetBinding.FileName`), `LocalSettings` (Functions), `AppSettings` (ADR 0017: tracked `appsettings.json` /
+  `appsettings.{Name}.json`, **values only** — never a secrets target; written only via `IPatchableLocalTarget` in place,
+  managed keys only, unmanaged keys are `LocalOnly` and pushed only when selected). Recommended per project kind:
+  Functions → `local.settings.json` for both; web/worker → `appsettings.local.json` + user-secrets (`TargetConventions`).
 - `{ "@kv": "name" }` → KV reference; with `"value"` → create/update the secret.
 - Labels (ADR 0008): store mode reads all labels (duplicates → one copy + `SyncWarning`); label mode — the
   environment's label on top of unlabeled keys; Core sets each entry's label, Infrastructure writes `entry.Label`.

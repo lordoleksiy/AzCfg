@@ -52,6 +52,9 @@ Workspace
 - FR-W5 [MVP] Bind / re-bind wizard: service (candidates, confident one preselected, free text), values target,
   secrets target (only `IsSafeForSecrets`, disabled ones with the reason); re-bind keeps vaults and ignore
   patterns; a new service clears the active env and snapshots, as `config set project.service` (G5, G19, M1).
+  0.9.0 (ADR 0017 D1, D7): the recommended targets for the project kind (`TargetConventions`) are preselected with a
+  one-line reason and "recommended" tags; `appsettings.json` is offered for values only and never appears in the
+  secrets list (even if a target reports it safe); Functions projects are not offered `appsettings.json`.
 - FR-W6 [MVP] Recent folders: remove (bindings untouched), pin.
 - FR-W7 [MVP] Share the binding with the team: write `azcfg.json` (`project.shared`), "shared" badge; a project with a
   manifest opens bound without the wizard (UX3, ADR 0012 amendment 2).
@@ -89,7 +92,9 @@ Compare
 
 Health
 - FR-H1 [MVP] Problems panel: the `status --check` report (sign-in, access, unsafe targets, dead references, missing
-  keys, binding mismatch, manifest, secret-like keys in tracked files) with actions — UX1.
+  keys, binding mismatch, manifest, secret-like keys in tracked files) with actions — UX1. 0.9.0: an **Info** group
+  with its own count (`TargetNotConventional`) next to Errors / Warnings; `TargetNotConventional` and
+  `LocalTargetNotLoaded` offer "Rebind…" (opens the bind wizard).
 
 Sync
 - FR-S1 [MVP] Push local files → **active** env: conflicts, changes with checkboxes, warnings; "Include deletions"
@@ -166,8 +171,11 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
   menu: Open, Bind… / Binding settings…, Make ‹env› active ▸, Copy path. Config file rows: the bound values/secrets
   target files are highlighted (accent text + `values`/`secrets` badge) and a click opens the project tab in Browse
   limited to that file (`ProjectSession.SourceFilter`); the `azcfg.json` that applies to the project (project folder up
-  to the git root, may be an ancestor) has its own row ("· shared" when shared); other rows are informational; context:
-  Copy path.
+  to the git root, may be an ancestor) has its own row ("· shared" when shared; informational); context: Copy path.
+  0.9.0: every other config file row is clickable too — `appsettings.json` when it is not a target and
+  `appsettings.{Env}.json` open Browse with a **Layers** filter (`ProjectSession.LayerFilter`, exclusive with
+  `SourceFilter`) and switch the runtime environment to the one that loads the file; an unbound project opens the bind
+  wizard first.
 - **Filter (0.8.0):** a filter box under the WORKSPACE header (palette "Filter projects"; case-insensitive substring on
   project and solution names; matching projects keep their solution parent; `Esc` clears) and toggle chips **Apps**
   (hide libraries/tests, `ProjectInfo.IsLibrary`) · **Bound** · **Shared**. Saved per workspace root in
@@ -219,6 +227,14 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
   (duplicate labels, label override); Local section (value masked + Reveal, source target, global marker toggle,
   Edit / Remove); Azure section (value or KV ref with vault host and secret name, Reveal, Edit / Set secret value /
   Move to Key Vault / Delete); Draft section when pending (before → after, Revert).
+- **Layers section (0.9.0, ADR 0017 D6):** the ordered runtime sources of the selected key from
+  `IConfigLayersService` — `appsettings.json` → `appsettings.{Runtime}.json` → user-secrets (Development only) → bound
+  targets — each value or mask, the winner marked, bound files tagged; Azure (last-pull snapshot, no network) as a
+  reference row with its relation (same / differs / missing locally / missing in Azure), never the winner. The runtime
+  picker in the section header (`Development` / `Staging` / `Production` + the project's `appsettings.{Env}.json` names;
+  `ProjectSession.RuntimeEnvironment`, default `Development`, never from `launchSettings.json`). Secrets only as the mask.
+- **Layers filter (0.9.0):** with `LayerFilter` set, rows are limited to that file's keys, keys only the file has (e.g.
+  `AllowedHosts`) are added, the file's values show in their own column; a chip clears it.
 
 ### 2.6 Compare mode
 - **Toolbar:** Left [Local │ dev │ stage │ prod ▾] ⇄ Right [… ▾], swap; default Local ⇄ selected env when it is

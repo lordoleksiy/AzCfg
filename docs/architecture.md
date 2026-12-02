@@ -55,6 +55,20 @@
   лише якщо поруч є будь-який `appsettings*.json` (без урахування регістру). Режим `gitignoreLocalFiles` (ADR 0009) дописує
   файл цілі в `.gitignore` проєкту під час bind/pull (`ILocalTarget.EnsureGitIgnoredAsync`). Якщо сервіс не визначається —
   `pull/use --service <name>`.
+- **Значення в tracked `appsettings*.json` (ADR 0017, 0.9.0):** ціль `LocalTargetKind.AppSettings` (CLI `appsettings`) —
+  `appsettings.json` або `appsettings.{Name}.json` поруч із `.csproj` (`LocalTargetBinding.FileName`, `#<file>` у CLI,
+  `file` у `azcfg.json`); **лише значення** — ніколи не ціль секретів (`IsSafeForSecrets = false` навіть якщо git-ignored,
+  відхиляється в `BindAsync`, `config set project.secrets` і маніфесті). Для `AppSettingsLocal` той самий `FileName` дає
+  власну git-ignored назву файлу (MV4). Ціль пишеться лише через порт `IPatchableLocalTarget` (`CheckPatchAsync`,
+  `PatchAsync(LocalPatch)`): Infrastructure `AppSettingsTarget` + `JsonPatcher` змінюють значення на місці, зберігаючи
+  коментарі, форматування, порядок ключів, trailing commas і `//@global`; `WriteAsync` кидає `NotSupportedException`.
+- **Конвенції (ADR 0017 D7, захардкоджені):** `ProjectInfo.Kind` (`Library`, `Web`, `Worker`, `Functions`) з `.csproj`
+  (`CsprojDetector`); `TargetConventions.Recommend` → Functions: значення + секрети `local.settings.json`; Web/Worker:
+  значення `appsettings.local.json`, секрети user-secrets. Майстер прив'язки (UI) обирає рекомендацію за замовчуванням.
+- **Шари конфігурації (ADR 0017 D6, лише читання):** `IConfigLayersService.GetAsync(binding, runtimeEnvironment)` →
+  `ConfigLayers`: `appsettings.json` → `appsettings.{Runtime}.json` → user-secrets (лише `Development`) → прив'язані цілі,
+  переможець для кожного ключа; Azure — рядок-довідка (знімок останнього pull, без мережі), не шар. Runtime-середовище
+  задає викликач (UI, за замовчуванням `Development`), ніколи не з `launchSettings.json`. Секрети — лише fingerprint.
 - **Key Vault — без хардкоду**:
   - читання: vault береться з URI в самому KV reference (`{"uri":"https://xxx.vault.azure.net/secrets/name"}`);
   - новий секрет: (1) вибір, збережений для проєкту/середовища → (2) найчастіший vault серед референсів сервісу →
@@ -71,7 +85,11 @@
 - **Створення:** майстер першого `pull`/`use` пропонує «save as azcfg.json»; `config set project.shared true` — з поточної
   прив'язки. Є маніфест → `config set project.service|values|secrets|vault.<env>` пишуть і його.
 - **Перевірки** в `status --check`: `ManifestInvalid` (Error), `SecretLikeKeyInTrackedFile` (Warning, git-tracked
-  `appsettings*.json` з непорожнім значенням під ключем на кшталт `password|secret|token|apikey|connectionstring`).
+  `appsettings*.json` з непорожнім значенням під ключем на кшталт `password|secret|token|apikey|connectionstring`;
+  правило — `Core/Security/SecretLikeKey`, спільне з sync). 0.9.0 (ADR 0017): `HealthSeverity.Info` (не провалює
+  перевірку), `TargetNotConventional` (Info: прив'язка відрізняється від рекомендації), `LocalTargetNotLoaded` (Warning:
+  `appsettings.local.json`/власний файл не згадано в `*.cs` проєкту — порт `IProjectSourceProbe`; user-secrets без
+  `UserSecretsId`; `local.settings.json` у не-Functions проєкті).
 - Відкладено (поза MVP): `adopt`, discovery-сканери, drift, tier-и секретів, профілі конвенцій і `standardize`, CI/CD-модель.
 
 ### Стан користувача (не в репо)
@@ -129,6 +147,14 @@
 - **Pull повністю перезаписує** локальні цілі (значення → `ValuesTarget`, секрети → `SecretsTarget`; якщо ціль
   одна — один запис), крім ігнорованих ключів (ADR 0008). Щоб не втратити локальні зміни, pull відмовляє, якщо є
   незапушені зміни, поки не передано `force`.
+- **Виняток — `AppSettings` (ADR 0017 D3–D5):** pull патчить лише **керовані** ключі (є в remote service + global або
+  в знімку активного середовища), решта ключів файлу (`Logging`, `AllowedHosts`) не чіпається і не блокує pull. У
+  plan/diff некеровані ключі — `SyncPlan.LocalOnly`/`ConfigDiff.LocalOnly` («local only, not pushed»), у план потрапляють
+  лише вибрані (`--key`, чекбокс UI → `PushSource.LocalFiles.IncludeLocalOnly`). Pull блокується **до будь-якого запису**
+  (`PullResult.BlockReason`): `TargetNotPatchable` (файл не можна безпечно пропатчити, причина в `BlockDetail`),
+  `EnvironmentNotConfirmed` (захищене середовище у tracked файл без введеної назви — `PullOptions.ConfirmedEnvironment`),
+  `LocalChanges`. Попередження: `TrackedFileChanged`, `SecretLikeKeyInTrackedFile`, `SecretKeyInTrackedFile` (значення з
+  файлу для KV-ключа ігнорується, ніколи не пушиться).
 - **Захищене середовище**: `ConfigEnvironment.IsProtected`. За замовчуванням визначається за назвою
   (`prod`, `production`, `prd` — без урахування регістру), користувач може змінити в `init`. Apply в захищене
   середовище вимагає ввести його назву.
@@ -161,13 +187,15 @@ src/
     Manifest/             ProjectManifest, ManifestTarget, ManifestSerializer, ManifestValidator (ADR 0012, 0.7.0)
     Abstractions/         IConfigStore, ISecretStore, IResourceDiscovery, ILocalTarget, IProjectDetector,
                           IEnvironmentResolver, IUserStateStore, ISecretFingerprinter, IAzureAccountProbe,
-                          IProjectManifestStore, ITrackedSettingsReader (0.7.0)
+                          IProjectManifestStore, ITrackedSettingsReader (0.7.0),
+                          IPatchableLocalTarget, IProjectSourceProbe, IConfigLayersService (0.9.0)
+    Layers/, Conventions/ ConfigLayers, ConfigLayersService; TargetConventions, TargetRecommendation (ADR 0017)
     UseCases/             SetupService, ProjectService, SyncService, UserSettingsService, LocalTargetOption,
                           ProjectSettingsService (project.* ключі `config`, ADR 0014), ProjectServiceGuard (--service)
   AzCfg.Infrastructure/
     Azure/                AppConfigStore, KeyVaultSecretStore, ResourceGraphDiscovery, AzureAccountProbe
     Local/                JsonFileTarget, UserSecretsTarget, AppSettingsLocalTarget, CsprojDetector
-                          LocalSettingsTarget (0.5.1)
+                          LocalSettingsTarget (0.5.1), AppSettingsTarget + JsonPatcher, ProjectSourceProbe (0.9.0)
     State/                JsonUserStateStore, JsonConventionProfileStore
     Project/              FileProjectManifestStore, FileConfigSourceScanner, FileMigrationExecutor
     DependencyInjection.cs   services.AddAzCfg()
@@ -201,10 +229,11 @@ public sealed record UserProfile(IReadOnlyList<ConfigEnvironment> Environments,
     bool GitIgnoreLocalFiles = false);
 
 // decision 1: локальні цілі — розробник обирає, Core лише пропонує варіанти
-public enum LocalTargetKind { UserSecrets, AppSettingsLocal, LocalSettings }
+public enum LocalTargetKind { UserSecrets, AppSettingsLocal, LocalSettings, AppSettings }
 public enum LocalFileFormat { NestedJson, FlatDictionary }
-public sealed record LocalTargetBinding(LocalTargetKind Kind, string ProjectPath, LocalFileFormat Format);
-// LocalSettings вимагає FlatDictionary — валідується в конструкторі.
+public sealed record LocalTargetBinding(LocalTargetKind Kind, string ProjectPath, LocalFileFormat Format,
+    string? FileName = null);                  // AppSettings: appsettings[.{Name}].json; AppSettingsLocal: власний *.json
+// LocalSettings вимагає FlatDictionary, FileName — лише для AppSettings/AppSettingsLocal — валідується в конструкторі.
 
 // decision 2: прив'язка памʼятає вибір значень/секретів окремо (можуть збігатися)
 public sealed record ProjectBinding(
