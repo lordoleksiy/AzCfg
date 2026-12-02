@@ -28,7 +28,9 @@ public sealed class HealthCheckScenarioTests
 
         Assert.Equal(0, exit);
         Assert.Contains("signed in as dev@contoso.com", output);
-        Assert.Contains("No problems found.", output);
+        // A default user-secrets binding of a worker differs from the conventions: Info only (ADR 0017 D7).
+        Assert.DoesNotContain("Errors:", output);
+        Assert.DoesNotContain("Warnings:", output);
     }
 
     [Fact]
@@ -42,7 +44,7 @@ public sealed class HealthCheckScenarioTests
         Assert.Equal(1, exit);
         var report = ScenarioJson.Parse(json);
         Assert.True(report.GetProperty("hasErrors").GetBoolean());
-        var finding = Assert.Single(report.GetProperty("findings").EnumerateArray());
+        var finding = Assert.Single(report.GetProperty("findings").EnumerateArray(), f => f.GetProperty("severity").GetString() != "info");
         Assert.Equal("deadSecretReference", finding.GetProperty("kind").GetString());
         Assert.Equal("error", finding.GetProperty("severity").GetString());
         Assert.Equal("Db:Password", finding.GetProperty("key").GetString());

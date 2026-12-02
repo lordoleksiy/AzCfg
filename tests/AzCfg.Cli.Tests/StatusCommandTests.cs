@@ -296,4 +296,41 @@ public sealed class StatusCommandTests
         Assert.Equal("Feature:X", finding.GetProperty("key").GetString());
         Assert.Equal("azcfg promote dev prod", finding.GetProperty("fix").GetString());
     }
+    private static readonly HealthReport Conventions = new(
+        new(true, "dev@contoso.com", null),
+        [new("dev", EnvironmentAccess.Ok, null)],
+        [
+            new(HealthCheckKind.TargetNotConventional, HealthSeverity.Info, "The binding differs from the convention for a Web project.", Fix: "azcfg config set project.values appsettings-local:Orders/Orders.csproj"),
+            new(HealthCheckKind.LocalTargetNotLoaded, HealthSeverity.Warning, "appsettings.local.json is bound but no *.cs file of project Orders mentions it."),
+        ]);
+
+    [Fact]
+    public async Task Check_renders_info_after_warnings_and_info_alone_exits_0()
+    {
+        var (exit, output) = await Run(new Stubs { Report = Conventions }, "--check");
+
+        Assert.Equal(0, exit);
+        Assert.True(output.IndexOf("Warnings:", StringComparison.Ordinal) < output.IndexOf("Info:", StringComparison.Ordinal));
+        Assert.Contains("The binding differs from the convention for a Web project.", output);
+        Assert.Contains("fix: azcfg config set project.values appsettings-local:Orders/Orders.csproj", output);
+        Assert.DoesNotContain("No problems found.", output);
+
+        var (infoExit, infoOutput) = await Run(new Stubs { Report = Conventions with { Findings = [Conventions.Findings[0]] } }, "--check");
+        Assert.Equal(0, infoExit);
+        Assert.Contains("Info:", infoOutput);
+        Assert.DoesNotContain("Warnings:", infoOutput);
+    }
+
+    [Fact]
+    public async Task Check_json_snapshot_with_info_and_warning_findings()
+    {
+        var (exit, output) = await Run(new Stubs { Report = Conventions }, "--check", "--json");
+
+        Assert.Equal(0, exit);
+        Assert.Equal(
+            """
+            {"account":{"signedIn":true,"account":"dev@contoso.com","error":null},"environments":[{"name":"dev","access":"ok","error":null,"reachable":true}],"findings":[{"kind":"targetNotConventional","severity":"info","message":"The binding differs from the convention for a Web project.","environment":null,"key":null,"fix":"azcfg config set project.values appsettings-local:Orders/Orders.csproj"},{"kind":"localTargetNotLoaded","severity":"warning","message":"appsettings.local.json is bound but no *.cs file of project Orders mentions it.","environment":null,"key":null,"fix":null}],"hasErrors":false}
+            """,
+            output.TrimEnd());
+    }
 }
