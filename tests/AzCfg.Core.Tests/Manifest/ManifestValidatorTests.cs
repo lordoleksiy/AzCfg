@@ -190,4 +190,38 @@ public class ManifestValidatorTests
 
         Assert.Equal(["service", "values.target", "values.project"], errors.Select(e => e.Field));
     }
+
+    // ADR 0017 D1: target "appsettings" (values only) and the optional "file".
+    [Theory]
+    [InlineData("appsettings", null)]
+    [InlineData("appsettings", "appsettings.json")]
+    [InlineData("appsettings", "appsettings.Development.json")]
+    [InlineData("appsettings-local", "appsettings.mine.json")]
+    public void ValuesTargetWithValidFile_IsAccepted(string target, string? file)
+    {
+        Assert.Empty(ManifestValidator.Validate(Valid() with { Values = new(target, "a.csproj", file) }));
+    }
+
+    [Theory]
+    [InlineData("appsettings", "appsettings.local.json")]
+    [InlineData("appsettings", "settings.json")]
+    [InlineData("appsettings-local", "appsettings.json")]
+    [InlineData("appsettings-local", "../x.json")]
+    [InlineData("user-secrets", "secrets.json")]
+    [InlineData("local-settings", "local.settings.json")]
+    public void InvalidFileForTarget_IsErrorNamingTheField(string target, string file)
+    {
+        var error = Assert.Single(ManifestValidator.Validate(Valid() with { Values = new(target, "a.csproj", file) }));
+
+        Assert.Equal(ManifestErrorKind.Schema, error.Kind);
+        Assert.Equal("values.file", error.Field);
+    }
+
+    [Fact]
+    public void AppSettingsAsSecretsTarget_IsError()
+    {
+        var error = Assert.Single(ManifestValidator.Validate(Valid() with { Secrets = new("appsettings", "a.csproj") }));
+
+        Assert.Equal("secrets.target", error.Field);
+    }
 }

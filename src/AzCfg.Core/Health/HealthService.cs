@@ -1,6 +1,7 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Manifest;
 using AzCfg.Core.Model;
+using AzCfg.Core.Security;
 using AzCfg.Core.Sync;
 using AzCfg.Core.UseCases;
 using Microsoft.Extensions.Logging;
@@ -28,8 +29,6 @@ public sealed class HealthService(
 {
     private const string GitIgnoreFix = "azcfg config set gitignoreLocalFiles true";
     private const string UpdateFix = "dotnet tool update --global AzCfg";
-    private static readonly string[] SecretLikeMarkers = ["password", "secret", "token", "apikey", "connectionstring"];
-    private static readonly string[] SecretSections = ["ApiKeys", "Secrets", "Tokens", "Passwords", "ConnectionStrings"];
     private readonly ILogger _log = logger ?? NullLogger<HealthService>.Instance;
 
     public async Task<HealthReport> CheckAsync(string repoPath, CancellationToken ct)
@@ -150,7 +149,7 @@ public sealed class HealthService(
     private static string Resolve(string root, string path) => Path.IsPathRooted(path) ? path : Path.Combine(root, path);
 
     /// <summary>
-    /// A git-tracked <c>appsettings*.json</c> with a value under a secret-like key (see <see cref="IsSecretLike"/>; ADR 0012, health).
+    /// A git-tracked <c>appsettings*.json</c> with a value under a secret-like key (see <see cref="SecretLikeKey.IsSecretLike"/>; ADR 0012, health).
     /// The reader never returns values; the finding names the file and the key only.
     /// </summary>
     private async Task CheckTrackedSettingsAsync(string repoPath, List<HealthFinding> findings, CancellationToken ct)
@@ -158,7 +157,7 @@ public sealed class HealthService(
         try
         {
             var keys = await trackedSettings.ReadKeysAsync(repoPath, ct);
-            foreach (var key in keys.Where(k => k.HasValue && IsSecretLike(k.Key)))
+            foreach (var key in keys.Where(k => k.HasValue && SecretLikeKey.IsSecretLike(k.Key)))
             {
                 findings.Add(new(
                     HealthCheckKind.SecretLikeKeyInTrackedFile,
@@ -176,14 +175,6 @@ public sealed class HealthService(
     /// section form (<c>Secrets:Github</c>, <c>Tokens:Admin</c>, <c>ConnectionStrings:Default</c>). A singular parent alone does
     /// not count (<c>Auth:Token:Issuer</c>).
     /// </summary>
-    private static bool IsSecretLike(string key)
-    {
-        var segments = key.Split(':').Where(s => !s.All(char.IsAsciiDigit)).ToArray();
-        return segments.Length > 0
-            && (SecretLikeMarkers.Any(m => segments[^1].Contains(m, StringComparison.OrdinalIgnoreCase))
-                || segments[..^1].Any(s => SecretSections.Contains(s, StringComparer.OrdinalIgnoreCase)));
-    }
-
     private async Task<AzureAccountCheck> ProbeAccountAsync(CancellationToken ct)
     {
         try

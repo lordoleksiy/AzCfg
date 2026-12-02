@@ -1,3 +1,4 @@
+using AzCfg.Core.Model;
 using AzCfg.Core.UseCases;
 
 namespace AzCfg.Core.Manifest;
@@ -15,6 +16,7 @@ public static class ManifestValidator
 
     // KeyMapper's reserved global scope name (ADR 0004); a manifest is shared, so it is rejected regardless of the store.
     private const string GlobalServiceName = "global";
+    private const string SecretsField = "secrets";
 
     /// <summary>The <c>target</c> names a manifest may use (as in <c>config project.values|secrets</c>).</summary>
     public static IReadOnlyList<string> KnownTargets { get; } = [.. ProjectLookup.KindNames.Select(k => k.Name)];
@@ -97,12 +99,39 @@ public static class ManifestValidator
         {
             errors.Add(Schema($"{name}.target", $"'{name}.target' must be one of: {string.Join(", ", KnownTargets)}."));
         }
+        else if (KindOf(target.Target) is var kind && name == SecretsField && kind == LocalTargetKind.AppSettings)
+        {
+            // ADR 0017 D1: a tracked appsettings file never holds secrets.
+            errors.Add(Schema($"{name}.target", $"'{name}.target' cannot be '{target.Target}': it is a values-only target."));
+        }
+        else if (target.File is not null && !IsValidFile(kind, target.File))
+        {
+            errors.Add(Schema($"{name}.file", $"'{name}.file' is not a valid file name for target '{target.Target}'."));
+        }
 
         if (!IsRelativeInside(target.Project))
         {
             errors.Add(Schema(
                 $"{name}.project",
                 $"'{name}.project' must be a relative path inside the manifest folder (no absolute path, no '..' above it)."));
+        }
+    }
+
+    private static LocalTargetKind KindOf(string target) =>
+        ProjectLookup.KindNames.First(k => k.Name.Equals(target, StringComparison.Ordinal)).Kind;
+
+    /// <summary>The same file-name rule as <see cref="LocalTargetBinding.FileName"/> (ADR 0017 D1).</summary>
+    private static bool IsValidFile(LocalTargetKind kind, string file)
+    {
+        try
+        {
+            var format = kind == LocalTargetKind.LocalSettings ? LocalFileFormat.FlatDictionary : LocalFileFormat.NestedJson;
+            _ = new LocalTargetBinding(kind, "project.csproj", format, file);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
         }
     }
 

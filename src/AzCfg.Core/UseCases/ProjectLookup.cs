@@ -11,6 +11,7 @@ internal static class ProjectLookup
         ("user-secrets", LocalTargetKind.UserSecrets),
         ("appsettings-local", LocalTargetKind.AppSettingsLocal),
         ("local-settings", LocalTargetKind.LocalSettings),
+        ("appsettings", LocalTargetKind.AppSettings),
     ];
 
     /// <summary>The project whose .csproj is <paramref name="path"/>, or the only project in directory <paramref name="path"/>; otherwise <c>null</c>.</summary>

@@ -82,7 +82,9 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
   0012 project configuration (amendment 2: minimal `azcfg.json` read by `pull`; adopt/discovery/profiles deferred),
   0013 CLI daily workflow: status, diff, key selection, safe use (command budget),
   0014 editable project settings `config project.*`; remote providers / App Service settings deferred to stage 11,
-  0016 UI distribution: `azcfg ui` launcher in the CLI tool, Web SDK + static web assets, pack smoke in CI)
+  0016 UI distribution: `azcfg ui` launcher in the CLI tool, Web SDK + static web assets, pack smoke in CI,
+  0017 values in tracked `appsettings*.json` (values-only `AppSettings` target, managed keys, in-place patch), layers,
+  target conventions)
 
 ## Skills
 - `/feature` — one task → branch from `origin/master` → tests → code → PR into `master`

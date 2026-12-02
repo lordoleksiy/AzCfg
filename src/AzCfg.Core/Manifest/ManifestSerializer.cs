@@ -19,6 +19,7 @@ public static class ManifestSerializer
     private const string VaultsField = "vaults";
     private const string TargetField = "target";
     private const string ProjectField = "project";
+    private const string FileField = "file";
 
     private static readonly JsonDocumentOptions ReadOptions = new()
     {
@@ -104,6 +105,11 @@ public static class ManifestSerializer
         writer.WriteStartObject(name);
         writer.WriteString(TargetField, target.Target);
         writer.WriteString(ProjectField, target.Project);
+        if (target.File is { } file)
+        {
+            writer.WriteString(FileField, file);
+        }
+
         writer.WriteEndObject();
     }
 
@@ -174,7 +180,7 @@ public static class ManifestSerializer
             return Invalid<ManifestTarget>(errors, name, "an object");
         }
 
-        string? target = null, project = null;
+        string? target = null, project = null, file = null;
         foreach (var property in Properties(element, name, errors))
         {
             var field = $"{name}.{property.Name}";
@@ -186,6 +192,9 @@ public static class ManifestSerializer
                 case ProjectField:
                     project = String(property.Value, field, errors);
                     break;
+                case FileField:
+                    file = String(property.Value, field, errors);
+                    break;
                 default:
                     errors.Add(Unknown(field));
                     break;
@@ -194,7 +203,7 @@ public static class ManifestSerializer
 
         Require(errors, element, TargetField, name);
         Require(errors, element, ProjectField, name);
-        return target is null || project is null ? null : new ManifestTarget(target, project);
+        return target is null || project is null ? null : new ManifestTarget(target, project, file);
     }
 
     private static IReadOnlyDictionary<string, Uri>? Vaults(JsonElement element, List<ManifestError> errors)
