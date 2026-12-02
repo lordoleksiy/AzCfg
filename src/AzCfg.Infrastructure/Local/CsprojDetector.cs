@@ -73,47 +73,65 @@ public sealed class CsprojDetector : IProjectDetector
         // matched by LocalName rather than by an exact (namespace-qualified) XName.
         var userSecretsId = project?.Descendants()
             .FirstOrDefault(e => e.Name.LocalName == "UserSecretsId")?.Value.Trim();
-        var isAzureFunctions = project?.Descendants().Any(e => e.Name.LocalName == "AzureFunctionsVersion") ?? false;
+        var kind = project is null ? ProjectKind.Library : DetectKind(project);
 
         return new ProjectInfo(
             RepoPath: repoPath,
             CsprojPath: csprojPath,
             Name: Path.GetFileNameWithoutExtension(csprojPath),
-            IsAzureFunctions: isAzureFunctions,
+            IsAzureFunctions: kind == ProjectKind.Functions,
             UserSecretsId: string.IsNullOrEmpty(userSecretsId) ? null : userSecretsId,
-            IsLibrary: project is null || IsLibrary(project));
+            IsLibrary: kind == ProjectKind.Library)
+        {
+            Kind = kind,
+        };
     }
 
-    private static bool IsLibrary(XElement project)
+    /// <summary>
+    /// ADR 0017 D7: test projects are libraries; Functions = <c>AzureFunctionsVersion</c> or a Functions SDK package (isolated
+    /// <c>Microsoft.Azure.Functions.Worker.Sdk</c>, in-process <c>Microsoft.NET.Sdk.Functions</c>); Web = <c>Microsoft.NET.Sdk.Web</c>;
+    /// any other application (worker SDK, <c>OutputType</c> Exe/WinExe) = Worker; else Library.
+    /// </summary>
+    private static ProjectKind DetectKind(XElement project)
     {
         var elements = project.Descendants().ToList();
 
         var isTestProject = elements.Any(e => e.Name.LocalName == "IsTestProject"
                 && string.Equals(e.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase))
-            || elements.Any(e => e.Name.LocalName == "PackageReference"
-                && string.Equals((string?)e.Attribute("Include"), "Microsoft.NET.Test.Sdk", StringComparison.OrdinalIgnoreCase));
+            || HasPackage(elements, "Microsoft.NET.Test.Sdk");
         if (isTestProject)
         {
-            return true;
+            return ProjectKind.Library;
+        }
+
+        if (elements.Any(e => e.Name.LocalName == "AzureFunctionsVersion")
+            || HasPackage(elements, "Microsoft.Azure.Functions.Worker.Sdk")
+            || HasPackage(elements, "Microsoft.NET.Sdk.Functions"))
+        {
+            return ProjectKind.Functions;
+        }
+
+        var sdks = new List<string?> { (string?)project.Attribute("Sdk") };
+        sdks.AddRange(elements.Where(e => e.Name.LocalName == "Sdk").Select(e => (string?)e.Attribute("Name")));
+        var names = sdks.SelectMany(SdkNames).ToList();
+        if (names.Contains("Microsoft.NET.Sdk.Web", StringComparer.OrdinalIgnoreCase))
+        {
+            return ProjectKind.Web;
         }
 
         var outputType = elements.FirstOrDefault(e => e.Name.LocalName == "OutputType")?.Value.Trim();
         var isExe = string.Equals(outputType, "Exe", StringComparison.OrdinalIgnoreCase)
             || string.Equals(outputType, "WinExe", StringComparison.OrdinalIgnoreCase);
 
-        var sdks = new List<string?> { (string?)project.Attribute("Sdk") };
-        sdks.AddRange(elements.Where(e => e.Name.LocalName == "Sdk").Select(e => (string?)e.Attribute("Name")));
-        var isAppSdk = sdks.Any(IsAppSdk);
-
-        var isAzureFunctions = elements.Any(e => e.Name.LocalName == "AzureFunctionsVersion");
-
-        return !(isExe || isAppSdk || isAzureFunctions);
+        return isExe || names.Contains("Microsoft.NET.Sdk.Worker", StringComparer.OrdinalIgnoreCase) ? ProjectKind.Worker : ProjectKind.Library;
     }
 
-    private static bool IsAppSdk(string? sdkAttribute) =>
-        sdkAttribute is not null
-        && sdkAttribute.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(sdk => sdk.Split('/')[0])
-            .Any(sdk => string.Equals(sdk, "Microsoft.NET.Sdk.Web", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(sdk, "Microsoft.NET.Sdk.Worker", StringComparison.OrdinalIgnoreCase));
+    private static bool HasPackage(List<XElement> elements, string package) =>
+        elements.Any(e => e.Name.LocalName == "PackageReference"
+            && string.Equals((string?)e.Attribute("Include"), package, StringComparison.OrdinalIgnoreCase));
+
+    private static IEnumerable<string> SdkNames(string? sdkAttribute) =>
+        sdkAttribute is null
+            ? []
+            : sdkAttribute.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(sdk => sdk.Split('/')[0]);
 }

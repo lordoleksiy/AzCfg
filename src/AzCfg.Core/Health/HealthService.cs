@@ -1,4 +1,5 @@
 using AzCfg.Core.Abstractions;
+using AzCfg.Core.Conventions;
 using AzCfg.Core.Manifest;
 using AzCfg.Core.Model;
 using AzCfg.Core.Security;
@@ -25,6 +26,7 @@ public sealed class HealthService(
     IAccessErrorClassifier classifier,
     ITrackedSettingsReader trackedSettings,
     IProjectManifestStore manifests,
+    IProjectSourceProbe? sources = null,
     ILogger<HealthService>? logger = null) : IHealthService
 {
     private const string GitIgnoreFix = "azcfg config set gitignoreLocalFiles true";
@@ -46,6 +48,7 @@ public sealed class HealthService(
             {
                 // Local checks need no Azure access.
                 await CheckTargetsAsync(binding, findings, ct);
+                await CheckConventionsAsync(binding, findings, ct);
                 await CheckTargetProjectsAsync(binding, findings, ct);
             }
 
@@ -69,6 +72,7 @@ public sealed class HealthService(
         {
             var reachable = environments.Where(e => checks.First(c => c.Name == e.Name).Reachable).ToList();
             await CheckTargetsAsync(binding, findings, ct);
+            await CheckConventionsAsync(binding, findings, ct);
             await CheckRemoteAsync(binding, reachable, findings, ct);
             await CheckBindingAsync(binding, environments, reachable, findings, ct);
         }
@@ -170,11 +174,6 @@ public sealed class HealthService(
         }
     }
 
-    /// <summary>
-    /// The last non-numeric key segment names a secret (<c>Db:Password</c>, <c>ApiKeys:0</c>), or a parent section has the plural
-    /// section form (<c>Secrets:Github</c>, <c>Tokens:Admin</c>, <c>ConnectionStrings:Default</c>). A singular parent alone does
-    /// not count (<c>Auth:Token:Issuer</c>).
-    /// </summary>
     private async Task<AzureAccountCheck> ProbeAccountAsync(CancellationToken ct)
     {
         try
@@ -228,6 +227,85 @@ public sealed class HealthService(
         if (binding.ValuesTarget != binding.SecretsTarget && await IsSafeAsync(binding.ValuesTarget, ct) == false)
         {
             findings.Add(new(HealthCheckKind.ValuesTargetNotIgnored, HealthSeverity.Warning, $"The values target ({binding.ValuesTarget.Kind}) is not git-ignored.", Fix: GitIgnoreFix));
+        }
+    }
+
+    /// <summary>
+    /// Target conventions (ADR 0017 D7), local only. <see cref="HealthCheckKind.TargetNotConventional"/> (Info) when the binding's
+    /// target kinds differ from <see cref="TargetConventions.Recommend"/> for the values project; <see cref="HealthCheckKind.LocalTargetNotLoaded"/>
+    /// (Warning) per bound target the app does not load: <c>appsettings.local.json</c> or a custom file not mentioned in the project's
+    /// <c>*.cs</c> (skipped without an <see cref="IProjectSourceProbe"/>), user-secrets without <c>UserSecretsId</c>, <c>local.settings.json</c>
+    /// outside a Functions project. Messages name files only; a target whose project is not detected is left to the binding check.
+    /// </summary>
+    private async Task CheckConventionsAsync(ProjectBinding binding, List<HealthFinding> findings, CancellationToken ct)
+    {
+        IReadOnlyList<ProjectInfo> projects;
+        try
+        {
+            projects = await detector.DetectAsync(binding.RepoPath, ct);
+        }
+        catch (Exception ex) when (Handled(ex, ct, "conventions project lookup"))
+        {
+            return;
+        }
+
+        if (ProjectLookup.Find(projects, binding.RepoPath, binding.ValuesTarget.ProjectPath) is { } valuesProject
+            && TargetConventions.Recommend(valuesProject) is { } recommended
+            && (recommended.Values.Kind != binding.ValuesTarget.Kind || recommended.Secrets.Kind != binding.SecretsTarget.Kind))
+        {
+            var (setting, target, kind) = recommended.Values.Kind != binding.ValuesTarget.Kind
+                ? ("project.values", binding.ValuesTarget, recommended.Values.Kind)
+                : ("project.secrets", binding.SecretsTarget, recommended.Secrets.Kind);
+            findings.Add(new(
+                HealthCheckKind.TargetNotConventional,
+                HealthSeverity.Info,
+                $"Project '{valuesProject.Name}' ({valuesProject.Kind}) is bound differently from the convention. {recommended.Reason}",
+                Fix: $"azcfg config set {setting} {ProjectLookup.KindNames.First(k => k.Kind == kind).Name}:{target.ProjectPath}"));
+        }
+
+        foreach (var target in new[] { binding.ValuesTarget, binding.SecretsTarget }.Distinct())
+        {
+            if (ProjectLookup.Find(projects, binding.RepoPath, target.ProjectPath) is { } project
+                && await NotLoadedAsync(target, project, ct) is { } finding)
+            {
+                findings.Add(finding);
+            }
+        }
+    }
+
+    private async Task<HealthFinding?> NotLoadedAsync(LocalTargetBinding target, ProjectInfo project, CancellationToken ct)
+    {
+        var file = target.ResolvedFileName;
+        switch (target.Kind)
+        {
+            case LocalTargetKind.UserSecrets when project.UserSecretsId is null:
+                return new(
+                    HealthCheckKind.LocalTargetNotLoaded,
+                    HealthSeverity.Warning,
+                    $"user-secrets are bound but project '{project.Name}' has no UserSecretsId, so the app does not load them.",
+                    Fix: $"dotnet user-secrets init --project {target.ProjectPath}");
+            case LocalTargetKind.LocalSettings when project.Kind != ProjectKind.Functions:
+                return new(
+                    HealthCheckKind.LocalTargetNotLoaded,
+                    HealthSeverity.Warning,
+                    $"'{file}' is bound but project '{project.Name}' is not an Azure Functions project; only Functions Core Tools load it.");
+            case LocalTargetKind.AppSettingsLocal when sources is not null:
+                try
+                {
+                    return await sources.ReferencesFileAsync(project, file, ct)
+                        ? null
+                        : new(
+                            HealthCheckKind.LocalTargetNotLoaded,
+                            HealthSeverity.Warning,
+                            $"'{file}' is bound but no *.cs file of project '{project.Name}' mentions it; add it to the configuration (e.g. builder.Configuration.AddJsonFile(\"{file}\", optional: true)).");
+                }
+                catch (Exception ex) when (Handled(ex, ct, "source probe"))
+                {
+                    return null;
+                }
+
+            default:
+                return null;
         }
     }
 

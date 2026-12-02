@@ -22,6 +22,7 @@ public static class DependencyInjection
     {
         services.AddSingleton<TokenCredential>(_ => new DefaultAzureCredential());
         services.AddSingleton<IProjectDetector, CsprojDetector>();
+        services.AddSingleton<IProjectSourceProbe, ProjectSourceProbe>();
         services.AddSingleton<IWorkspaceScanner, WorkspaceScanner>();
         services.AddSingleton<ILocalTarget, AppSettingsLocalTarget>();
         services.AddSingleton<ILocalTarget, AppSettingsTarget>();

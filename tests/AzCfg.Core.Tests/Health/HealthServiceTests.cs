@@ -49,7 +49,7 @@ public sealed class HealthServiceTests
         public SyncService Sync { get; }
         public Dictionary<string, string[]> Prefixes { get; }
         public FakeConfigStore Config { get; }
-        public ListDetector Detector { get; } = new([new("/repo", "/repo/Orders/Orders.csproj", "Orders", false, null)]);
+        public ListDetector Detector { get; } = new([new("/repo", "/repo/Orders/Orders.csproj", "Orders", false, "orders-user-secrets")]);
         public FakeSecretStore KeyVault { get; } = new([]);
         public FakeTrackedSettingsReader Tracked { get; } = new();
         public FakeProjectManifestStore Manifests { get; } = new();
@@ -172,7 +172,9 @@ public sealed class HealthServiceTests
 
         var report = await rig.CheckAsync();
 
-        var finding = Assert.Single(report.Findings);
+        // Secrets in appsettings.local.json of a worker project also differ from the conventions (Info, ADR 0017 D7).
+        Assert.Contains(report.Findings, f => f.Kind == HealthCheckKind.TargetNotConventional && f.Severity == HealthSeverity.Info);
+        var finding = Assert.Single(report.Findings, f => f.Severity != HealthSeverity.Info);
         Assert.Equal(HealthCheckKind.SecretsTargetNotIgnored, finding.Kind);
         Assert.Equal(HealthSeverity.Error, finding.Severity);
         Assert.Equal("azcfg config set gitignoreLocalFiles true", finding.Fix);
