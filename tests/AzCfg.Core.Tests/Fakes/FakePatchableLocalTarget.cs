@@ -19,12 +19,24 @@ internal sealed class FakePatchableLocalTarget(bool canHandle = true) : IPatchab
 
     public string? BlockReason { get; set; }
 
+    /// <summary>
+    /// When set, <see cref="PatchAsync"/> throws <see cref="InvalidOperationException"/> (file untouched) although
+    /// <see cref="CheckPatchAsync"/> passed — as the real patcher does for a key that is an object in the file.
+    /// </summary>
+    public string? PatchFailure { get; set; }
+
     public bool CanHandle(ProjectInfo project) => canHandle;
 
     public Task<LocalTargetOption> InspectAsync(LocalTargetBinding target, CancellationToken ct) =>
         Task.FromResult(new LocalTargetOption(target, true, false));
 
-    public Task EnsureGitIgnoredAsync(LocalTargetBinding target, CancellationToken ct) => Task.CompletedTask;
+    public List<LocalTargetBinding> EnsureGitIgnoredCalls { get; } = [];
+
+    public Task EnsureGitIgnoredAsync(LocalTargetBinding target, CancellationToken ct)
+    {
+        EnsureGitIgnoredCalls.Add(target);
+        return Task.CompletedTask;
+    }
 
     public Task<IReadOnlyList<LocalValue>> ReadAsync(LocalTargetBinding target, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<LocalValue>>([.. Contents]);
@@ -40,6 +52,11 @@ internal sealed class FakePatchableLocalTarget(bool canHandle = true) : IPatchab
         if (BlockReason is not null)
         {
             throw new InvalidOperationException(BlockReason);
+        }
+
+        if (PatchFailure is not null)
+        {
+            throw new InvalidOperationException(PatchFailure);
         }
 
         Patches.Add((target, patch));

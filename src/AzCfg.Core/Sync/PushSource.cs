@@ -13,8 +13,11 @@ public abstract record PushSource
     /// an upsert: local deletions are not deleted remotely but reported as <see cref="SyncWarningKind.DeleteSkipped"/>;
     /// <paramref name="Delete"/> also plans them as deletes. <paramref name="KeepLocal"/> = conflicting keys planned as
     /// "keep local" (ADR 0013): their base is taken from the remote, in memory only — nothing is saved until the plan is applied.
+    /// <paramref name="IncludeLocalOnly"/> = <see cref="KeySelector"/> patterns (<c>--key</c>, or the exact keys a UI checked) that
+    /// select unmanaged keys of a tracked <c>appsettings*.json</c> (<see cref="SyncPlan.LocalOnly"/>) into the plan as adds
+    /// (ADR 0017 D3); <c>null</c> or empty selects none.
     /// </summary>
-    public sealed record LocalFiles(bool Delete = false, IReadOnlySet<string>? KeepLocal = null) : PushSource;
+    public sealed record LocalFiles(bool Delete = false, IReadOnlySet<string>? KeepLocal = null, IReadOnlyList<string>? IncludeLocalOnly = null) : PushSource;
 
     /// <summary>
     /// Push from developer-edited JSON (<c>azcfg edit</c>, UI drafts). <paramref name="BaseJson"/> = the edit JSON the edit

@@ -71,7 +71,8 @@ public sealed class ProjectService(
             {
                 var format = target.Kind == LocalTargetKind.LocalSettings ? LocalFileFormat.FlatDictionary : LocalFileFormat.NestedJson;
                 var option = await target.InspectAsync(new(target.Kind, project.CsprojPath, format), ct);
-                options.Add(profile?.GitIgnoreLocalFiles == true ? option with { IsSafeForSecrets = true } : option);
+                // A tracked appsettings*.json is never safe for secrets, git-ignored or not (ADR 0017 D1).
+                options.Add(profile?.GitIgnoreLocalFiles == true ? option with { IsSafeForSecrets = target.Kind != LocalTargetKind.AppSettings } : option);
             }
         }
 
@@ -91,12 +92,24 @@ public sealed class ProjectService(
         return binding;
     }
 
-    /// <summary>In the gitignore mode git-ignores both targets' files; then rejects a secrets target that is not safe for secrets.</summary>
+    /// <summary>
+    /// Rejects a values-only <see cref="LocalTargetKind.AppSettings"/> secrets target (ADR 0017 D1); in the gitignore mode git-ignores
+    /// both targets' files (never a tracked <c>appsettings*.json</c>); then rejects a secrets target that is not safe for secrets.
+    /// </summary>
     private async Task PrepareTargetsAsync(LocalTargetBinding valuesTarget, LocalTargetBinding secretsTarget, CancellationToken ct)
     {
+        if (secretsTarget.Kind == LocalTargetKind.AppSettings)
+        {
+            throw new InvalidOperationException($"{secretsTarget.ResolvedFileName} is a values-only target: it is not safe for secrets.");
+        }
+
         if ((await state.LoadProfileAsync(ct))?.GitIgnoreLocalFiles == true)
         {
-            await targets.First(t => t.Kind == valuesTarget.Kind).EnsureGitIgnoredAsync(valuesTarget, ct);
+            if (valuesTarget.Kind != LocalTargetKind.AppSettings)
+            {
+                await targets.First(t => t.Kind == valuesTarget.Kind).EnsureGitIgnoredAsync(valuesTarget, ct);
+            }
+
             if (secretsTarget != valuesTarget)
             {
                 await targets.First(t => t.Kind == secretsTarget.Kind).EnsureGitIgnoredAsync(secretsTarget, ct);
@@ -185,13 +198,33 @@ public sealed class ProjectService(
     private async Task<LocalTargetBinding> ManifestTargetAsync(
         ManifestLocation location, LocalTargetBinding? current, ManifestTarget shared, string field, CancellationToken ct)
     {
+        var kind = ProjectLookup.KindNames.FirstOrDefault(k => k.Name == shared.Target).Kind;
+        if (ProjectLookup.KindNames.All(k => k.Name != shared.Target))
+        {
+            throw new InvalidOperationException($"'{location.FilePath}': {field}.target '{shared.Target}' is not supported by this azcfg.");
+        }
+
+        if (field == "secrets" && kind == LocalTargetKind.AppSettings)
+        {
+            throw new InvalidOperationException($"'{location.FilePath}': secrets.target cannot be '{shared.Target}': it is a values-only target.");
+        }
+
+        var format = kind == LocalTargetKind.LocalSettings ? LocalFileFormat.FlatDictionary : LocalFileFormat.NestedJson;
+        try
+        {
+            _ = new LocalTargetBinding(kind, "project.csproj", format, shared.File);
+        }
+        catch (ArgumentException)
+        {
+            throw new InvalidOperationException($"'{location.FilePath}': {field}.file '{shared.File}' is not a valid file name for target '{shared.Target}'.");
+        }
+
         if (current is not null && ManifestBinding.Matches(current, shared, location.FilePath))
         {
             return current;
         }
 
         var folder = ManifestBinding.FolderOf(location.FilePath);
-        var kind = ProjectLookup.KindNames.First(k => k.Name == shared.Target).Kind;
         var local = targets.FirstOrDefault(t => t.Kind == kind)
             ?? throw new InvalidOperationException($"'{location.FilePath}': {field}.target '{shared.Target}' is not supported by this azcfg.");
         var project = ProjectLookup.Find(await detector.DetectAsync(folder, ct), folder, shared.Project)
@@ -201,8 +234,7 @@ public sealed class ProjectService(
             throw new InvalidOperationException($"'{location.FilePath}': {field}.target '{shared.Target}' does not apply to project '{project.Name}'.");
         }
 
-        var format = kind == LocalTargetKind.LocalSettings ? LocalFileFormat.FlatDictionary : LocalFileFormat.NestedJson;
-        return new(kind, project.CsprojPath, format);
+        return new(kind, project.CsprojPath, format, shared.File);
     }
 
     public Task<ProjectBinding> AddIgnoreAsync(string repoPath, string pattern, CancellationToken ct) =>

@@ -36,5 +36,15 @@ public static class PlanView
         }
 
         WarningsView.Render(console, plan.Warnings);
+        RenderLocalOnly(console, plan);
+    }
+
+    /// <summary>Unmanaged keys of a tracked <c>appsettings*.json</c> (ADR 0017 D3): listed, not pushed unless selected with <c>--key</c>.</summary>
+    public static void RenderLocalOnly(IAnsiConsole console, SyncPlan plan)
+    {
+        if (plan.LocalOnly.Count > 0)
+        {
+            console.MarkupLineInterpolated($"{plan.LocalOnly.Count} key(s) local only, not pushed (select with --key): {string.Join(", ", plan.LocalOnly)}");
+        }
     }
 }

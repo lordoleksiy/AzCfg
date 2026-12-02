@@ -52,9 +52,7 @@ public abstract class PullCommandBase<TSettings>(
         }
         else if (result.Blocked)
         {
-            Console.MarkupLine("[yellow]Pull blocked: local changes would be lost.[/]");
-            result.LocalChanges.ToList().ForEach(k => Console.MarkupLineInterpolated($"  {k}"));
-            Console.MarkupLine("Re-run with [bold]--force[/] to overwrite them.");
+            RenderBlocked(result, env);
         }
         else
         {
@@ -75,12 +73,52 @@ public abstract class PullCommandBase<TSettings>(
         return result.Blocked ? 1 : 0;
     }
 
+    private void RenderBlocked(PullResult result, ConfigEnvironment env)
+    {
+        switch (result.BlockReason)
+        {
+            case PullBlockReason.TargetNotPatchable:
+                Console.MarkupLineInterpolated($"[yellow]Pull blocked: the values file cannot be patched in place without losing content.[/] {result.BlockDetail}");
+                Console.MarkupLine("Nothing was written. Fix the file (or bind another values target) and pull again.");
+                break;
+            case PullBlockReason.EnvironmentNotConfirmed:
+                Console.MarkupLineInterpolated($"[yellow]Pull blocked:[/] {result.BlockDetail}");
+                Console.MarkupLineInterpolated($"Re-run with --confirm {env.Name}.");
+                break;
+            default:
+                Console.MarkupLine("[yellow]Pull blocked: local changes would be lost.[/]");
+                result.LocalChanges.ToList().ForEach(k => Console.MarkupLineInterpolated($"  {k}"));
+                Console.MarkupLine("Re-run with [bold]--force[/] to overwrite them.");
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The typed environment name passed to Core (<see cref="PullOptions.ConfirmedEnvironment"/>): <c>--confirm</c>, else — only for a
+    /// protected environment pulled into a tracked <c>appsettings*.json</c> (ADR 0017 D5) — a prompt; <c>--json</c> never prompts, so
+    /// Core returns a blocked result.
+    /// </summary>
+    protected virtual string? ConfirmedEnvironment(ProjectBinding binding, ConfigEnvironment env, TSettings settings)
+    {
+        if (settings.Confirm is not null || settings.Json || !env.IsProtected || binding.ValuesTarget.Kind != LocalTargetKind.AppSettings)
+        {
+            return settings.Confirm;
+        }
+
+        var file = binding.ValuesTarget.ResolvedFileName;
+        Console.MarkupLineInterpolated($"[yellow]Values of protected environment {env.Name} will be written to the git-tracked {file}.[/]");
+        return Console.Prompt(new TextPrompt<string>($"Type [bold]{Markup.Escape(env.Name)}[/] to continue:"));
+    }
+
     /// <summary>Runs the pull itself; a derived command overrides it to pull a subset of the keys.</summary>
-    protected virtual async Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, TSettings settings, CancellationToken ct) =>
-        settings.Json
-            ? await Sync.PullAsync(binding, env, null, settings.Force, ct)
+    protected virtual async Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, TSettings settings, CancellationToken ct)
+    {
+        var options = new PullOptions(settings.Force, ConfirmedEnvironment(binding, env, settings));
+        return settings.Json
+            ? await Sync.PullAsync(binding, env, options, null, ct)
             : await Console.Status().StartAsync($"Pulling {env.Name}...", status =>
-                Sync.PullAsync(binding, env, new Progress<SyncProgress>(p => status.Status($"{p.Stage} {p.Done}/{p.Total}")), settings.Force, ct));
+                Sync.PullAsync(binding, env, options, new Progress<SyncProgress>(p => status.Status($"{p.Stage} {p.Done}/{p.Total}")), ct));
+    }
 
     private async Task<ProjectBinding> BindAsync(string repo, ProjectResolution resolution, string? requested, bool interactive, CancellationToken ct)
     {

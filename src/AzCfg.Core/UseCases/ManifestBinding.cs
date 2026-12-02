@@ -32,16 +32,19 @@ internal static class ManifestBinding
                 $"Cannot share '{field}' via '{manifestPath}': project '{target.ProjectPath}' is outside the manifest folder.");
         }
 
-        return new(KindName(target.Kind), relative);
+        return new(KindName(target.Kind), relative, target.FileName);
     }
 
     /// <summary>
-    /// <c>true</c> when <paramref name="target"/> is what <paramref name="shared"/> names: same target kind and the project is
-    /// the <c>.csproj</c> or its folder (resolved against the manifest folder).
+    /// <c>true</c> when <paramref name="target"/> is what <paramref name="shared"/> names: same target kind, the same file (the kind's
+    /// default when not named, ignoring case; ADR 0017 D1) and the project is the <c>.csproj</c> or its folder (resolved against the
+    /// manifest folder).
     /// </summary>
     public static bool Matches(LocalTargetBinding target, ManifestTarget shared, string manifestPath)
     {
-        if (!KindName(target.Kind).Equals(shared.Target, StringComparison.Ordinal))
+        if (!KindName(target.Kind).Equals(shared.Target, StringComparison.Ordinal)
+            || !target.ResolvedFileName.Equals(
+                new LocalTargetBinding(target.Kind, target.ProjectPath, target.Format, shared.File).ResolvedFileName, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

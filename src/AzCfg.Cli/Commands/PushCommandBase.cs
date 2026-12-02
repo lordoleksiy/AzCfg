@@ -32,6 +32,7 @@ public abstract class PushCommandBase<TSettings>(IProjectService projects, ISync
             if (!settings.Json)
             {
                 WarningsView.Render(Console, plan.Warnings);
+                PlanView.RenderLocalOnly(Console, plan);
                 WarnIfNothingPulled(binding, source);
             }
 

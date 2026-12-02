@@ -12,4 +12,8 @@ public class PullSettings : GlobalSettings
     [CommandOption("--service <NAME>")]
     [Description("Bind a not-yet-bound project to this service without detecting it. A bound project keeps its service (change it with: config set project.service).")]
     public string? Service { get; init; }
+
+    [CommandOption("--confirm <ENV>")]
+    [Description("Environment name confirming, without prompting, that a protected environment is written to local files (its secrets, or its values into a tracked appsettings*.json).")]
+    public string? Confirm { get; init; }
 }
