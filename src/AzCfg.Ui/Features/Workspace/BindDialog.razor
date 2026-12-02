@@ -11,25 +11,45 @@
         <span class="az-bind-hint">The prefix of the keys of this project in App Configuration (<code>&lt;service&gt;:Key:Path</code>).</span>
     </label>
 
+    @if (_choices.Recommendation is { } recommendation)
+    {
+        <p class="az-bind-recommend" role="note">
+            <span class="az-bind-tag">recommended</span>
+            values → <code>@NameOf(recommendation.Values)</code>, secrets → <code>@NameOf(recommendation.Secrets)</code>. @recommendation.Reason
+        </p>
+    }
+
     <fieldset class="az-bind-group" aria-label="Values target">
         <legend>Plain values go to</legend>
-        @foreach (var option in Proposal.Resolution.TargetOptions)
+        @foreach (var option in _choices.Values)
         {
             <label class="az-bind-option">
                 <input type="radio" name="az-bind-values" checked="@(_values == option.Target)" @onchange="() => _values = option.Target" />
                 <span>@TargetText(option)</span>
+                @if (IsRecommended(option, _choices.Recommendation?.Values))
+                {
+                    <span class="az-bind-tag">recommended</span>
+                }
+                @if (option.Target.Kind == LocalTargetKind.AppSettings)
+                {
+                    <span class="az-bind-reason az-bind-note">tracked in git: only App Configuration values are written, in place; your other keys and comments stay. Never secrets.</span>
+                }
             </label>
         }
     </fieldset>
 
     <fieldset class="az-bind-group" aria-label="Secrets target">
         <legend>Secrets go to</legend>
-        @foreach (var option in Proposal.Resolution.TargetOptions)
+        @foreach (var option in _choices.Secrets)
         {
             <label class="az-bind-option @(option.IsSafeForSecrets ? "" : "unsafe")">
                 <input type="radio" name="az-bind-secrets" disabled="@(!option.IsSafeForSecrets)" checked="@(_secrets == option.Target)"
                        @onchange="() => _secrets = option.Target" />
                 <span>@TargetText(option)</span>
+                @if (option.IsSafeForSecrets && IsRecommended(option, _choices.Recommendation?.Secrets))
+                {
+                    <span class="az-bind-tag">recommended</span>
+                }
                 @if (!option.IsSafeForSecrets)
                 {
                     <span class="az-bind-reason">not offered for secrets: the file is not git-ignored, so a secret could be committed. Git-ignore it, or turn on “Keep config in project files” in Settings.</span>
@@ -56,6 +76,7 @@
 
 @code {
     private string _service = string.Empty;
+    private BindTargetChoices _choices = new([], [], null);
     private LocalTargetBinding? _values;
     private LocalTargetBinding? _secrets;
 
@@ -63,28 +84,29 @@
 
     [Parameter, EditorRequired] public ProjectSetupProposal Proposal { get; set; } = default!;
 
+    /// <summary>Whether the project already has an <c>appsettings.json</c> (the values option says "new file" otherwise).</summary>
+    [Parameter] public bool AppSettingsExists { get; set; }
+
     private bool IsRebind => Proposal.Resolution.Existing is not null;
 
     private bool CanSubmit =>
         !string.IsNullOrWhiteSpace(_service) && _values is not null && _secrets is not null
-        && Proposal.Resolution.TargetOptions.Any(o => o.Target == _secrets && o.IsSafeForSecrets);
+        && _choices.Secrets.Any(o => o.Target == _secrets && o.IsSafeForSecrets);
 
     protected override void OnInitialized()
     {
         var resolution = Proposal.Resolution;
-        var options = resolution.TargetOptions;
+        _choices = BindTargets.From(Proposal, AppSettingsExists);
         _service = resolution.Existing?.Service ?? (resolution.IsConfident ? resolution.Candidates.FirstOrDefault() : null) ?? string.Empty;
-        _values = resolution.Existing?.ValuesTarget ?? options.FirstOrDefault()?.Target;
-        _secrets = resolution.Existing?.SecretsTarget ?? options.FirstOrDefault(o => o.IsSafeForSecrets)?.Target;
+        (_values, _secrets) = BindTargets.Preselect(_choices, resolution.Existing);
     }
 
+    private static bool IsRecommended(LocalTargetOption option, LocalTargetBinding? recommended) => BindTargets.IsRecommended(option.Target, recommended);
+
+    private static string NameOf(LocalTargetBinding target) => target.Kind == LocalTargetKind.UserSecrets ? "user-secrets" : target.ResolvedFileName;
+
     private static string TargetText(LocalTargetOption option) =>
-        $"{option.Target.Kind switch
-        {
-            LocalTargetKind.UserSecrets => "user-secrets",
-            LocalTargetKind.AppSettingsLocal => "appsettings.local.json",
-            _ => "local.settings.json",
-        }}{(option.Exists ? string.Empty : " (new file)")}";
+        $"{NameOf(option.Target)}{(option.Exists ? string.Empty : " (new file)")}";
 
     private async Task SubmitAsync()
     {

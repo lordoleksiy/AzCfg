@@ -67,6 +67,7 @@ public sealed class BindingFlow(
             o.Header.Title = node.Binding is null ? $"Bind {node.Project.Project.Name}" : $"Binding of {node.Project.Project.Name}";
             o.Width = "560px";
             o.Parameters.Add(nameof(BindDialog.Proposal), setup);
+            o.Parameters.Add(nameof(BindDialog.AppSettingsExists), node.Project.ConfigFiles.Any(f => f.Kind == ConfigFileKind.AppSettings && f.Exists));
         });
         if (result.Cancelled || result.GetValue<BindChoice>() is not { } choice)
         {

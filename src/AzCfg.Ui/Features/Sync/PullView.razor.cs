@@ -28,6 +28,8 @@ public sealed partial class PullView : IDisposable
 
     [Inject] private ActivationFlow Activation { get; set; } = default!;
 
+    [Inject] private PullBlockHandler Blocks { get; set; } = default!;
+
     [Inject] private IOperationRunner Runner { get; set; } = default!;
 
     [Inject] private INotificationService Notifications { get; set; } = default!;
@@ -105,13 +107,30 @@ public sealed partial class PullView : IDisposable
         }
 
         string[] keys = [.. _selected];
+        var options = new PullOptions();
         OperationResult<PullResult>? result = null;
-        await RunBusyAsync(async () => result = await Runner.RunAsync($"Pull {keys.Length} {(keys.Length == 1 ? "key" : "keys")} from {Environment.Name}", OperationKind.Write,
-            ct => Workflow.PullSelectedAsync(CurrentBinding, Environment, keys, ct), CancellationToken.None));
+        while (true)
+        {
+            var current = options;
+            await RunBusyAsync(async () => result = await Runner.RunAsync($"Pull {keys.Length} {(keys.Length == 1 ? "key" : "keys")} from {Environment.Name}", OperationKind.Write,
+                ct => Workflow.PullSelectedAsync(CurrentBinding, Environment, keys, current, ct), CancellationToken.None));
+            if (result is OperationResult<PullResult>.Success { Value: var handled } && PullBlockHandler.Handles(handled)
+                && await Blocks.RetryOptionsAsync(handled, current, Environment) is { } retry)
+            {
+                options = retry;
+                continue;
+            }
+
+            break;
+        }
+
         Session.Invalidate();
         switch (result)
         {
-            case OperationResult<PullResult>.Success { Value: var pulled }:
+            case OperationResult<PullResult>.Success { Value.Blocked: true, Value.BlockReason: not (PullBlockReason.EnvironmentNotConfirmed or PullBlockReason.TargetNotPatchable) } blocked:
+                await Notifications.ToastAsync($"Pull blocked by local changes: {string.Join(", ", blocked.Value.LocalChanges)}", ToastIntent.Warning);
+                break;
+            case OperationResult<PullResult>.Success { Value.Blocked: false, Value: var pulled }:
                 await Notifications.ToastAsync($"Pulled {pulled.ValuesWritten + pulled.SecretsWritten} {(pulled.ValuesWritten + pulled.SecretsWritten == 1 ? "key" : "keys")} from {Environment.Name}", ToastIntent.Success);
                 break;
             case OperationResult<PullResult>.Failed f:

@@ -63,3 +63,21 @@
     font-size: 12px;
     background: var(--colorNeutralBackground3);
 }
+
+.az-bind-recommend {
+    margin: 0;
+    font-size: 12px;
+    color: var(--colorNeutralForeground2);
+}
+
+.az-bind-tag {
+    padding: 0 6px;
+    border-radius: 8px;
+    font-size: 11px;
+    color: var(--colorBrandForeground1);
+    background: var(--colorBrandBackground2);
+}
+
+.az-bind-note {
+    color: var(--colorNeutralForeground3);
+}

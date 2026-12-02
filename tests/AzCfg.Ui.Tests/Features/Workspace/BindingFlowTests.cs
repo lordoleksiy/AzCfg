@@ -44,7 +44,7 @@ public sealed class BindingFlowTests : ShellContext
     }
 
     private static string[] Labels(IRenderedComponent<Microsoft.FluentUI.AspNetCore.Components.FluentProviders> providers, string group) =>
-        [.. providers.FindAll($"input[name='{group}']").Select(i => i.ParentElement!.TextContent.Trim())];
+        [.. providers.FindAll($"input[name='{group}']").Select(i => i.ParentElement!.QuerySelector("span")!.TextContent.Trim())];
 
     [Fact]
     public void Resolve_IBindingFlow_IsTheWorkspaceFeatureFlow() => Assert.IsType<BindingFlow>(Flow);

@@ -33,7 +33,7 @@
         }
         <div class="az-sync-body">
             <div class="az-sync-list">
-                @if (_preview.Changes.Count == 0 && _preview.Conflicts.Count == 0 && _preview.Warnings.Count == 0)
+                @if (_preview.Changes.Count == 0 && _preview.Conflicts.Count == 0 && _preview.Warnings.Count == 0 && LocalOnlyKeys.Count == 0)
                 {
                     <EmptyState Text="Nothing to push" />
                 }
@@ -122,6 +122,24 @@
                                 }
                             </tbody>
                         </table>
+                    </section>
+                }
+                @if (Origin == PushOrigin.LocalFiles && LocalOnlyKeys is { Count: > 0 } localOnly)
+                {
+                    <section class="az-sync-group az-sync-localonly" aria-label="Local only">
+                        <h4 class="az-sync-group-title">Local only, not pushed (@_preview.Plan.LocalOnly.Count)</h4>
+                        <ul class="az-sync-warnings">
+                            @foreach (var key in localOnly)
+                            {
+                                <li data-local-only="@key" title="Not in Azure; check to push it">
+                                    <label>
+                                        <input type="checkbox" class="az-sync-localonly-check" aria-label="@($"Push {key}")" checked="@_includeLocalOnly.Contains(key)"
+                                               disabled="@Busy" @onchange="e => ToggleLocalOnlyAsync(key, e)" />
+                                        <span class="az-mono">@key</span>
+                                    </label>
+                                </li>
+                            }
+                        </ul>
                     </section>
                 }
                 @if (_preview.Warnings.Count > 0)

@@ -1,4 +1,5 @@
 using AzCfg.Core.Environments;
+using AzCfg.Core.Layers;
 using AzCfg.Core.Model;
 using AzCfg.Core.Sync;
 using AzCfg.Ui.Application.Configuration;
@@ -22,6 +23,9 @@ namespace AzCfg.Ui.Features.Browse;
 /// <see cref="BrowseInspector"/>. The view is loaded through the operation runner into <see cref="ProjectSession.SetView"/> and
 /// reloaded whenever the session drops it. Azure edits go into the draft (<see cref="BrowseEditor"/>); a protected, locked
 /// environment disables them. Secret values are never rendered here — only masks; Reveal lives in the inspector.
+/// S2c (ADR 0017 D6): the project's configuration layers for <see cref="ProjectSession.RuntimeEnvironment"/> are read into
+/// <see cref="ProjectSession.Layers"/> (inspector Layers section); a <see cref="ProjectSession.LayerFilter"/> limits the rows to the
+/// keys of that file, adds the keys only that file has and shows its values in a column of its own.
 /// </summary>
 public sealed partial class BrowseView : IDisposable
 {
@@ -50,7 +54,11 @@ public sealed partial class BrowseView : IDisposable
     private IReadOnlyList<ConfigRow> _rows = [];
     private IReadOnlyDictionary<DraftKey, PendingEdit?> _pending = new Dictionary<DraftKey, PendingEdit?>();
     private KeyTreeModel<ConfigRow>? _model;
-    private (IReadOnlyList<ConfigRow> Rows, ConfigFilter Filter, string? Source)? _modelSource;
+    private (IReadOnlyList<ConfigRow> Rows, ConfigFilter Filter, string? Source, string? Layer, ConfigLayers? Layers)? _modelSource;
+    private IReadOnlyList<ConfigRow> _layerRows = [];
+    private (string Runtime, int Version)? _layersLoading;
+    private string? _layersFailedFor;
+    private string? _layersError;
     private ConfigurationView? _jsonView;
     private string _remoteJson = string.Empty;
     private string _localJson = string.Empty;
@@ -58,6 +66,8 @@ public sealed partial class BrowseView : IDisposable
     private string? _jsonSource;
 
     [Inject] private IConfigurationService Config { get; set; } = default!;
+
+    [Inject] private IConfigLayersService LayersService { get; set; } = default!;
 
     [Inject] private IDraftService Drafts { get; set; } = default!;
 
@@ -88,7 +98,14 @@ public sealed partial class BrowseView : IDisposable
 
     private RemoteDraft? Draft => Environment is { } env ? Session.DraftFor(env.Name) : null;
 
-    private ConfigRow? SelectedRow => Session.SelectedKey is { } key ? _rows.FirstOrDefault(r => r.Key == key) : null;
+    private ConfigRow? SelectedRow => Session.SelectedKey is { } key ? _rows.FirstOrDefault(r => r.Key == key) ?? _layerRows.FirstOrDefault(r => r.Key == key) : null;
+
+    /// <summary>The project's <c>appsettings.{Env}.json</c> environment names (runtime picker of the Layers section).</summary>
+    private IReadOnlyList<string> RuntimeEnvironments =>
+        Workspace.FindProject(Session.ProjectId)?.Project.ConfigFiles
+            .Where(f => f.Kind == ConfigFileKind.AppSettingsEnvironment && f.EnvironmentName is not null)
+            .Select(f => f.EnvironmentName!)
+            .ToList() ?? [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -97,6 +114,7 @@ public sealed partial class BrowseView : IDisposable
         Unlock.Changed += OnChanged;
         RegisterCommands();
         await LoadIfNeededAsync();
+        await LoadLayersIfNeededAsync();
     }
 
     private void RegisterCommands()
@@ -108,7 +126,8 @@ public sealed partial class BrowseView : IDisposable
         _targets.Add(Targets.Register(id, new UiCommand(CommandIds.BrowseEdit, "Edit selected value", "Browse", null,
             () => Run(() => SelectedRow is { } row ? StartEditAsync(row) : Task.CompletedTask), () => Editable && SelectedRow is not null)));
         _targets.Add(Targets.Register(id, new UiCommand(CommandIds.BrowseDelete, "Delete selected key", "Browse", null,
-            () => Run(() => SelectedRow is { } row ? DeleteAsync(row) : Task.CompletedTask), () => Editable && SelectedRow is not null)));
+            () => Run(() => SelectedRow is { } row ? DeleteAsync(row) : Task.CompletedTask),
+            () => Editable && SelectedRow is { } row && BrowseRows.CanDelete(row, PendingOf(row)))));
     }
 
     /// <summary>Runs a command handler on the renderer's context and re-renders.</summary>
@@ -126,6 +145,7 @@ public sealed partial class BrowseView : IDisposable
         }
 
         await LoadIfNeededAsync();
+        await LoadLayersIfNeededAsync();
         StateHasChanged();
     });
 
@@ -133,6 +153,8 @@ public sealed partial class BrowseView : IDisposable
     {
         _failedFor = null;
         _error = null;
+        _layersFailedFor = null;
+        _layersError = null;
         Session.Invalidate();
         await Task.CompletedTask;
     }
@@ -172,6 +194,64 @@ public sealed partial class BrowseView : IDisposable
         StateHasChanged();
     }
 
+    /// <summary>
+    /// Reads the layers of <see cref="ProjectSession.RuntimeEnvironment"/> once per runtime environment (local files and the
+    /// last-pull snapshot only, no network, so not an operation of the status bar); a failure (file errors only) is shown in the
+    /// Layers section and not retried until Refresh or another runtime.
+    /// </summary>
+    private async Task LoadLayersIfNeededAsync()
+    {
+        var runtime = Session.RuntimeEnvironment;
+        var request = (runtime, Session.LayersVersion);
+        if (Session.Layers is not null || Binding is not { } binding || _layersLoading == request
+            || string.Equals(_layersFailedFor, runtime, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _layersLoading = request;
+        _layersError = null;
+        ConfigLayers? layers = null;
+        string? error = null;
+        try
+        {
+            layers = await LayersService.GetAsync(binding, runtime, _cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException)
+        {
+            error = ex.Message;
+        }
+
+        // Only the result of the request that still matches the session is kept; a newer request (runtime change, Invalidate)
+        // was started by the change itself, so nothing is re-read here.
+        var current = Session.LayersVersion == request.LayersVersion
+            && string.Equals(Session.RuntimeEnvironment, runtime, StringComparison.OrdinalIgnoreCase);
+        if (_layersLoading == request)
+        {
+            _layersLoading = null;
+        }
+
+        if (_disposed || !current)
+        {
+            return;
+        }
+
+        if (error is not null)
+        {
+            _layersError = error;
+            _layersFailedFor = runtime;
+        }
+        else if (layers is not null)
+        {
+            Session.SetLayers(layers);
+        }
+
+        StateHasChanged();
+    }
+
     private Task RetryAsync()
     {
         _failedFor = null;
@@ -204,14 +284,28 @@ public sealed partial class BrowseView : IDisposable
         }
     }
 
-    /// <summary>The tree of the filtered rows (rebuilt only when rows or filter change); null when nothing matches.</summary>
+    /// <summary>
+    /// The tree of the filtered rows (rebuilt only when rows, filters or layers change); null when nothing matches. With a Layers
+    /// filter: the rows whose key that file sets, plus a row per key only that file has (<see cref="_layerRows"/>).
+    /// </summary>
     private KeyTreeModel<ConfigRow>? Model()
     {
         var sourceFilter = _rowsView is { IsRemoteOnly: false } ? Session.SourceFilter : null;
-        var source = (_rows, Session.Filter, sourceFilter);
+        var source = (_rows, Session.Filter, sourceFilter, Session.LayerFilter, Session.Layers);
         if (_model is null || !source.Equals(_modelSource))
         {
-            var filtered = ConfigFilters.Apply(_rows, Session.Filter).Where(r => LocalSources.Matches(r.Local, sourceFilter)).ToList();
+            IEnumerable<ConfigRow> rows = _rows;
+            _layerRows = [];
+            if (Session.LayerFilter is { } layer)
+            {
+                var keys = Session.Layers is { } layers ? LayerLookup.KeysIn(layers, layer).ToHashSet(StringComparer.Ordinal) : [];
+                var known = _rows.Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
+                _layerRows = [.. keys.Where(k => !known.Contains(k)).Order(StringComparer.Ordinal)
+                    .Select(k => new ConfigRow(k, null, LayerValue(k) is StateValue.Secret, false, null, null))];
+                rows = _rows.Where(r => keys.Contains(r.Key)).Concat(_layerRows).OrderBy(r => r.Key, StringComparer.Ordinal);
+            }
+
+            var filtered = ConfigFilters.Apply([.. rows], Session.Filter).Where(r => LocalSources.Matches(r.Local, sourceFilter)).ToList();
             _model = filtered.Count == 0
                 ? null
                 : new KeyTreeModel<ConfigRow>(filtered, r => r.Key, r => r.Status is not null and not DiffKind.Unchanged, initiallyExpanded: true);
@@ -221,11 +315,19 @@ public sealed partial class BrowseView : IDisposable
         return _model;
     }
 
+    /// <summary>The value of <paramref name="key"/> in the file of the Layers filter; null when it does not set the key.</summary>
+    private StateValue? LayerValue(string key) =>
+        Session is { LayerFilter: { } file, Layers: { } layers } && LayerLookup.IndexOf(layers, file) is { } index
+            ? LayerLookup.ValueIn(layers, key, index)
+            : null;
+
     private PendingEdit? PendingOf(ConfigRow row) => _pending.GetValueOrDefault(BrowseRows.DraftKeyOf(row));
 
     private bool HasDraftEdit(ConfigRow row) => _pending.ContainsKey(BrowseRows.DraftKeyOf(row));
 
     private static bool ExistsRemotely(ConfigRow row) => row.Remote is { IsSecret: true } or { Value: not null };
+
+    private bool CanDelete(ConfigRow row) => BrowseRows.CanDelete(row, PendingOf(row));
 
     private string RemoteJson(ConfigurationView view)
     {
@@ -311,7 +413,7 @@ public sealed partial class BrowseView : IDisposable
     /// <summary>The project's bound local targets (values, then secrets; deduped) plus the current filter when it names another source.</summary>
     private IReadOnlyList<string> SourceOptions(ProjectBinding binding)
     {
-        IEnumerable<string> sources = [LocalSources.Of(binding.ValuesTarget.Kind), LocalSources.Of(binding.SecretsTarget.Kind)];
+        IEnumerable<string> sources = [LocalSources.Of(binding.ValuesTarget), LocalSources.Of(binding.SecretsTarget)];
         if (Session.SourceFilter is { } current)
         {
             sources = sources.Append(current);
@@ -378,7 +480,7 @@ public sealed partial class BrowseView : IDisposable
 
     private async Task DeleteAsync(ConfigRow row)
     {
-        if (Session.View is { } view && Editable)
+        if (Session.View is { } view && Editable && CanDelete(row))
         {
             await Editor.DeleteAsync(Session, view, BrowseRows.DraftKeyOf(row), _cts.Token);
         }

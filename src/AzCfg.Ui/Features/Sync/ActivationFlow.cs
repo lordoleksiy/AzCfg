@@ -14,6 +14,8 @@ namespace AzCfg.Ui.Features.Sync;
 /// Make active (= <c>azcfg use</c>, FR-S6) and Pull all. Before anything is written: a first pull with local keys asks
 /// "N local keys will be replaced" (G20), a protected environment warns that its secrets go to local files (AD-7). A pull
 /// blocked by local changes writes nothing and asks: Push first (opens Sync › Push), Discard local changes (force) or Cancel.
+/// ADR 0017 D5: a pull blocked because a protected environment would change a tracked <c>appsettings*.json</c> asks for the typed
+/// environment name once and retries with it; a file that cannot be patched in place shows the reason and is never retried.
 /// After a pull the binding's active environment is updated in <see cref="WorkspaceState"/> and the project's views are invalidated.
 /// </summary>
 public sealed class ActivationFlow(
@@ -23,7 +25,8 @@ public sealed class ActivationFlow(
     ISyncWorkflowService sync,
     IOperationRunner runner,
     IDialogService dialogs,
-    INotificationService notifications) : IActivationFlow
+    INotificationService notifications,
+    PullBlockHandler blocks) : IActivationFlow
 {
     public Task<bool> MakeActiveAsync(string projectId, ConfigEnvironment environment) => PullAsync(projectId, environment, true);
 
@@ -32,7 +35,7 @@ public sealed class ActivationFlow(
 
     /// <summary>The warning before pulling from a protected environment (AD-7); <c>true</c> for any other environment.</summary>
     public async Task<bool> ConfirmProtectedPullAsync(ConfigEnvironment environment) =>
-        EnvironmentRules.KindOf(environment) != EnvironmentKind.Production
+        !environment.IsProtected
         || await dialogs.ConfirmAsync($"Pull {environment.Name}", $"Secrets of {environment.Name} will be written to local files.", "Continue");
 
     private async Task<bool> PullAsync(string projectId, ConfigEnvironment env, bool activate)
@@ -48,13 +51,28 @@ public sealed class ActivationFlow(
             return false;
         }
 
-        var force = false;
+        var options = new PullOptions();
         while (true)
         {
-            var result = await runner.RunAsync($"Pull {env.Name}", OperationKind.Write, ct => sync.PullAsync(binding, env, force, ct), CancellationToken.None);
+            var current = options;
+            var result = await runner.RunAsync($"Pull {env.Name}", OperationKind.Write, ct => sync.PullAsync(binding, env, current, ct), CancellationToken.None);
             switch (result)
             {
+                case OperationResult<PullResult>.Success { Value: var handled } when PullBlockHandler.Handles(handled):
+                    if (await blocks.RetryOptionsAsync(handled, current, env) is not { } retry)
+                    {
+                        return false;
+                    }
+
+                    options = retry;
+                    continue;
                 case OperationResult<PullResult>.Success { Value.Blocked: true } blocked:
+                    if (current.Force)
+                    {
+                        await notifications.ToastAsync($"Pull of {env.Name} is still blocked", ToastIntent.Error);
+                        return false;
+                    }
+
                     var choice = await AskBlockedAsync(blocked.Value.LocalChanges);
                     if (choice == BlockedPullChoice.PushFirst)
                     {
@@ -66,7 +84,7 @@ public sealed class ActivationFlow(
                         return false;
                     }
 
-                    force = true;
+                    options = current with { Force = true };
                     continue;
                 case OperationResult<PullResult>.Success { Value: var pulled }:
                     workspace.UpdateBinding(projectId, binding with { ActiveEnvironment = env.Name });

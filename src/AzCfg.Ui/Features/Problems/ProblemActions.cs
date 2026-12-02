@@ -2,6 +2,7 @@ using AzCfg.Core.Health;
 using AzCfg.Ui.Application.Health;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Features.Sync;
+using AzCfg.Ui.Shared;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 
@@ -17,14 +18,21 @@ public enum ProblemAction
 
     /// <summary>Copy the CLI fix command to the clipboard.</summary>
     CopyFix,
+
+    /// <summary>Open the bind wizard of the project (conventions and local-target findings, ADR 0017 D7).</summary>
+    Rebind,
 }
 
-/// <summary>The actions of a finding (FR-H1): a key opens Browse, target/binding findings open Settings, any other fix is copied.</summary>
-public sealed class ProblemActions(WorkbenchNavigator navigator, IJSRuntime js, INotificationService notifications)
+/// <summary>
+/// The actions of a finding (FR-H1): a key opens Browse, target/binding findings open Settings, a binding that differs from the
+/// conventions or a target the app does not load opens the bind wizard ("Rebind…", ADR 0017 D7), any other fix is copied.
+/// </summary>
+public sealed class ProblemActions(WorkbenchNavigator navigator, IJSRuntime js, INotificationService notifications, IBindingFlow binding)
 {
     /// <summary>The main action of <paramref name="row"/>; null when nothing can be done from the UI.</summary>
     public static ProblemAction? PrimaryOf(ProblemRow row) => row switch
     {
+        { Kind: HealthCheckKind.TargetNotConventional or HealthCheckKind.LocalTargetNotLoaded } => ProblemAction.Rebind,
         { Key: { Length: > 0 } } => ProblemAction.OpenKey,
         { Kind: HealthCheckKind.ValuesTargetNotIgnored or HealthCheckKind.BindingMismatch } => ProblemAction.OpenSettings,
         { Fix: { Length: > 0 } } => ProblemAction.CopyFix,
@@ -40,6 +48,9 @@ public sealed class ProblemActions(WorkbenchNavigator navigator, IJSRuntime js, 
         {
             case ProblemAction.OpenKey when row.Key is { } key:
                 navigator.OpenProject(projectId, SingleEnvironment(row.Environment), ProjectMode.Browse, key);
+                break;
+            case ProblemAction.Rebind:
+                await binding.BindAsync(projectId);
                 break;
             case ProblemAction.OpenSettings:
                 navigator.OpenSettings();

@@ -1,0 +1,78 @@
+.az-layers-runtime {
+    max-width: 140px;
+    font-size: 12px;
+}
+
+.az-layers {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.az-layer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.az-layer.unset {
+    color: var(--colorNeutralForeground3);
+}
+
+.az-layer.winner {
+    background: var(--colorBrandBackground2);
+}
+
+.az-layer.azure {
+    margin-top: 4px;
+    border-top: 1px dashed var(--colorNeutralStroke2);
+    border-radius: 0;
+    padding-top: 4px;
+    color: var(--colorNeutralForeground2);
+}
+
+.az-layer-file {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.az-layer-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.az-layer-wins {
+    padding: 0 6px;
+    border-radius: 8px;
+    font-size: 11px;
+    color: var(--colorBrandForeground1);
+    border: 1px solid var(--colorBrandStroke1);
+}
+
+.az-layer-relation {
+    flex-basis: 100%;
+    font-size: 11px;
+    color: var(--colorNeutralForeground3);
+}
+
+.az-layer-bound {
+    padding: 0 4px;
+    border-radius: 4px;
+    font-size: 10px;
+    color: var(--colorNeutralForeground3);
+    border: 1px solid var(--colorNeutralStroke2);
+}

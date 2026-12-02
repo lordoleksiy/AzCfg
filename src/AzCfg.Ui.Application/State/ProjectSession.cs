@@ -46,6 +46,12 @@ public sealed class ProjectSession(string projectId)
     /// <summary>Cached <see cref="IConfigLayersService.GetAsync"/> result for <see cref="RuntimeEnvironment"/>; null until loaded.</summary>
     public ConfigLayers? Layers { get; private set; }
 
+    /// <summary>
+    /// Bumped whenever <see cref="Layers"/> is dropped (runtime change, <see cref="Invalidate"/>): a reader captures it before
+    /// reading and stores its result only when it is unchanged, so a read in flight never brings stale layers back.
+    /// </summary>
+    public int LayersVersion { get; private set; }
+
     public bool JsonView { get; private set; }
 
     public ConfigurationView? View { get; private set; }
@@ -111,6 +117,7 @@ public sealed class ProjectSession(string projectId)
             if (!string.Equals(RuntimeEnvironment, name, StringComparison.OrdinalIgnoreCase))
             {
                 Layers = null;
+                LayersVersion++;
             }
 
             RuntimeEnvironment = name;
@@ -157,6 +164,7 @@ public sealed class ProjectSession(string projectId)
     {
         View = null;
         Layers = null;
+        LayersVersion++;
         Summary = null;
         Comparison = null;
     });

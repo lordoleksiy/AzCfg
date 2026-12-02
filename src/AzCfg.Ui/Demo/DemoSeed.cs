@@ -11,7 +11,10 @@ namespace AzCfg.Ui.Demo;
 /// <summary>
 /// Fills the demo world once at startup (AD-12): writes the <see cref="SampleWorkspace"/>, populates <see cref="DemoAzure"/>
 /// and, for <see cref="DemoVariant.Full"/>, saves the profile, binds <c>Orders.Api</c>, pulls <c>dev</c>, applies two local
-/// edits, one remote change and one conflict, and registers the workspace. Nothing leaves the in-memory world and the demo folder.
+/// edits, one remote change and one conflict; binds <c>Storefront.Web</c> with its values in the tracked <c>appsettings.json</c>
+/// (secrets in user-secrets) and pulls <c>dev</c>; binds <c>Orders.Functions</c> to <c>local.settings.json</c> (not pulled: the demo
+/// folder is no git repository, so the file is not safe for secrets); and registers the workspace. Nothing leaves the in-memory
+/// world and the demo folder.
 /// </summary>
 public sealed class DemoSeed(InMemoryWorld world, DemoLocation location, DemoVariant variant, IServiceProvider services, ILogger<DemoSeed> logger)
 {
@@ -55,10 +58,31 @@ public sealed class DemoSeed(InMemoryWorld world, DemoLocation location, DemoVar
         var store = DemoAzure.StoreUri("dev").ToString();
         world.AppConfig.Set(store, "orders:Payments:Timeout", "45");
         world.AppConfig.Set(store, "orders:Orders:MaxItemsPerOrder", "150");
+        await SeedStorefrontAsync(dev, vaults, ct);
+        await SeedFunctionsAsync(vaults, ct);
         if (services.GetService<IWorkspaceRegistry>() is { } registry)
         {
             await registry.AddOrTouchAsync(location.Workspace, ct);
         }
+    }
+
+    /// <summary>A web project with its App Configuration values in the tracked <c>appsettings.json</c> (ADR 0017 D1), pulled from dev.</summary>
+    private async Task SeedStorefrontAsync(ConfigEnvironment dev, Dictionary<string, Uri> vaults, CancellationToken ct)
+    {
+        var csproj = SampleWorkspace.StorefrontCsproj(location.Workspace);
+        var values = new LocalTargetBinding(LocalTargetKind.AppSettings, csproj, LocalFileFormat.NestedJson);
+        var secrets = new LocalTargetBinding(LocalTargetKind.UserSecrets, csproj, LocalFileFormat.NestedJson);
+        var binding = new ProjectBinding(Path.GetDirectoryName(csproj)!, DemoAzure.StorefrontService, values, secrets, vaults);
+        await world.State.SaveBindingAsync(binding, ct);
+        await services.GetRequiredService<ISyncService>().PullAsync(binding, dev, null, false, ct);
+    }
+
+    /// <summary>A Function App bound by convention: values and secrets in <c>local.settings.json</c> (ADR 0017 D7).</summary>
+    private async Task SeedFunctionsAsync(Dictionary<string, Uri> vaults, CancellationToken ct)
+    {
+        var csproj = SampleWorkspace.FunctionsCsproj(location.Workspace);
+        var target = new LocalTargetBinding(LocalTargetKind.LocalSettings, csproj, LocalFileFormat.FlatDictionary);
+        await world.State.SaveBindingAsync(new ProjectBinding(Path.GetDirectoryName(csproj)!, DemoAzure.Service, target, target, vaults), ct);
     }
 
     private async Task EditLocalValuesAsync(LocalTargetBinding values, CancellationToken ct)

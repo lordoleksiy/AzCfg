@@ -58,6 +58,15 @@
                     </span>
                 }
             }
+            @if (Session.LayerFilter is { } layerFilter)
+            {
+                <span class="az-browse-chip" title="@($"Only keys set in {layerFilter} (runtime environment {Session.RuntimeEnvironment})")">
+                    <span class="az-mono">@layerFilter</span>
+                    <button type="button" class="az-browse-chip-remove" aria-label="Clear file filter" @onclick="() => Session.SetLayerFilter(null)">
+                        <FluentIcon Value="@(new Icons.Regular.Size16.Dismiss())" />
+                    </button>
+                </span>
+            }
             @if (!Session.JsonView)
             {
                 <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" Title="Expand all" OnClick="ExpandAll">Expand</FluentButton>
@@ -129,7 +138,11 @@
                                         SchemaUri="@MonacoSetup.EditJsonSchemaUri" OnChange="OnJsonChangedAsync" />
                         }
                     }
-                    else if (_rows.Count == 0)
+                    else if (Session.LayerFilter is { } file && Session.Layers is null)
+                    {
+                        <EmptyState Text="@(_layersError is null ? $"Reading {file}…" : $"Could not read {file}: {_layersError}")" />
+                    }
+                    else if (_rows.Count == 0 && Session.LayerFilter is null)
                     {
                         <EmptyState Text="@($"No keys for ‘{binding.Service}’ in {env.Name}")" ActionText="+ Add key" OnAction="StartAdd" />
                     }
@@ -140,11 +153,11 @@
                     }
                     else
                     {
-                        <EmptyState Text="@(string.IsNullOrEmpty(filter.Text) ? "No keys match the filters" : $"No keys match ‘{filter.Text}’")" />
+                        <EmptyState Text="@(Session.LayerFilter is { } emptyFile && string.IsNullOrEmpty(filter.Text) ? $"No keys in {emptyFile} for {Session.RuntimeEnvironment}" : string.IsNullOrEmpty(filter.Text) ? "No keys match the filters" : $"No keys match ‘{filter.Text}’")" />
                     }
                 </div>
                 <BrowseInspector Session="Session" View="view" Row="SelectedRow" Editable="Editable" Pending="@(SelectedRow is { } selected ? PendingOf(selected) : null)"
-                                 Request="_request" />
+                                 Request="_request" RuntimeEnvironments="RuntimeEnvironments" ActiveEnvironment="@binding.ActiveEnvironment" LayersError="@_layersError" />
             }
         </div>
         @if (_menu is { } menu)
@@ -185,6 +198,9 @@
 
 @code {
     private IReadOnlyList<KeyTreeColumn<ConfigRow>> Columns(ConfigurationView view, ConfigEnvironment env) =>
+        Session.LayerFilter is { } file ? [new(file, "minmax(120px, 0.8fr)", LayerCell, Key: "Layer"), .. BaseColumns(view, env)] : BaseColumns(view, env);
+
+    private IReadOnlyList<KeyTreeColumn<ConfigRow>> BaseColumns(ConfigurationView view, ConfigEnvironment env) =>
         view.IsRemoteOnly
             ?
             [
@@ -225,11 +241,29 @@
             }
         </text>;
 
+    private RenderFragment<KeyTreeRow<ConfigRow>> LayerCell => row =>
+        @<text>
+            @if (row.Item is { } item && LayerValue(item.Key) is { } value)
+            {
+                <span class="az-browse-cell az-browse-layer" @oncontextmenu="e => OpenMenu(e, item)" @oncontextmenu:preventDefault="true">
+                    @if (value is StateValue.Secret)
+                    {
+                        <SecretValue />
+                    }
+                    else
+                    {
+                        var text = LayerLookup.Display(value);
+                        <span class="az-mono" title="@text">@text</span>
+                    }
+                </span>
+            }
+        </text>;
+
     private RenderFragment<KeyTreeRow<ConfigRow>> SourceCell => row =>
         @<text>
             @if (row.Item is { Local: { } local } item)
             {
-                <span class="az-browse-cell az-browse-sourcename" @oncontextmenu="e => OpenMenu(e, item)" @oncontextmenu:preventDefault="true">@LocalSources.Of(local.Source.Kind)</span>
+                <span class="az-browse-cell az-browse-sourcename" @oncontextmenu="e => OpenMenu(e, item)" @oncontextmenu:preventDefault="true">@LocalSources.Of(local.Source)</span>
             }
         </text>;
 

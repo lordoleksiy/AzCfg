@@ -204,12 +204,77 @@ public sealed class WorkspaceExplorerTests : ShellContext
     }
 
     [Fact]
-    public async Task NonTargetRow_Click_DoesNothing()
+    public async Task NonTargetAppSettingsRow_Click_OpensBrowseWithItsLayersFilter()
     {
         SeedTree(Tree([Solution("Shop", Node("Orders.Api", Binding("Orders.Api"), false, File("Orders.Api", ConfigFileKind.AppSettings)))]));
         var cut = Render<WorkspaceSection>();
+        var session = Sessions.GetOrCreate(IdOf("Orders.Api"));
+        session.SetSourceFilter(LocalSources.UserSecrets);
+        session.SetMode(ProjectMode.Sync);
 
         var row = Item(cut, "appsettings.json");
+        await row.InvokeAsync(() => row.Instance.SelectedChanged.InvokeAsync(true));
+
+        Assert.Equal(new TabDescriptor(TabKind.Project, IdOf("Orders.Api")), Tabs.Tabs.Single().Descriptor);
+        Assert.Equal("appsettings.json", session.LayerFilter);
+        Assert.Null(session.SourceFilter);
+        Assert.Equal(ProjectMode.Browse, session.Mode);
+        Assert.Equal("Development", session.RuntimeEnvironment);
+    }
+
+    [Fact]
+    public async Task EnvironmentAppSettingsRow_Click_SetsTheRuntimeEnvironmentThatLoadsIt()
+    {
+        var staging = new ConfigFileInfo($"{Root}/Orders.Api/appsettings.Staging.json", ConfigFileKind.AppSettingsEnvironment, "Staging", true);
+        SeedTree(Tree([Solution("Shop", Node("Orders.Api", Binding("Orders.Api"), false, staging))]));
+        var cut = Render<WorkspaceSection>();
+
+        var row = Item(cut, "appsettings.Staging.json");
+        await row.InvokeAsync(() => row.Instance.SelectedChanged.InvokeAsync(true));
+
+        var session = Sessions.GetOrCreate(IdOf("Orders.Api"));
+        Assert.Equal("appsettings.Staging.json", session.LayerFilter);
+        Assert.Equal("Staging", session.RuntimeEnvironment);
+    }
+
+    [Fact]
+    public async Task AppSettingsJsonBoundAsValues_IsATargetRow_OpensSourceFilter()
+    {
+        var binding = Binding("Orders.Api", values: LocalTargetKind.AppSettings);
+        SeedTree(Tree([Solution("Shop", Node("Orders.Api", binding, false, File("Orders.Api", ConfigFileKind.AppSettings)))]));
+        var cut = Render<WorkspaceSection>();
+
+        var row = Item(cut, "appsettings.json");
+        Assert.Equal(["values"], row.FindAll(".az-ws-role").Select(b => b.TextContent.Trim()));
+        await row.InvokeAsync(() => row.Instance.SelectedChanged.InvokeAsync(true));
+
+        var session = Sessions.GetOrCreate(IdOf("Orders.Api"));
+        Assert.Equal(LocalSources.AppSettings, session.SourceFilter);
+        Assert.Null(session.LayerFilter);
+    }
+
+    [Fact]
+    public async Task UnboundProjectFileRow_Click_StartsTheBindWizardFirst()
+    {
+        SeedTree(Tree([Solution("Shop", Node("Billing", null, false, File("Billing", ConfigFileKind.AppSettings)))]));
+        _binding.Result = false;
+        var cut = Render<WorkspaceSection>();
+
+        var row = Item(cut, "appsettings.json");
+        await row.InvokeAsync(() => row.Instance.SelectedChanged.InvokeAsync(true));
+
+        Assert.Equal([IdOf("Billing")], _binding.Calls);
+        Assert.Empty(Tabs.Tabs);
+    }
+
+    [Fact]
+    public async Task ManifestRow_Click_DoesNothing()
+    {
+        var own = new ConfigFileInfo($"{Root}/Orders.Api/azcfg.json", ConfigFileKind.Manifest, null, true);
+        SeedTree(Tree([Solution("Shop", Node("Orders.Api", Binding("Orders.Api"), false, own))]));
+        var cut = Render<WorkspaceSection>();
+
+        var row = Item(cut, "azcfg.json");
         await row.InvokeAsync(() => row.Instance.SelectedChanged.InvokeAsync(true));
 
         Assert.Empty(Tabs.Tabs);

@@ -78,6 +78,7 @@
                 }
             </InspectorSection>
         }
+        <LayersSection Session="Session" Key="@row.Key" RuntimeEnvironments="RuntimeEnvironments" AzureEnvironment="@ActiveEnvironment" Error="@LayersError" />
         <InspectorSection Title="@($"Azure · {View.Environment.Name}")">
             @if (row.Remote is { IsSecret: true } secret)
             {
@@ -119,7 +120,7 @@
                     <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!Editable)" OnClick="StartSecretEdit">Set secret value</FluentButton>
                     <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!Editable || !plain)"
                                   OnClick="() => Editor.MoveToKeyVaultAsync(Session, View, BrowseRows.DraftKeyOf(row))">Move to Key Vault</FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!Editable)"
+                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!Editable || !BrowseRows.CanDelete(row, Pending))"
                                   OnClick="() => Editor.DeleteAsync(Session, View, BrowseRows.DraftKeyOf(row))">Delete</FluentButton>
                 </div>
             }
@@ -163,6 +164,15 @@
 
     /// <summary>The key's pending Azure edit, when the draft has one.</summary>
     [Parameter] public PendingEdit? Pending { get; set; }
+
+    /// <summary>The project's <c>appsettings.{Env}.json</c> environment names for the Layers section's runtime picker.</summary>
+    [Parameter] public IReadOnlyList<string> RuntimeEnvironments { get; set; } = [];
+
+    /// <summary>The active environment (the last pull the Azure reference row of the Layers section comes from).</summary>
+    [Parameter] public string? ActiveEnvironment { get; set; }
+
+    /// <summary>Why the layers could not be read; null otherwise.</summary>
+    [Parameter] public string? LayersError { get; set; }
 
     /// <summary>Opens an editor for the key once (handled by reference).</summary>
     [Parameter] public InspectorRequest? Request { get; set; }

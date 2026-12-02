@@ -28,7 +28,7 @@ public abstract class ProblemsContext : UiTestContext
         Services.AddScoped<ProtectedUnlockState>();
         Services.AddScoped<TabsState>();
         Services.AddScoped<WorkbenchNavigator>();
-        Services.AddScoped<IBindingFlow, NotAvailableBindingFlow>();
+        Services.AddScoped<IBindingFlow>(_ => BindingFlow);
         Services.AddPlatformFeature();
         Services.AddProblemsFeature();
         Render<FluentProviders>();
@@ -39,6 +39,9 @@ public abstract class ProblemsContext : UiTestContext
     internal FakeOperationRunner Runner { get; } = new();
 
     internal FakeProblemsService Problems { get; } = new();
+
+    /// <summary>Records "Rebind…" (ADR 0017 D7).</summary>
+    internal Workspace.Fakes.FakeBindingFlow BindingFlow { get; } = new();
 
     protected WorkspaceState Workspace => Services.GetRequiredService<WorkspaceState>();
 

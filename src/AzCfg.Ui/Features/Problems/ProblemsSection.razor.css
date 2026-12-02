@@ -41,3 +41,7 @@
     display: flex;
     gap: 4px;
 }
+
+.az-problems-count.info {
+    color: var(--colorNeutralForeground3);
+}

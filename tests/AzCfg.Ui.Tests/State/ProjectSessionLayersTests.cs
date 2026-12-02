@@ -34,6 +34,23 @@ public sealed class ProjectSessionLayersTests
     }
 
     [Fact]
+    public void LayersVersion_BumpsWhenLayersAreDropped_NotOnSetOrSameRuntime()
+    {
+        var session = new ProjectSession("p");
+        var start = session.LayersVersion;
+
+        session.SetLayers(Layers());
+        session.SetRuntimeEnvironment("development");
+        Assert.Equal(start, session.LayersVersion);
+
+        session.SetRuntimeEnvironment("Staging");
+        Assert.Equal(start + 1, session.LayersVersion);
+
+        session.Invalidate();
+        Assert.Equal(start + 2, session.LayersVersion);
+    }
+
+    [Fact]
     public void SetRuntimeEnvironment_SameOtherCase_KeepsLayers()
     {
         var session = new ProjectSession("p");

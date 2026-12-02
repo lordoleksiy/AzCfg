@@ -7,12 +7,15 @@ namespace AzCfg.Ui.Demo;
 /// <summary>
 /// The in-memory Azure of the demo: stores <c>appcs-shop-&lt;env&gt;</c> and vaults <c>kv-shop-&lt;env&gt;</c> for <c>dev</c>, <c>stage</c>
 /// and <c>prod</c>; per environment 34 plain keys and 6 secrets of service <c>orders</c>, 10 <c>global:</c> keys and 8 keys of service
-/// <c>billing</c>. <c>stage</c> carries a duplicate-label key; <c>dev</c> has one key the others lack and <c>prod</c> one dead Key Vault reference (problems panel); <c>prod</c> differs from <c>stage</c> in exactly 5 plain keys.
+/// <c>billing</c>, plus 5 keys and 1 secret of service <c>storefront</c>. <c>stage</c> carries a duplicate-label key; <c>dev</c> has one key the others lack and <c>prod</c> one dead Key Vault reference (problems panel); <c>prod</c> differs from <c>stage</c> in exactly 5 plain keys.
 /// Secret values are fake and exist only in the in-memory vault.
 /// </summary>
 public static class DemoAzure
 {
     public const string Service = "orders";
+
+    /// <summary>The service of <c>Storefront.Web</c>, the web project bound with its values in <c>appsettings.json</c> (ADR 0017).</summary>
+    public const string StorefrontService = "storefront";
 
     private static readonly (string Key, string Value)[] OrdersKeys =
     [
@@ -44,6 +47,12 @@ public static class DemoAzure
     [
         ("Invoices:Currency", "EUR"), ("Invoices:DueDays", "14"), ("Invoices:Prefix", "INV"), ("Worker:Interval", "60"), ("Worker:BatchSize", "100"),
         ("Worker:Enabled", "true"), ("Tax:Provider", "Internal"), ("Tax:DefaultRate", "0.21"),
+    ];
+
+    private static readonly (string Key, string Value)[] StorefrontKeys =
+    [
+        ("Storefront:Title", "Shop"), ("Storefront:PageSize", "24"), ("Storefront:Theme", "light"), ("Cdn:BaseUrl", "https://cdn.shop.example"),
+        ("Search:Provider", "Elastic"),
     ];
 
     private static readonly Dictionary<string, Dictionary<string, string>> Overrides = new()
@@ -110,6 +119,14 @@ public static class DemoAzure
             {
                 world.AppConfig.Set(store, $"billing:{key}", value);
             }
+
+            foreach (var (key, value) in StorefrontKeys)
+            {
+                world.AppConfig.Set(store, $"{StorefrontService}:{key}", value);
+            }
+
+            var searchKey = KeyMapper.ToKeyVaultSecretName($"{StorefrontService}:Search:ApiKey");
+            world.AppConfig.SetSecretReference(store, $"{StorefrontService}:Search:ApiKey", world.Secrets.Add(vault, searchKey, $"demo-{env}-{searchKey}"));
         }
 
         world.AppConfig.Set(StoreUri("stage").ToString(), "orders:Timeout", "45", "Staging");

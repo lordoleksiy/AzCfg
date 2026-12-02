@@ -18,3 +18,15 @@
     gap: 4px;
     font-size: 13px;
 }
+
+.az-inspector-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 6px;
+}
+
+.az-inspector-section-header .az-inspector-section-title {
+    margin: 0;
+}

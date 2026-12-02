@@ -8,6 +8,13 @@ public interface ISyncWorkflowService
     /// <summary>Active env only (AD-8), else <see cref="InvalidOperationException"/>. <c>PlanPushAsync(LocalFiles(includeDeletes))</c>.</summary>
     Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, CancellationToken ct);
 
+    /// <summary>
+    /// As <see cref="PreviewPushAsync(ProjectBinding, ConfigEnvironment, bool, CancellationToken)"/>, plus the local-only keys of a
+    /// tracked <c>appsettings*.json</c> the user checked (<see cref="SyncPlan.LocalOnly"/>, ADR 0017 D3): they enter the plan as
+    /// <c>LocalAdded</c> (<see cref="PushSource.LocalFiles.IncludeLocalOnly"/>).
+    /// </summary>
+    Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, CancellationToken ct);
+
     /// <summary><c>PlanPushAsync(IDraftService.ToPushSource(draft))</c>; any env.</summary>
     Task<PushPreview> PreviewDraftAsync(RemoteDraft draft, CancellationToken ct);
 
@@ -30,7 +37,17 @@ public interface ISyncWorkflowService
 
     Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, bool force, CancellationToken ct);
 
+    /// <summary>
+    /// Pull with <see cref="PullOptions"/> (ADR 0017 D5): <see cref="PullOptions.ConfirmedEnvironment"/> is the typed name a
+    /// protected environment needs before a tracked <c>appsettings*.json</c> is written; a blocked result names its
+    /// <see cref="PullResult.BlockReason"/>.
+    /// </summary>
+    Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, PullOptions options, CancellationToken ct);
+
     Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, CancellationToken ct);
+
+    /// <summary>Pull of <paramref name="keys"/> with <see cref="PullOptions"/> (typed name of a protected environment, ADR 0017 D5).</summary>
+    Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, PullOptions options, CancellationToken ct);
 
     Task ResolveConflictAsync(ProjectBinding binding, ConfigEnvironment env, string key, ConflictChoice choice, CancellationToken ct);
 }

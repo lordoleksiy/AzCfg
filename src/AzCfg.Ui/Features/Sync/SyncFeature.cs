@@ -9,6 +9,7 @@ public static class SyncFeature
     /// <summary>Sync mode, the make-active flow (<see cref="IActivationFlow"/>), the status bar summary and the Sync commands.</summary>
     public static IServiceCollection AddSyncFeature(this IServiceCollection services) =>
         services
+            .AddScoped<PullBlockHandler>()
             .AddScoped<ActivationFlow>()
             .AddScoped<IActivationFlow>(sp => sp.GetRequiredService<ActivationFlow>())
             .AddScoped<SyncCommandTargets>()
