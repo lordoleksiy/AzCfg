@@ -56,7 +56,7 @@ public sealed partial class BrowseView : IDisposable
     private KeyTreeModel<ConfigRow>? _model;
     private (IReadOnlyList<ConfigRow> Rows, ConfigFilter Filter, string? Source, string? Layer, ConfigLayers? Layers)? _modelSource;
     private IReadOnlyList<ConfigRow> _layerRows = [];
-    private string? _layersLoadingFor;
+    private (string Runtime, int Version)? _layersLoading;
     private string? _layersFailedFor;
     private string? _layersError;
     private ConfigurationView? _jsonView;
@@ -126,7 +126,8 @@ public sealed partial class BrowseView : IDisposable
         _targets.Add(Targets.Register(id, new UiCommand(CommandIds.BrowseEdit, "Edit selected value", "Browse", null,
             () => Run(() => SelectedRow is { } row ? StartEditAsync(row) : Task.CompletedTask), () => Editable && SelectedRow is not null)));
         _targets.Add(Targets.Register(id, new UiCommand(CommandIds.BrowseDelete, "Delete selected key", "Browse", null,
-            () => Run(() => SelectedRow is { } row ? DeleteAsync(row) : Task.CompletedTask), () => Editable && SelectedRow is not null)));
+            () => Run(() => SelectedRow is { } row ? DeleteAsync(row) : Task.CompletedTask),
+            () => Editable && SelectedRow is { } row && BrowseRows.CanDelete(row, PendingOf(row)))));
     }
 
     /// <summary>Runs a command handler on the renderer's context and re-renders.</summary>
@@ -201,15 +202,17 @@ public sealed partial class BrowseView : IDisposable
     private async Task LoadLayersIfNeededAsync()
     {
         var runtime = Session.RuntimeEnvironment;
-        if (Session.Layers is not null || Binding is not { } binding || _layersLoadingFor is not null
+        var request = (runtime, Session.LayersVersion);
+        if (Session.Layers is not null || Binding is not { } binding || _layersLoading == request
             || string.Equals(_layersFailedFor, runtime, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
-        _layersLoadingFor = runtime;
+        _layersLoading = request;
         _layersError = null;
         ConfigLayers? layers = null;
+        string? error = null;
         try
         {
             layers = await LayersService.GetAsync(binding, runtime, _cts.Token);
@@ -219,26 +222,31 @@ public sealed partial class BrowseView : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException)
         {
-            _layersError = ex.Message;
-            _layersFailedFor = runtime;
+            error = ex.Message;
         }
 
-        _layersLoadingFor = null;
-        if (_disposed)
+        // Only the result of the request that still matches the session is kept; a newer request (runtime change, Invalidate)
+        // was started by the change itself, so nothing is re-read here.
+        var current = Session.LayersVersion == request.LayersVersion
+            && string.Equals(Session.RuntimeEnvironment, runtime, StringComparison.OrdinalIgnoreCase);
+        if (_layersLoading == request)
+        {
+            _layersLoading = null;
+        }
+
+        if (_disposed || !current)
         {
             return;
         }
 
-        if (layers is not null)
+        if (error is not null)
         {
-            if (string.Equals(layers.RuntimeEnvironment, Session.RuntimeEnvironment, StringComparison.OrdinalIgnoreCase))
-            {
-                Session.SetLayers(layers);
-            }
-            else
-            {
-                await LoadLayersIfNeededAsync();
-            }
+            _layersError = error;
+            _layersFailedFor = runtime;
+        }
+        else if (layers is not null)
+        {
+            Session.SetLayers(layers);
         }
 
         StateHasChanged();
@@ -318,6 +326,8 @@ public sealed partial class BrowseView : IDisposable
     private bool HasDraftEdit(ConfigRow row) => _pending.ContainsKey(BrowseRows.DraftKeyOf(row));
 
     private static bool ExistsRemotely(ConfigRow row) => row.Remote is { IsSecret: true } or { Value: not null };
+
+    private bool CanDelete(ConfigRow row) => BrowseRows.CanDelete(row, PendingOf(row));
 
     private string RemoteJson(ConfigurationView view)
     {
@@ -470,7 +480,7 @@ public sealed partial class BrowseView : IDisposable
 
     private async Task DeleteAsync(ConfigRow row)
     {
-        if (Session.View is { } view && Editable)
+        if (Session.View is { } view && Editable && CanDelete(row))
         {
             await Editor.DeleteAsync(Session, view, BrowseRows.DraftKeyOf(row), _cts.Token);
         }

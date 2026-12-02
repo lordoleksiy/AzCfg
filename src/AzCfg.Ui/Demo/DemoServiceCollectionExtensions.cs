@@ -16,8 +16,7 @@ public static class DemoServiceCollectionExtensions
     /// <summary>
     /// Call after <c>AddAzCfg()</c>. Reserves <c>&lt;temp&gt;/azcfg-demo/&lt;timestamp&gt;</c>, replaces the Azure and user-state adapters with
     /// an <see cref="InMemoryWorld"/>, moves the UI state root into the demo folder unless <c>--state-root</c> was given, registers
-    /// <see cref="DemoSeed"/> (run once at startup), the <c>DEMO</c> status bar item, a demo <c>appsettings.json</c> target and the demo
-    /// layers service (ADR 0017). Throws <see cref="ArgumentException"/> when
+    /// <see cref="DemoSeed"/> (run once at startup), the <c>DEMO</c> status bar item, the demo layers service and source probe (ADR 0017). Throws <see cref="ArgumentException"/> when
     /// <see cref="UiHostOptions.Demo"/> is neither <c>full</c> nor <c>empty</c>.
     /// </summary>
     public static IServiceCollection AddAzCfgDemo(this IServiceCollection services, UiHostOptions options)
@@ -41,8 +40,7 @@ public static class DemoServiceCollectionExtensions
         services.AddHostedService<DemoSeedHostedService>();
         services.AddStatusBarItem(typeof(DemoBadge), StatusBarAlignment.Right, 100);
 
-        // ADR 0017: an appsettings.json target (appended, so a real one registered by AddAzCfg is found first) and demo layers.
-        services.AddSingleton<ILocalTarget, DemoAppSettingsTarget>();
+        // ADR 0017: demo layers and source probe (the sample projects have no *.cs files).
         services.RemoveAll<IConfigLayersService>();
         services.AddSingleton<IConfigLayersService, DemoConfigLayersService>();
         services.RemoveAll<IProjectSourceProbe>();

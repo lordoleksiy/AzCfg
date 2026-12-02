@@ -1,6 +1,5 @@
 using AzCfg.Core.Model;
 using AzCfg.Ui.Application.Workspace;
-using AzCfg.Ui.Demo;
 
 namespace AzCfg.Ui.Tests.Application.Workspace;
 
@@ -14,7 +13,10 @@ public sealed class AppSettingsSecretsSafetyTests : IDisposable
     {
         var root = WorkspaceTestWorld.NewRoot();
         _web = WorkspaceTestWorld.ProjectAt(root, "src/Web", "Web");
-        _w = new WorkspaceTestWorld([], [_web], root, extraTarget: new DemoAppSettingsTarget());
+        _w = new WorkspaceTestWorld([], [_web], root);
+        var folder = Path.GetDirectoryName(_web.Project.CsprojPath)!;
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "appsettings.json"), "{}");
         _w.World.State.SaveProfileAsync(new UserProfile([_w.Env("dev")], GitIgnoreLocalFiles: true), default).GetAwaiter().GetResult();
     }
 

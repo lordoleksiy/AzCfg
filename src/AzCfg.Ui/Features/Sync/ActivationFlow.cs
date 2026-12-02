@@ -25,7 +25,8 @@ public sealed class ActivationFlow(
     ISyncWorkflowService sync,
     IOperationRunner runner,
     IDialogService dialogs,
-    INotificationService notifications) : IActivationFlow
+    INotificationService notifications,
+    PullBlockHandler blocks) : IActivationFlow
 {
     public Task<bool> MakeActiveAsync(string projectId, ConfigEnvironment environment) => PullAsync(projectId, environment, true);
 
@@ -57,21 +58,14 @@ public sealed class ActivationFlow(
             var result = await runner.RunAsync($"Pull {env.Name}", OperationKind.Write, ct => sync.PullAsync(binding, env, current, ct), CancellationToken.None);
             switch (result)
             {
-                case OperationResult<PullResult>.Success { Value: { Blocked: true, BlockReason: PullBlockReason.EnvironmentNotConfirmed } }:
-                    // ADR 0017 D5: a protected environment into a tracked appsettings*.json needs the typed name; asked once.
-                    if (current.ConfirmedEnvironment is not null
-                        || !await dialogs.ConfirmTypedAsync($"Pull {env.Name}", $"{env.Name} is protected and this pull changes a git-tracked appsettings file. Type the environment name to continue.", env.Name))
+                case OperationResult<PullResult>.Success { Value: var handled } when PullBlockHandler.Handles(handled):
+                    if (await blocks.RetryOptionsAsync(handled, current, env) is not { } retry)
                     {
                         return false;
                     }
 
-                    options = current with { ConfirmedEnvironment = env.Name };
+                    options = retry;
                     continue;
-                case OperationResult<PullResult>.Success { Value: { Blocked: true, BlockReason: PullBlockReason.TargetNotPatchable } notPatchable }:
-                    await notifications.ToastAsync(
-                        $"Pull of {env.Name} was not written: {notPatchable.BlockDetail ?? "a local file cannot be updated in place"}",
-                        ToastIntent.Error);
-                    return false;
                 case OperationResult<PullResult>.Success { Value.Blocked: true } blocked:
                     if (current.Force)
                     {

@@ -120,7 +120,7 @@
                     <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!Editable)" OnClick="StartSecretEdit">Set secret value</FluentButton>
                     <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!Editable || !plain)"
                                   OnClick="() => Editor.MoveToKeyVaultAsync(Session, View, BrowseRows.DraftKeyOf(row))">Move to Key Vault</FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!Editable)"
+                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!Editable || !BrowseRows.CanDelete(row, Pending))"
                                   OnClick="() => Editor.DeleteAsync(Session, View, BrowseRows.DraftKeyOf(row))">Delete</FluentButton>
                 </div>
             }

@@ -5,7 +5,10 @@ using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Security;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Features.Browse;
+using AzCfg.Ui.Features.Project;
+using AzCfg.Ui.Shared;
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
 using static AzCfg.Ui.Tests.Features.Browse.BrowseFixtures;
 
 namespace AzCfg.Ui.Tests.Features.Browse;
@@ -171,5 +174,56 @@ public sealed class BrowseLayersTests : BrowseContext
 
         cut.WaitForAssertion(() => Assert.Contains("Debug", cut.Find(".az-layer.winner").TextContent));
         Assert.Contains("not in Azure", cut.Find(".az-layer.azure").TextContent);
+    }
+
+    [Fact]
+    public void RuntimeChangedWhileReading_OlderResultIsDropped_NoExtraRead()
+    {
+        var first = new TaskCompletionSource<ConfigLayers>();
+        LayersService.Gates.Enqueue(first);
+        var session = SeedLayers("Db:Host");
+        var cut = RenderBrowse(session);
+        cut.WaitForAssertion(() => Assert.Equal(["Development"], LayersService.Calls));
+
+        cut.InvokeAsync(() => session.SetRuntimeEnvironment("Staging"));
+        cut.WaitForAssertion(() => Assert.Equal("Staging", session.Layers?.RuntimeEnvironment));
+        cut.InvokeAsync(() => first.SetResult(Layers("Development")));
+
+        cut.WaitForAssertion(() => Assert.Equal("Staging", session.Layers?.RuntimeEnvironment));
+        Assert.Equal(["Development", "Staging"], LayersService.Calls);
+    }
+
+    [Fact]
+    public void InvalidatedWhileReading_StaleResultIsDropped_AndTheLayersAreReadAgain()
+    {
+        var first = new TaskCompletionSource<ConfigLayers>();
+        LayersService.Gates.Enqueue(first);
+        var session = SeedLayers("Db:Host");
+        var cut = RenderBrowse(session);
+        cut.WaitForAssertion(() => Assert.Equal(["Development"], LayersService.Calls));
+
+        cut.InvokeAsync(session.Invalidate);
+        cut.WaitForAssertion(() => Assert.Equal(2, LayersService.Calls.Count));
+        var fresh = session.Layers;
+        cut.InvokeAsync(() => first.SetResult(new ConfigLayers("Development", [], [])));
+
+        cut.WaitForAssertion(() => Assert.NotNull(session.Layers));
+        Assert.NotEmpty(session.Layers!.Layers);
+        Assert.Same(fresh ?? session.Layers, session.Layers);
+        Assert.Equal(2, LayersService.Calls.Count);
+    }
+
+    [Fact]
+    public void FileOnlyKey_DeleteIsDisabled_InTheInspectorAndTheCommand()
+    {
+        var session = SeedLayers("Logging:LogLevel:Default");
+        session.SetLayerFilter("appsettings.json");
+        var cut = RenderBrowse(session);
+        cut.WaitForAssertion(() => Assert.Contains("Debug", cut.Find(".az-layer.winner").TextContent));
+
+        var delete = cut.FindAll(".az-inspector fluent-button").Single(b => b.TextContent.Trim() == "Delete");
+        Assert.True(delete.HasAttribute("disabled"));
+        var command = Services.GetRequiredService<ProjectCommandTargets>().Find(ProjectId, CommandIds.BrowseDelete)!;
+        Assert.False(command.IsEnabled!());
     }
 }

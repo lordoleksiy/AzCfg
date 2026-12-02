@@ -13,6 +13,8 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
 
     public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, CancellationToken ct) => throw new NotSupportedException();
 
+    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, CancellationToken ct) => throw new NotSupportedException();
+
     public Task<PushPreview> PreviewDraftAsync(RemoteDraft draft, CancellationToken ct) => throw new NotSupportedException();
 
     public PushPreview Select(PushPreview preview, IReadOnlySet<string> keys) => throw new NotSupportedException();
@@ -28,6 +30,8 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
     public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, bool force, CancellationToken ct) => throw new NotSupportedException();
 
     public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, PullOptions options, CancellationToken ct) => throw new NotSupportedException();
+
+    public Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, PullOptions options, CancellationToken ct) => throw new NotSupportedException();
 
     public Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, CancellationToken ct) => throw new NotSupportedException();
 

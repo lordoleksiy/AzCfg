@@ -37,10 +37,21 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
 
     public List<IReadOnlyCollection<string>> PulledSelected { get; } = [];
 
-    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, CancellationToken ct)
+    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, CancellationToken ct) =>
+        PreviewPushAsync(binding, env, includeDeletes, [], ct);
+
+    /// <summary>The checked local-only keys of every push preview, in order.</summary>
+    public List<IReadOnlyList<string>> IncludedLocalOnly { get; } = [];
+
+    /// <summary>When set, the plan for the checked local-only keys (ADR 0017 D3); else <see cref="PushPlan"/>.</summary>
+    public Func<ProjectBinding, ConfigEnvironment, IReadOnlyList<string>, SyncPlan>? LocalOnlyPlan { get; set; }
+
+    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, CancellationToken ct)
     {
         PushPreviews.Add(binding);
-        return Task.FromResult(PlanRows.Preview(PushPlan(binding, env), PushOrigin.LocalFiles));
+        IncludedLocalOnly.Add(includeLocalOnly);
+        var plan = LocalOnlyPlan is { } localOnly ? localOnly(binding, env, includeLocalOnly) : PushPlan(binding, env);
+        return Task.FromResult(PlanRows.Preview(plan, PushOrigin.LocalFiles));
     }
 
     public Task<PushPreview> PreviewDraftAsync(RemoteDraft draft, CancellationToken ct) =>
@@ -86,10 +97,20 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
         return Task.FromResult(PullResults.Count > 0 ? PullResults.Dequeue() : new PullResult(env.Name, 2, 1, false, []));
     }
 
-    public Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, CancellationToken ct)
+    /// <summary>Results of selective pulls, in order; a default success (all keys written) when empty.</summary>
+    public Queue<PullResult> SelectedResults { get; } = new();
+
+    /// <summary>The <see cref="PullOptions.ConfirmedEnvironment"/> of every selective pull, in order.</summary>
+    public List<string?> SelectedConfirmed { get; } = [];
+
+    public Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, CancellationToken ct) =>
+        PullSelectedAsync(binding, env, keys, new PullOptions(), ct);
+
+    public Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, PullOptions options, CancellationToken ct)
     {
         PulledSelected.Add(keys);
-        return Task.FromResult(new PullResult(env.Name, keys.Count, 0, false, []));
+        SelectedConfirmed.Add(options.ConfirmedEnvironment);
+        return Task.FromResult(SelectedResults.Count > 0 ? SelectedResults.Dequeue() : new PullResult(env.Name, keys.Count, 0, false, []));
     }
 
     public Task ResolveConflictAsync(ProjectBinding binding, ConfigEnvironment env, string key, ConflictChoice choice, CancellationToken ct)

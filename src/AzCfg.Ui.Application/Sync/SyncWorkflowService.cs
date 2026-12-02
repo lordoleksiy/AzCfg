@@ -14,10 +14,14 @@ public sealed class SyncWorkflowService(
     IDraftService drafts,
     IResourceDiscovery discovery) : ISyncWorkflowService
 {
-    public async Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, CancellationToken ct)
+    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, CancellationToken ct) =>
+        PreviewPushAsync(binding, env, includeDeletes, [], ct);
+
+    public async Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, CancellationToken ct)
     {
         EnsureActive(binding, env);
-        return PlanRows.Preview(await sync.PlanPushAsync(binding, env, new PushSource.LocalFiles(includeDeletes), ct), PushOrigin.LocalFiles);
+        var source = new PushSource.LocalFiles(includeDeletes, IncludeLocalOnly: includeLocalOnly.Count == 0 ? null : includeLocalOnly);
+        return PlanRows.Preview(await sync.PlanPushAsync(binding, env, source, ct), PushOrigin.LocalFiles);
     }
 
     public async Task<PushPreview> PreviewDraftAsync(RemoteDraft draft, CancellationToken ct) =>
@@ -63,7 +67,10 @@ public sealed class SyncWorkflowService(
         sync.PullAsync(binding, env, options, null, ct);
 
     public Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, CancellationToken ct) =>
-        sync.PullSelectedAsync(binding, env, keys, ct);
+        PullSelectedAsync(binding, env, keys, new PullOptions(), ct);
+
+    public Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, PullOptions options, CancellationToken ct) =>
+        sync.PullSelectedAsync(binding, env, keys, options, ct);
 
     public Task ResolveConflictAsync(ProjectBinding binding, ConfigEnvironment env, string key, ConflictChoice choice, CancellationToken ct) =>
         sync.ResolveConflictAsync(binding, env, key, choice == ConflictChoice.KeepLocal ? ConflictResolution.KeepLocal : ConflictResolution.KeepRemote, ct);

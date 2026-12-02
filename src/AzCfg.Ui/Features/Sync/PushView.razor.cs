@@ -24,6 +24,7 @@ public sealed partial class PushView : IDisposable
     private PushPreview? _preview;
     private PushPreview? _selection;
     private bool _includeDeletes;
+    private readonly SortedSet<string> _includeLocalOnly = new(StringComparer.Ordinal);
     private bool _busy;
     private string? _loadError;
     private string? _applyError;
@@ -118,7 +119,7 @@ public sealed partial class PushView : IDisposable
                 ? await Runner.RunAsync($"Review edits for {Environment.Name}", OperationKind.Read, ct => Workflow.PreviewDraftAsync(draft, ct), _cts.Token)
                 : null
             : await Runner.RunAsync($"Preview push to {Environment.Name}", OperationKind.Read,
-                ct => Workflow.PreviewPushAsync(CurrentBinding, Environment, _includeDeletes, ct), _cts.Token);
+                ct => Workflow.PreviewPushAsync(CurrentBinding, Environment, _includeDeletes, [.. _includeLocalOnly], ct), _cts.Token);
         switch (result)
         {
             case OperationResult<PushPreview>.Success s:
@@ -158,6 +159,28 @@ public sealed partial class PushView : IDisposable
         }
 
         Reselect();
+    }
+
+    /// <summary>
+    /// Local-only keys of a tracked <c>appsettings*.json</c> (ADR 0017 D3): the plan's <see cref="SyncPlan.LocalOnly"/> (not pushed)
+    /// plus the ones already checked (now in the plan as additions), ordinal.
+    /// </summary>
+    private IReadOnlyList<string> LocalOnlyKeys =>
+        _preview is null ? [] : [.. _preview.Plan.LocalOnly.Union(_includeLocalOnly, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+    /// <summary>A checked local-only key enters the plan as an addition; the preview is planned again.</summary>
+    private async Task ToggleLocalOnlyAsync(string key, ChangeEventArgs e)
+    {
+        if (e.Value is true)
+        {
+            _includeLocalOnly.Add(key);
+        }
+        else
+        {
+            _includeLocalOnly.Remove(key);
+        }
+
+        await LoadAsync();
     }
 
     private async Task ToggleDeletesAsync(ChangeEventArgs e)

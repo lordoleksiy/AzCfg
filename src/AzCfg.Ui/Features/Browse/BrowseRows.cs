@@ -22,6 +22,13 @@ public static class BrowseRows
     /// <summary>"user-secrets", else the target's file name ("appsettings.local.json", "local.settings.json", "appsettings.json", …).</summary>
     public static string SourceName(LocalTargetBinding target) => LocalSources.Of(target);
 
+    /// <summary>
+    /// A key can be deleted from Azure only when Azure has it or the draft adds it; a key only a local file has (e.g. from the
+    /// Layers filter) has nothing to delete.
+    /// </summary>
+    public static bool CanDelete(ConfigRow row, PendingEdit? pending) =>
+        row.Remote is { IsSecret: true } or { Value: not null } || pending is { Removed: false };
+
     /// <summary>"vault-host/secret-name" of a Key Vault reference.</summary>
     public static string ReferenceText(RemoteCell cell) =>
         cell.VaultHost is { } host && cell.SecretName is { } name ? $"{host}/{name}" : cell.SecretName ?? "Key Vault secret";
