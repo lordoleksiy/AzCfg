@@ -7,8 +7,21 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 ## [Unreleased]
 
 ### Planned
-- 0.10.0 (ADR 0014): App Service / Function App settings as remotes, migration into App Configuration.
 - 1.0.0: remotes and migration in the UI.
+
+## [0.10.0]
+### Added
+- Remotes (ADR 0014, amendment 2): App Service and Function App application settings as a remote next to App
+  Configuration. Bind one per environment with `azcfg config set project.remote.<name>.<env> <resource-id>[@<slot>]`,
+  keep platform or local keys with `config set project.remote.<name>.keep <patterns>`, and use `--remote <name>` on
+  `pull`, `status`, `diff`, `plan`, `push` and `edit`; `env@remote` works in `diff` and `promote`.
+- Migration into App Configuration in two steps: `diff dev@app dev` groups settings into Move to service, Global
+  candidates, Keep, Already there and Drift; `promote dev@app dev [--key <p>] [--global]` copies them (step 1);
+  `promote dev@app dev --delete` removes the migrated keys from the app and restarts it (step 2, protected environments
+  need the typed name). Nothing is deleted automatically.
+- `status --check` reports `MigrationCandidate` (Info) and `RemoteDrift` (Warning) for bound remotes.
+- Platform settings (`WEBSITE_*`, `FUNCTIONS_*`, `AzureWebJobs*`, `APPLICATIONINSIGHTS_*`, `SCM_*`) are never read into
+  sync or migration; Key Vault references move as references, never as secret values.
 
 ## [0.9.0]
 ### Added

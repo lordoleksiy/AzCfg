@@ -12,10 +12,10 @@
     <JSModuleManifestRelativePath>$(AssemblyName).modules.json</JSModuleManifestRelativePath>
     <ToolCommandName>azcfg</ToolCommandName>
     <PackageId>AzCfg</PackageId>
-    <Version>0.9.0</Version>
+    <Version>0.10.0</Version>
     <Description>Local manager for Azure App Configuration and Key Vault: sync configs with local files and edit them as JSON.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>0.9.0: App Configuration values (never secrets) in the project's appsettings.json / appsettings.{Name}.json - managed keys only, patched in place keeping comments; custom git-ignored appsettings-local file name; configuration layers view with a runtime environment picker; project-kind conventions and recommended targets in the bind wizard; status --check Info group, TargetNotConventional and LocalTargetNotLoaded. See https://github.com/lordoleksiy/AzCfg/blob/master/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>0.10.0: App Service / Function App application settings as remotes - config set project.remote.NAME.ENV, --remote NAME, env@remote in diff and promote; platform keys and Keep patterns never synced; migration into App Configuration in two steps (promote, then promote --delete, never automatic) with diff migration groups and status --check MigrationCandidate and RemoteDrift. See https://github.com/lordoleksiy/AzCfg/blob/master/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

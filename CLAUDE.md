@@ -52,6 +52,7 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
   environment's label on top of unlabeled keys; Core sets each entry's label, Infrastructure writes `entry.Label`.
 - Push is upsert by default (no deletes); `--delete` adds deletes. Ignore rules — `ProjectBinding.Ignore`.
 - Global keys in local JSON files are marked with `//@global` at the end of the line (ADR 0009); push assigns them to `global`.
+- Remotes (ADR 0014 amendment 2): `--remote <name>` / `env@remote`; App Settings `A__B` ↔ `A:B`; platform keys never synced; migration is two-step and never deletes automatically.
 
 ## Security
 - Auth only via `DefaultAzureCredential`.
@@ -86,7 +87,7 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
   0010 UI architecture and hosting, 0011 UI editing, sync and secret safety,
   0012 project configuration (amendment 2: minimal `azcfg.json` read by `pull`; adopt/discovery/profiles deferred),
   0013 CLI daily workflow: status, diff, key selection, safe use (command budget),
-  0014 editable project settings `config project.*`; remote providers / App Service settings deferred to stage 11,
+  0014 editable project settings `config project.*`; remote providers / App Service settings deferred to stage 11, amendment 2: App Service / Function App remotes and migration (0.10.0),
   0016 UI distribution: `azcfg ui` launcher in the CLI tool, Web SDK + static web assets, pack smoke in CI,
   0017 values in tracked `appsettings*.json` (values-only `AppSettings` target, managed keys, in-place patch), layers,
   target conventions)

@@ -318,6 +318,21 @@ public interface ITrackedSettingsReader  // git-tracked appsettings*.json: шл�
 }
 ```
 
+### Remotes (ADR 0014 amendment 2, CLI 0.10.0)
+- `ConfigEnvironment.Remote` (`BoundRemote`, `null` = the primary App Configuration remote) selects where an environment
+  is read and written. `RemoteResolver.Resolve(env, binding, remote)` sets it; sync and comparison methods keep their
+  signatures. Snapshots use `ConfigEnvironment.DisplayName` (`dev`, `dev@app`).
+- `IRemoteConfigProvider` (`Core/Remotes`) serves non-primary remotes; `SyncService` takes `IEnumerable<IRemoteConfigProvider>`
+  next to `IConfigStore`. Capabilities (`Delete`, `KeyVaultReferences`, `RestartsOnWrite`, service scopes, labels,
+  per-key concurrency) drive the planning rules (`ApplyBlocker.GlobalNotSupportedByRemote`, `SyncWarningKind.RestartsApp`).
+- `AppServiceSettingsProvider(IAppSettingsStore)` maps `A__B` to `A:B` and `@Microsoft.KeyVault(SecretUri=…)` to
+  `ConfigValue.KeyVaultRef`. Platform keys and `BoundRemote.Keep` patterns are excluded from reads and preserved on writes.
+- `IAppSettingsStore` (Infrastructure, `Azure.ResourceManager.AppService`) lists and replaces the application settings of
+  a web app or slot; `IResourceDiscovery.FindAppsAsync` finds apps through Resource Graph.
+- `MigrationPlanner` (static, pure) turns `MigrationInput` into a `MigrationProposal` (MoveToService, GlobalCandidate,
+  AlreadyThere, Drift, Keep). `IMigrationService` reads the data and plans step 2 (`PlanRemoveMigratedAsync`). Nothing is
+  removed without an explicit second step.
+
 ### Use cases: «пропозиція → рішення»
 ```csharp
 ProjectResolution r = await projects.ResolveAsync(repoPath, ct);
