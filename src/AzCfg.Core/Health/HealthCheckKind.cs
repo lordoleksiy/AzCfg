@@ -27,4 +27,10 @@ public enum HealthCheckKind
     /// <c>local.settings.json</c> in a non-Functions project.
     /// </summary>
     LocalTargetNotLoaded,
+
+    /// <summary>An app's App Settings hold settings that could move to App Configuration (Info, count per app; ADR 0014 amendment 2).</summary>
+    MigrationCandidate,
+
+    /// <summary>A key is in App Configuration and in an app's App Settings of the same environment with different values (Warning).</summary>
+    RemoteDrift,
 }

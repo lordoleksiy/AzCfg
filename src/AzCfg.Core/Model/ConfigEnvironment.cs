@@ -10,6 +10,15 @@ namespace AzCfg.Core.Model;
 /// </summary>
 public sealed record ConfigEnvironment(string Name, Uri StoreEndpoint, string? Label, bool IsProtected, string? WriteLabel = null)
 {
+    /// <summary>
+    /// A non-primary remote of this environment (ADR 0014, amendment 2): when set, sync reads and writes that remote instead of
+    /// App Configuration, and the snapshot is <c>&lt;env&gt;@&lt;remote&gt;</c>. <c>null</c> = App Configuration (the primary remote).
+    /// </summary>
+    public Remotes.BoundRemote? Remote { get; init; }
+
+    /// <summary><see cref="Name"/>, or <c>name@remote</c> when <see cref="Remote"/> is set; also the snapshot name.</summary>
+    public string DisplayName => Remote is null ? Name : $"{Name}@{Remote.Name}";
+
     private static readonly HashSet<string> ProtectedNames =
         new(new[] { "prod", "production", "prd" }, StringComparer.OrdinalIgnoreCase);
 

@@ -6,6 +6,21 @@ argument-hint: <issue number> [extra acceptance criteria]
 
 # Issue → working CLI (orchestrated)
 
+## 0. Agent budget (applies to every step)
+- The orchestrator (main session) keeps design, the ADR, the shared foundation, merges and review; it never delegates
+  decisions. Agents only execute a fixed brief.
+- **Count:** the smallest number that keeps files disjoint — usually 2–3 code agents per run, never more than 4 at
+  once; one more only for docs. No agent for a task of a handful of tool calls: do it yourself.
+- **Models:** code (Core/Infrastructure/CLI/UI, tests) → `model: "sonnet"`; docs-only edits (CHANGELOG, README,
+  `docs/*.md`, csproj release notes, plan hand-off) → `model: "haiku"`; read-only searches → `Explore` with
+  `model: "haiku"`. Opus only when the user asks.
+- **Limited context:** the brief is self-contained and minimal — exact file paths to read (not "read the docs"), the ADR
+  section numbers, exact signatures, files allowed/forbidden, verify commands, the report format. Do not paste
+  conversation history or whole documents; reference `path:line` instead. No `fork` subagents (they inherit everything).
+- **Short reports:** ask for ≤ 15 lines: branch, commit hash, public API added, test counts, anything not done. No diffs.
+- Agents never push, open PRs or merge unless the run's protocol (e.g. `docs/development-plan.md`) says so and the
+  brief repeats it.
+
 ## 1. Understand (no agents yet)
 - `gh issue view <N> --repo lordoleksiy/AzCfg` (always pass `--repo`; plain `gh issue view` may print nothing).
 - Merge the issue with the user's own acceptance criteria from chat; the user's words win on conflicts.

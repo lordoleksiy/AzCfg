@@ -14,4 +14,7 @@ public enum ApplyBlocker
 
     /// <summary>The plan changes global keys without <see cref="ApplyOptions.ConfirmGlobal"/>.</summary>
     GlobalNotConfirmed,
+
+    /// <summary>The plan changes global keys on a remote without <c>RemoteCapabilities.ServiceScopes</c> (ADR 0014).</summary>
+    GlobalNotSupportedByRemote,
 }
