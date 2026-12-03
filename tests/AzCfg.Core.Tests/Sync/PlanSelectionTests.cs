@@ -79,7 +79,7 @@ public class PlanSelectionTests
         Assert.False(PlanSelection.Select(plan, Keys("A")).TouchesGlobal);
         Assert.True(PlanSelection.Select(plan, Keys("G")).TouchesGlobal);
         Assert.True(PlanSelection.Select(plan, Keys("U")).TouchesGlobal);
-        Assert.False(PlanSelection.Select(plan, Keys("A", "D")).TouchesGlobal);
+        Assert.True(PlanSelection.Select(plan, Keys("A", "D")).TouchesGlobal); // ADR 0018 D3: a global delete is a global change
     }
 
     [Fact]

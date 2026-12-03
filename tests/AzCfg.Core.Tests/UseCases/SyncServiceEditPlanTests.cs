@@ -41,11 +41,13 @@ public sealed class SyncServiceEditPlanTests
     }
 
     [Fact]
-    public async Task EditedJson_DeletedGlobalKey_PlansNothing()
+    public async Task EditedJson_DeletedGlobalKey_PlansGlobalDelete()
     {
         var plan = await Plan("""{"A":"1","B":"2"}""");
 
         Assert.Empty(plan.Conflicts);
-        Assert.Empty(plan.Changes);
+        var change = Assert.Single(plan.Changes);
+        Assert.Equal((ChangeKind.Delete, ConfigScope.Global), (change.Kind, change.Before!.Scope));
+        Assert.True(plan.TouchesGlobal);
     }
 }

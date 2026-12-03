@@ -283,14 +283,13 @@ public sealed class SyncServiceDiffPlanTests
     }
 
     [Fact]
-    public async Task PlanPushAsync_EditedJson_UnknownSecretWithoutValue_IsNotPlanned()
+    public async Task PlanPushAsync_EditedJson_UnknownSecretWithoutValueAndVault_FailsNamingKey()
     {
         var s = Create([]);
 
-        var plan = await s.Service.PlanPushAsync(Binding(), Env, new PushSource.EditedJson("""{"Db":{"Password":{"@kv":"new-name"}},"A":"1"}"""), Ct);
+        var e = await Assert.ThrowsAsync<ArgumentException>(() => s.Service.PlanPushAsync(Binding(), Env, new PushSource.EditedJson("""{"Db":{"Password":{"@kv":"new-name"}},"A":"1"}"""), Ct));
 
-        Assert.Equal([ChangeKind.Add], plan.Changes.Select(c => c.Kind));
-        Assert.False(plan.RequiresVaultChoice);
+        Assert.Contains("Db:Password", e.Message, StringComparison.Ordinal);
     }
 
     [Theory]

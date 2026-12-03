@@ -109,11 +109,23 @@ public class ThreeWayDiffPlanTests
     }
 
     [Fact]
-    public void Plan_DeletedGlobalKey_IsIgnored()
+    public void Plan_DeletedGlobalKey_IsGlobalDelete()
     {
         var global = Plain("K", "a", ConfigScope.Global);
 
         var plan = Plan([Item(DiffKind.LocalDeleted, global, null, global)], Entry("K", new ConfigValue.Plain("a"), ConfigScope.Global));
+
+        var change = Assert.Single(plan.Changes);
+        Assert.Equal((ChangeKind.Delete, ConfigScope.Global), (change.Kind, change.Before!.Scope));
+        Assert.True(plan.TouchesGlobal);
+    }
+
+    [Fact]
+    public void Plan_DeletedGlobalKeyMissingRemotely_IsIgnored()
+    {
+        var global = Plain("K", "a", ConfigScope.Global);
+
+        var plan = Plan([Item(DiffKind.LocalDeleted, global, null, null)]);
 
         Assert.Empty(plan.Changes);
         Assert.False(plan.TouchesGlobal);

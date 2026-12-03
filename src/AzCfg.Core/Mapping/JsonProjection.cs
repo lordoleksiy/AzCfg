@@ -193,7 +193,8 @@ public static class JsonProjection
     /// Parses edit JSON into a local <see cref="ConfigState"/>: nesting → <c>:</c> keys, <c>@global</c> → <see cref="ConfigScope.Global"/>,
     /// non-string scalars → their JSON text. <c>{"@kv":"n"}</c> becomes the <see cref="StateValue.Secret"/> found in
     /// <paramref name="knownSecrets"/> by secret name (a vault URI cannot be derived from the name), else <c>Secret(null, "")</c>;
-    /// with <c>"value"</c> it is also added to <see cref="ParsedEditJson.NewSecrets"/> and fingerprinted.
+    /// with <c>"value"</c> it is also added to <see cref="ParsedEditJson.NewSecrets"/> and fingerprinted, without it to
+    /// <see cref="ParsedEditJson.References"/> (a reference to an existing secret; the name may be a secret URI, ADR 0018 D2).
     /// Throws <see cref="JsonException"/> for invalid JSON and <see cref="ArgumentException"/> for a non-object root,
     /// null/array values, or duplicate keys; messages name the key, never a value.
     /// </summary>
@@ -203,6 +204,7 @@ public static class JsonProjection
         var root = JsonNode.Parse(json) as JsonObject ?? throw new ArgumentException("Edit JSON must be an object.", nameof(json));
         var items = new Dictionary<string, StateItem>(StringComparer.Ordinal);
         var secrets = new List<NewSecret>();
+        var references = new List<SecretReference>();
 
         void Walk(JsonObject obj, IReadOnlyList<string> prefix, ConfigScope scope)
         {
@@ -228,6 +230,10 @@ public static class JsonProjection
                             secrets.Add(new(key, scope, secretName, secret));
                             known = new(known?.SecretUri, fingerprinter.Fingerprint(secret));
                         }
+                        else
+                        {
+                            references.Add(new(key, scope, secretName));
+                        }
 
                         Add(key, new(key, scope, known ?? new StateValue.Secret(null, "")));
                         break;
@@ -251,7 +257,7 @@ public static class JsonProjection
         }
 
         Walk(root, [], ConfigScope.Service);
-        return new(new(items), secrets);
+        return new(new(items), secrets) { References = references.Count == 0 ? Array.Empty<SecretReference>() : references };
     }
 
     private static string Scalar(JsonNode? node, string key) => node is JsonValue value

@@ -281,6 +281,22 @@ public class JsonProjectionTests
     }
 
     [Fact]
+    public void FromEditJson_KvWithoutValue_IsReference()
+    {
+        var parsed = Parse("""{"A":{"@kv":"shared--Key"},"B":{"@kv":"crm-api--Crm"},"@global":{"C":{"@kv":"https://kv.vault.azure.net/secrets/x"}},"D":{"@kv":"n","value":"v"}}""", ("crm-api--Crm", KnownCrm));
+
+        Assert.Equal(
+            [
+                new SecretReference("A", ConfigScope.Service, "shared--Key"),
+                new SecretReference("B", ConfigScope.Service, "crm-api--Crm"),
+                new SecretReference("C", ConfigScope.Global, "https://kv.vault.azure.net/secrets/x"),
+            ],
+            parsed.References.OrderBy(r => r.Key, StringComparer.Ordinal));
+        Assert.Equal(new StateValue.Secret(null, ""), parsed.State.Items["A"].Value);
+        Assert.Equal(KnownCrm, parsed.State.Items["B"].Value);
+    }
+
+    [Fact]
     public void FromEditJson_GlobalSection_GetsGlobalScope()
     {
         var parsed = Parse("""{"A":"1","@global":{"B":{"C":"2"}}}""");
