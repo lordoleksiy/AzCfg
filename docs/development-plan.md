@@ -85,6 +85,21 @@ One session = one orchestrator run = one release. Use `/issue-orchestrator` with
 
 ---
 
+## 1.1.1 patch — pick an existing secret by name (planned, not started)
+Patch after 1.1.0. S5c ships a plain text field for the name of an existing secret; 1.1.1 adds search and selection by name
+in the same "Key Vault reference" option of Browse › Add key. Names only: no secret value is ever listed, read or shown.
+- **Reuses today's code:** the vault is the one S5 already resolves (bound vault, else the environment's most frequent);
+  `ISecretStore.ExistsAsync` still validates the chosen name, so a name that disappears between listing and plan fails the
+  plan with the key named, as in 1.1.0.
+- **New:** a port method `ISecretStore.ListNamesAsync(vaultUri, ct)` (Key Vault `GetPropertiesOfSecretsAsync`, names and
+  enabled flag only, all pages; a missing or forbidden vault throws, as `ExistsAsync` does). Cached per vault for the UI session.
+- **UI:** a combo box that filters the cached names by substring as you type; the typed text stays valid for a name not in
+  the list (fallback to the 1.1.0 behaviour), and an unknown name is still checked with `ExistsAsync` before the plan.
+- **Out of scope:** creating secrets from the picker, showing secret versions or values, browsing other vaults.
+- Done when: Browse › Add key filters names of the bound vault and selects one; a name without permission shows the
+  error without a crash; `azcfg ui --demo` screen for the picker; release PR 1.1.1 (`CHANGELOG.md`, csproj).
+---
+
 ## S6. Foundations: format-preserving writes, one read per view (1.2.0)
 
 Carried over from S5: the UI recognises a skipped global delete by the `DeleteSkipped` message text (pinned by a Core test); a
