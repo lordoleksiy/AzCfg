@@ -230,6 +230,11 @@ public sealed class SyncServiceSecretsOnPushTests
         Assert.Empty(plan.Changes);
         Assert.False(plan.TouchesGlobal);
         Assert.Equal((SyncWarningKind.DeleteSkipped, "G"), (Assert.Single(plan.Warnings).Kind, plan.Warnings[0].Key));
+        if (delete)
+        {
+            // The UI (Sync › Push) recognises a skipped global delete by this wording.
+            Assert.Contains("is a global key", plan.Warnings[0].Message, StringComparison.Ordinal);
+        }
     }
 
     // D4 — a key in both the values and the secrets target
