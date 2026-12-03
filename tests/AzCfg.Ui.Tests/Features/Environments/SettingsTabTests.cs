@@ -268,6 +268,25 @@ public sealed class SettingsTabTests : ShellContext
     }
 
     [Fact]
+    public void ProjectSettings_BoundApps_AreListedWithRemoveAndAddButtons()
+    {
+        SeedTree(Tree([Solution("Shop", Node("Orders.Api", Binding("Orders.Api") with { Remotes = [AzCfg.Ui.Tests.Features.Project.Fakes.FakeRemoteService.Remote("func", "dev", "orders-func-dev")] }))]));
+        SeedEnvironments();
+        Workspace.SelectProject(Orders);
+        var cut = RenderTab();
+        var row = Assert.Single(cut.FindAll(".az-settings-remote"));
+        Assert.Contains("func@dev", row.TextContent);
+        Assert.Contains("orders-func-dev", row.TextContent);
+        Assert.True(HasButton(cut, "Add App Service / Function App…"));
+
+        cut.Find(".az-settings-remote .az-settings-link").Click();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".az-settings-remote")));
+        Assert.Equal([("func", "dev", (string?)null)], Remotes.Saved);
+    }
+
+    private static bool HasButton(IRenderedComponent<SettingsTab> cut, string text) => cut.FindAll("fluent-button").Any(b => b.TextContent.Trim() == text);
+
+    [Fact]
     public void ProjectSettings_EditBinding_RunsTheBindingFlowAndReloads()
     {
         SeedTree(Tree([Solution("Shop", Node("Orders.Api", Binding("Orders.Api")))]));

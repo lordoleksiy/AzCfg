@@ -63,6 +63,10 @@
     color: var(--az-diff-conflict);
 }
 
+.az-project-remote-picker {
+    max-width: 220px;
+}
+
 .az-project-actions {
     display: inline-flex;
     align-items: center;

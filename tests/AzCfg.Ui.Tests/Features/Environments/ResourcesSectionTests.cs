@@ -110,4 +110,54 @@ public sealed class ResourcesSectionTests : ShellContext
         Workspace.SetEnvironments(EnvService.Snapshot);
         Assert.Contains("No environments yet", Render<ResourcesSection>().Markup);
     }
+
+    [Fact]
+    public void Render_BoundApps_AreListedPerEnvironment()
+    {
+        SeedProject(Binding("Orders.Api") with { Remotes = [AzCfg.Ui.Tests.Features.Project.Fakes.FakeRemoteService.Remote("func", "dev", "orders-func-dev")] });
+        var cut = Render<ResourcesSection>();
+        Assert.Equal("func → orders-func-dev", cut.Find(".az-res-env[data-env='dev'] .az-res-app .az-res-host").TextContent);
+        Assert.Empty(cut.FindAll(".az-res-env[data-env='prod'] .az-res-app"));
+    }
+
+    [Fact]
+    public void Remove_BoundApp_UnsetsItAndUpdatesTheBinding()
+    {
+        SeedProject(Binding("Orders.Api") with { Remotes = [AzCfg.Ui.Tests.Features.Project.Fakes.FakeRemoteService.Remote("func", "dev", "orders-func-dev")] });
+        _ = Providers;
+        var cut = Render<ResourcesSection>();
+        cut.Find(".az-res-app .az-link").Click();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".az-res-app")));
+        Assert.Equal([("func", "dev", (string?)null)], Remotes.Saved);
+        Assert.Null(Workspace.FindProject(Orders)!.Binding!.Remotes?.FirstOrDefault());
+    }
+
+    [Fact]
+    public void AddApp_ButtonOpensTheDialog_AndSavesTheChoice()
+    {
+        Remotes.Apps = [AzCfg.Ui.Tests.Features.Project.Fakes.FakeRemoteService.App("orders-func-dev")];
+        SeedProject(Binding("Orders.Api"));
+        var providers = Providers;
+        var cut = Render<ResourcesSection>();
+        Click(cut, "Add App Service / Function App…");
+        providers.WaitForAssertion(() => Assert.Single(providers.FindAll(".az-bind-app-item")));
+        providers.Find(".az-bind-app-item").Click();
+        providers.FindAll("fluent-button").First(b => b.TextContent.Trim() == "Bind app").Click();
+        providers.WaitForAssertion(() => Assert.Single(Remotes.Saved));
+        Assert.Equal("orders-func", Remotes.Saved[0].Remote);
+        cut.WaitForAssertion(() => Assert.Equal("orders-func → orders-func-dev", cut.Find(".az-res-app .az-res-host").TextContent));
+    }
+
+    [Theory]
+    [InlineData("orders-func-dev", "dev", "orders-func")]
+    [InlineData("Storefront.Web", "dev", "storefront-web")]
+    [InlineData("shop", "dev", "shop")]
+    [InlineData("1st-app_dev", "dev", "st-app")]
+    [InlineData("dev", "dev", "dev")]
+    public void DefaultName_LowercasesReplacesInvalidCharactersAndDropsTheEnvironmentSuffix(string app, string env, string expected)
+    {
+        var name = AzCfg.Ui.Features.Project.RemoteLabels.DefaultName(app, env);
+        Assert.Equal(expected, name);
+        Assert.True(AzCfg.Core.Remotes.RemoteResolver.IsValidName(name));
+    }
 }

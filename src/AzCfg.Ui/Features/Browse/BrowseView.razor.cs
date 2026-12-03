@@ -4,6 +4,7 @@ using AzCfg.Core.Model;
 using AzCfg.Core.Sync;
 using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Operations;
+using AzCfg.Ui.Application.Remotes;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Sync;
 using AzCfg.Ui.Components.Editors;
@@ -67,6 +68,8 @@ public sealed partial class BrowseView : IDisposable
 
     [Inject] private IConfigurationService Config { get; set; } = default!;
 
+    [Inject] private IRemoteService Remotes { get; set; } = default!;
+
     [Inject] private IConfigLayersService LayersService { get; set; } = default!;
 
     [Inject] private IDraftService Drafts { get; set; } = default!;
@@ -93,10 +96,31 @@ public sealed partial class BrowseView : IDisposable
 
     private ConfigEnvironment? Environment => SyncSelection.EnvironmentOf(Workspace, Session, Binding);
 
-    /// <summary>Azure edits are possible unless the environment is protected and still locked (AD-7).</summary>
-    private bool Editable => Environment is { } env && !Protection.IsLocked(env);
+    /// <summary>True while a remote other than App Configuration is selected (ADR 0014 amendment 3): the view is read-only.</summary>
+    private bool OnRemote => Session.SelectedRemote is not null;
 
-    private RemoteDraft? Draft => Environment is { } env ? Session.DraftFor(env.Name) : null;
+    /// <summary>Azure edits are possible unless the environment is protected and still locked (AD-7); never on a remote.</summary>
+    private bool Editable => !OnRemote && Environment is { } env && !Protection.IsLocked(env);
+
+    private RemoteDraft? Draft => !OnRemote && Environment is { } env ? Session.DraftFor(env.Name) : null;
+
+    /// <summary>The environment the view is loaded for: <see cref="Environment"/> resolved with the selected remote (falls back when it is not bound).</summary>
+    private ConfigEnvironment LoadEnvironment(ProjectBinding binding, ConfigEnvironment env)
+    {
+        if (Session.SelectedRemote is null)
+        {
+            return env;
+        }
+
+        try
+        {
+            return Remotes.Resolve(binding, env, Session.SelectedRemote);
+        }
+        catch (InvalidOperationException)
+        {
+            return env;
+        }
+    }
 
     private ConfigRow? SelectedRow => Session.SelectedKey is { } key ? _rows.FirstOrDefault(r => r.Key == key) ?? _layerRows.FirstOrDefault(r => r.Key == key) : null;
 
@@ -162,15 +186,16 @@ public sealed partial class BrowseView : IDisposable
     private async Task LoadIfNeededAsync()
     {
         if (Session.View is not null || Binding is not { } binding || Environment is not { } env || _loadingFor is not null
-            || string.Equals(_failedFor, env.Name, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(_failedFor, LoadEnvironment(binding, env).DisplayName, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
-        _loadingFor = env.Name;
+        var loadEnv = LoadEnvironment(binding, env);
+        _loadingFor = loadEnv.DisplayName;
         _error = null;
         StateHasChanged();
-        var result = await Runner.RunAsync($"Load {env.Name}", OperationKind.Read, ct => Config.LoadAsync(binding, env, ct), _cts.Token);
+        var result = await Runner.RunAsync($"Load {loadEnv.DisplayName}", OperationKind.Read, ct => Config.LoadAsync(binding, loadEnv, ct), _cts.Token);
         _loadingFor = null;
         if (_disposed)
         {
@@ -179,7 +204,7 @@ public sealed partial class BrowseView : IDisposable
 
         switch (result)
         {
-            case OperationResult<ConfigurationView>.Success success when string.Equals(Environment?.Name, success.Value.Environment.Name, StringComparison.OrdinalIgnoreCase):
+            case OperationResult<ConfigurationView>.Success success when string.Equals(Environment is { } current ? LoadEnvironment(binding, current).DisplayName : null, success.Value.Environment.DisplayName, StringComparison.OrdinalIgnoreCase):
                 Session.SetView(success.Value);
                 break;
             case OperationResult<ConfigurationView>.Success:
@@ -187,7 +212,7 @@ public sealed partial class BrowseView : IDisposable
                 break;
             case OperationResult<ConfigurationView>.Failed failed:
                 _error = failed;
-                _failedFor = env.Name;
+                _failedFor = loadEnv.DisplayName;
                 break;
         }
 

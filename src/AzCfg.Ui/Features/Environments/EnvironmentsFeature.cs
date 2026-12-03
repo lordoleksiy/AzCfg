@@ -13,6 +13,7 @@ public static class EnvironmentsFeature
     public static IServiceCollection AddEnvironmentsFeature(this IServiceCollection services) =>
         services
             .AddScoped<EnvironmentLoader>()
+            .AddScoped<RemoteBindingFlow>()
             .AddSidebarSection("environments", "Environments", typeof(EnvironmentsSection), 20)
             .AddSidebarSection("resources", "Resources", typeof(ResourcesSection), 30)
             .AddTab(TabKind.Settings, typeof(SettingsTab))

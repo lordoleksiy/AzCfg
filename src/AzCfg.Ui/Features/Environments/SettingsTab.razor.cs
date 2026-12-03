@@ -5,6 +5,7 @@ using AzCfg.Ui.Application.Operations;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Workspace;
 using AzCfg.Ui.Components.Common;
+using AzCfg.Ui.Features.Project;
 using AzCfg.Ui.Features.Workspace;
 using AzCfg.Ui.Shared;
 using Microsoft.AspNetCore.Components;
@@ -41,6 +42,8 @@ public sealed partial class SettingsTab : IDisposable
     [Inject] private IProjectSettingsService ProjectSettings { get; set; } = default!;
 
     [Inject] private IBindingFlow Binding { get; set; } = default!;
+
+    [Inject] private RemoteBindingFlow AppBinding { get; set; } = default!;
 
     [Inject] private ICommandRegistry Commands { get; set; } = default!;
 
@@ -192,6 +195,22 @@ public sealed partial class SettingsTab : IDisposable
             case OperationResult<IReadOnlyList<UserSetting>>.Failed failed:
                 _projectError = failed.Message;
                 break;
+        }
+    }
+
+    private async Task AddAppAsync()
+    {
+        if (_project is not null)
+        {
+            await AppBinding.AddAsync(_project.Id);
+        }
+    }
+
+    private async Task RemoveAppAsync(string remote, string environment)
+    {
+        if (_project is not null)
+        {
+            await AppBinding.RemoveAsync(_project.Id, remote, environment);
         }
     }
 

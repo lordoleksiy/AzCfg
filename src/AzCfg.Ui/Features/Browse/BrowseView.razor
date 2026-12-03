@@ -4,6 +4,7 @@
 @using AzCfg.Ui.Application.Security
 @using AzCfg.Ui.Components.Editors
 @using AzCfg.Ui.Components.KeyTree
+@using AzCfg.Ui.Features.Project
 
 <div class="az-browse">
     @if (Binding is not { } binding)
@@ -72,8 +73,11 @@
                 <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" Title="Expand all" OnClick="ExpandAll">Expand</FluentButton>
                 <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" Title="Collapse all" OnClick="CollapseAll">Collapse</FluentButton>
             }
-            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Title="Add key (Alt+N)" Disabled="@(view is null || !Editable)"
-                          OnClick="StartAdd">+ Add key</FluentButton>
+            @if (!OnRemote)
+            {
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Title="Add key (Alt+N)" Disabled="@(view is null || !Editable)"
+                              OnClick="StartAdd">+ Add key</FluentButton>
+            }
             <span class="az-browse-viewswitch" role="group" aria-label="View">
                 <FluentButton Appearance="@(Session.JsonView ? ButtonAppearance.Subtle : ButtonAppearance.Primary)" Size="ButtonSize.Small"
                               OnClick="() => Session.SetJsonView(false)">Tree</FluentButton>
@@ -144,7 +148,7 @@
                     }
                     else if (_rows.Count == 0 && Session.LayerFilter is null)
                     {
-                        <EmptyState Text="@($"No keys for ‘{binding.Service}’ in {env.Name}")" ActionText="+ Add key" OnAction="StartAdd" />
+                        <EmptyState Text="@($"No keys for ‘{binding.Service}’ in {env.Name}")" ActionText="@(OnRemote ? null : "+ Add key")" OnAction="StartAdd" />
                     }
                     else if (Model() is { } model)
                     {
@@ -156,7 +160,7 @@
                         <EmptyState Text="@(Session.LayerFilter is { } emptyFile && string.IsNullOrEmpty(filter.Text) ? $"No keys in {emptyFile} for {Session.RuntimeEnvironment}" : string.IsNullOrEmpty(filter.Text) ? "No keys match the filters" : $"No keys match ‘{filter.Text}’")" />
                     }
                 </div>
-                <BrowseInspector Session="Session" View="view" Row="SelectedRow" Editable="Editable" Pending="@(SelectedRow is { } selected ? PendingOf(selected) : null)"
+                <BrowseInspector Session="Session" View="view" Row="SelectedRow" Editable="Editable" ReadOnlyRemote="OnRemote" Pending="@(SelectedRow is { } selected ? PendingOf(selected) : null)"
                                  Request="_request" RuntimeEnvironments="RuntimeEnvironments" ActiveEnvironment="@binding.ActiveEnvironment" LayersError="@_layersError" />
             }
         </div>
@@ -169,12 +173,15 @@
             var ignoredExactly = view?.Binding.Ignore?.Contains(key) == true;
             <div class="az-browse-menu-backdrop" @onclick="CloseMenu" @oncontextmenu="CloseMenu" @oncontextmenu:preventDefault="true"></div>
             <div class="az-browse-menu" role="menu" aria-label="Key actions" style="left: @((int)menu.X)px; top: @((int)menu.Y)px">
-                <button type="button" role="menuitem" disabled="@(!Editable)" @onclick="() => RunMenuAsync(() => StartEditAsync(row))">Edit value</button>
-                <button type="button" role="menuitem" disabled="@(!Editable)" @onclick="() => RunMenuAsync(() => { RequestSecretEdit(row); return Task.CompletedTask; })">Set secret value…</button>
-                <button type="button" role="menuitem" disabled="@(!Editable || !plainRemote)" @onclick="() => RunMenuAsync(() => Editor.MoveToKeyVaultAsync(Session, view!, BrowseRows.DraftKeyOf(row), _cts.Token))">Move to Key Vault</button>
-                <button type="button" role="menuitem" disabled="@(!Editable || pending is null)" @onclick="() => RunMenuAsync(() => Editor.RevertAsync(Session, view!, BrowseRows.DraftKeyOf(row), _cts.Token))">Revert</button>
-                <button type="button" role="menuitem" disabled="@(!Editable || !(ExistsRemotely(row) || pending is { Removed: false }))" @onclick="() => RunMenuAsync(() => DeleteAsync(row))">Delete</button>
-                <hr />
+                @if (!OnRemote)
+                {
+                    <button type="button" role="menuitem" disabled="@(!Editable)" @onclick="() => RunMenuAsync(() => StartEditAsync(row))">Edit value</button>
+                    <button type="button" role="menuitem" disabled="@(!Editable)" @onclick="() => RunMenuAsync(() => { RequestSecretEdit(row); return Task.CompletedTask; })">Set secret value…</button>
+                    <button type="button" role="menuitem" disabled="@(!Editable || !plainRemote)" @onclick="() => RunMenuAsync(() => Editor.MoveToKeyVaultAsync(Session, view!, BrowseRows.DraftKeyOf(row), _cts.Token))">Move to Key Vault</button>
+                    <button type="button" role="menuitem" disabled="@(!Editable || pending is null)" @onclick="() => RunMenuAsync(() => Editor.RevertAsync(Session, view!, BrowseRows.DraftKeyOf(row), _cts.Token))">Revert</button>
+                    <button type="button" role="menuitem" disabled="@(!Editable || !(ExistsRemotely(row) || pending is { Removed: false }))" @onclick="() => RunMenuAsync(() => DeleteAsync(row))">Delete</button>
+                    <hr />
+                }
                 <button type="button" role="menuitem" @onclick="() => RunMenuAsync(() => CopyAsync(row.Key))">Copy key</button>
                 <button type="button" role="menuitem" disabled="@(BrowseRows.PlainRemote(row) is null && BrowseRows.PlainLocal(row) is null)"
                         @onclick="() => RunMenuAsync(() => CopyAsync(BrowseRows.PlainRemote(row) ?? BrowseRows.PlainLocal(row)))">Copy value</button>
@@ -204,7 +211,7 @@
         view.IsRemoteOnly
             ?
             [
-                new($"Azure · {env.Name}", "minmax(180px, 1.4fr)", AzureCell(view), Key: "Azure"),
+                new(RemoteLabels.AzureLabel(view.Environment), "minmax(180px, 1.4fr)", AzureCell(view), Key: "Azure"),
                 new("Status", "48px", StatusCell),
                 new(string.Empty, "32px", ActionsCell),
             ]
@@ -212,7 +219,7 @@
             [
                 new("Local", "minmax(140px, 1fr)", LocalCell),
                 new("Source", "minmax(110px, 0.6fr)", SourceCell, DefaultVisible: false),
-                new($"Azure · {env.Name}", "minmax(160px, 1fr)", AzureCell(view), Key: "Azure"),
+                new(RemoteLabels.AzureLabel(view.Environment), "minmax(160px, 1fr)", AzureCell(view), Key: "Azure"),
                 new("Status", "110px", StatusCell),
                 new(string.Empty, "32px", ActionsCell),
             ];

@@ -3,9 +3,11 @@ using AzCfg.Core.Model;
 using AzCfg.Core.Sync;
 using AzCfg.Core.UseCases;
 using AzCfg.Ui.Application.Operations;
+using AzCfg.Ui.Application.Remotes;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Workspace;
 using AzCfg.Ui.Components.Common;
+using AzCfg.Ui.Features.Environments;
 using AzCfg.Ui.Shared;
 using Microsoft.AspNetCore.Components;
 
@@ -15,7 +17,8 @@ namespace AzCfg.Ui.Features.Project;
 /// Header of a project tab (§2.4, FR-S7): project and service, environment pills (● = active, highlighted = selected), the mode
 /// switch with the pending count of Sync, the summary of the selected environment when it is active (from
 /// <see cref="ISyncService.StatusAsync"/>, cached in <see cref="ProjectSession.Summary"/>, reloaded after <see cref="ProjectSession.Invalidate"/>), Refresh, the lock button of a
-/// protected environment and the overflow menu (Binding settings, Make active).
+/// protected environment and the overflow menu (Binding settings, Add App Service / Function App, Make active). With bound remotes a picker
+/// selects what the views read (<see cref="ProjectSession.SelectedRemote"/>, ADR 0014 amendment 3); an environment without the selected remote falls back to App Configuration.
 /// </summary>
 public sealed partial class ProjectHeader : IDisposable
 {
@@ -37,6 +40,10 @@ public sealed partial class ProjectHeader : IDisposable
 
     [Inject] private IBindingFlow BindingFlow { get; set; } = default!;
 
+    [Inject] private IRemoteService Remotes { get; set; } = default!;
+
+    [Inject] private RemoteBindingFlow AppBinding { get; set; } = default!;
+
     [Parameter, EditorRequired] public ProjectSession Session { get; set; } = default!;
 
     [Parameter, EditorRequired] public ProjectNode Node { get; set; } = default!;
@@ -47,6 +54,10 @@ public sealed partial class ProjectHeader : IDisposable
     private IReadOnlyList<EnvPillModel> Pills =>
         [.. (Workspace.Environments?.Environments ?? []).Select(e => new EnvPillModel(e.Name, EnvironmentRules.KindOf(e), e.IsProtected, Node.Binding is { } b && EnvironmentRules.IsActive(b, e)))];
 
+    /// <summary>App Configuration plus the bound remotes for the selected environment; null unless the project has remotes.</summary>
+    private IReadOnlyList<RemoteOption>? RemoteOptions =>
+        Node.Binding is { Remotes: { Count: > 0 } } binding && Environment is { } env ? Remotes.Options(binding, env.Name) : null;
+
     private int PendingItems =>
         (Session.Summary is { IsActive: true } s ? s.LocalChanges + s.RemoteChanges + s.Conflicts.Count : 0)
         + (Environment is { } env ? Session.PendingCount(env.Name) : 0);
@@ -55,7 +66,21 @@ public sealed partial class ProjectHeader : IDisposable
 
     private string IsMode(ProjectMode mode) => Session.Mode == mode ? "true" : "false";
 
-    protected override async Task OnParametersSetAsync() => await LoadSummaryAsync(force: false);
+    protected override async Task OnParametersSetAsync()
+    {
+        FallBackToAppConfiguration();
+        await LoadSummaryAsync(force: false);
+    }
+
+    /// <summary>The selected remote is not bound for the selected environment (or the project lost its remotes): back to App Configuration.</summary>
+    private void FallBackToAppConfiguration()
+    {
+        if (Session.SelectedRemote is { } remote
+            && !(RemoteOptions?.Any(o => o.IsBound && string.Equals(o.Name, remote, StringComparison.OrdinalIgnoreCase)) ?? false))
+        {
+            Session.SetRemote(null);
+        }
+    }
 
     protected override void OnInitialized() => Session.Changed += OnSessionChanged;
 
@@ -111,6 +136,12 @@ public sealed partial class ProjectHeader : IDisposable
     {
         _menu = false;
         await BindingFlow.BindAsync(Session.ProjectId);
+    }
+
+    private async Task AddAppAsync()
+    {
+        _menu = false;
+        await AppBinding.AddAsync(Session.ProjectId, Environment?.Name);
     }
 
     private async Task MakeActiveAsync(ConfigEnvironment env)

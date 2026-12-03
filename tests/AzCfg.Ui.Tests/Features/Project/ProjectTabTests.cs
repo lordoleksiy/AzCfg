@@ -127,8 +127,8 @@ public sealed class ProjectTabTests : BrowseContext
         var cut = Open(Seed(Rows(), active: "dev", env: "prod"));
         cut.Find("fluent-button[title=More]").Click();
         var items = cut.FindAll(".az-project-menu [role=menuitem]").Select(i => i.TextContent.Trim()).ToList();
-        Assert.Equal(["Binding settings…", "Make prod active"], items);
-        cut.FindAll(".az-project-menu [role=menuitem]")[1].Click();
+        Assert.Equal(["Binding settings…", "Add App Service / Function App…", "Make prod active"], items);
+        cut.FindAll(".az-project-menu [role=menuitem]")[2].Click();
         Assert.Equal([(ProjectId, "prod")], Activation.Calls);
     }
 
