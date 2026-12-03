@@ -22,6 +22,9 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 - `status --check` reports `MigrationCandidate` (Info) and `RemoteDrift` (Warning) for bound remotes.
 - Platform settings (`WEBSITE_*`, `FUNCTIONS_*`, `AzureWebJobs*`, `APPLICATIONINSIGHTS_*`, `SCM_*`) are never read into
   sync or migration; Key Vault references move as references, never as secret values.
+### Fixed
+- `--json` outputs printed configuration values as `{}`: plain values are now strings, Key Vault references
+  `{"secretUri": …}`, resolved secrets `"***"`.
 
 ## [0.9.0]
 ### Added
