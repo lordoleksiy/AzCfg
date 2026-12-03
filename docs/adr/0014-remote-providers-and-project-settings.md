@@ -205,7 +205,7 @@ remotes are user state only (`projects.json`), never written to `azcfg.json` in 
    removed), `config set project.remote.<name>.keep <p1,p2>`; `config list` shows them. `--remote <name>` on `pull`,
    `status`, `diff`, `plan`, `push`, `edit`; environment arguments of `diff`/`promote` accept `env@remote`.
 6. **Migration** (`Core/Migration`, `MigrationPlanner` static and pure over `MigrationInput` → `MigrationProposal`;
-   `IMigrationService` reads the data). Per app setting: platform/Keep → `Keep`; App Configuration has the key in the
+   `IMigrationService` reads the data). Per app setting: a `Keep` pattern → `Keep` (platform keys are not read at all, rule 3); App Configuration has the key in the
    app's service scope (or global) with the same value → `AlreadyThere`, different → `Drift`; otherwise `GlobalCandidate`
    when the key **and** value (secrets: the same KV reference) match in ≥ 2 apps of the input, else `MoveToService`.
    Same name with different values is always per-service. Nothing is classified from names, `launchSettings.json` or

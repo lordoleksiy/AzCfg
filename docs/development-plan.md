@@ -11,10 +11,10 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S0 | — | Smoke of 0.7.2, remote branch clean-up | — | **user**, not started |
 | S1 | 0.8.0 | Workspace explorer and key grid (UI) | 1, 5, file highlighting | done (PR #73–#76) |
 | S2 | 0.9.0 | Local files: App Configuration values in `appsettings*.json`, layers, conventions | 2, 4 | done (PR #78–#82, #83) |
-| S3 | 0.10.0 | App Service / Function App settings as remotes + migration (Core, CLI) | 3 | **next** |
-| S4 | 1.0.0 | Remotes and migration in the UI, finalization | 3 (UI), finalization | waits for S3 |
+| S3 | 0.10.0 | App Service / Function App settings as remotes + migration (Core, CLI) | 3 | done (PR #84–#87, #88) |
+| S4 | 1.0.0 | Remotes and migration in the UI, finalization | 3 (UI), finalization | **next** |
 
-**Next action:** the owner smokes the published 0.9.0 (S0-style checklist), then start S3.
+**Next action:** the owner smokes the published 0.10.0 (S0-style checklist), then start S4.
 
 Decided and **not** in this plan: filtering the JSON view (dropped by the owner — the JSON view always shows the whole
 document); multi-root workspaces; user-configurable convention profiles (ADR 0012 "Never"); scanning `launchSettings.json`
@@ -46,54 +46,6 @@ One session = one orchestrator run = one release. Use `/issue-orchestrator` with
    `az logout` → AuthRequired → Retry.
 3. Problems → a patch task (0.8.x / fixed in S1), not fixes during the smoke.
 4. With the owner's OK: delete the merged remote `feature/*` branches.
-
----
-
-## S3. App Service / Function App settings as remotes, migration — 0.10.0 (Core, Infrastructure, CLI)
-Remark (3): find configuration that lives in the App Settings of App Services / Function Apps and propose moving it into
-App Configuration — the step that makes several services (multi-app workspaces) manageable from one store.
-Replaces backlog stage 11 (RP0–RP6).
-
-**Read first:** ADR 0014 (providers), 0004 (key naming), 0005, 0008, 0012; backlog stage 11 in git history
-(`git show bf73a38:docs/backlog.md`) for the RP1–RP5 details reused below.
-**Carried over from S2:** S1 UI carry-overs still open — the Compare **Matrix** table has no resize/column chooser, the
-inspector has no drag handle (`Components/Common/InspectorPane`), the "shared" badge in the selected project's panel is not
-a link; the user-secrets layer in the inspector's Layers section is labelled `secrets.json`; open owner questions —
-should `TargetNotConventional` (Info) fire for web/worker projects bound to user-secrets for both values and secrets, and
-should pull remove a stale plain value from a tracked `appsettings*.json` when the key became a Key Vault reference
-(today it is kept with `SecretKeyInTrackedFile`); Functions detection via `Directory.Build.props` reads every props file
-up the tree (no stop at the repository root).
-
-**Step 0 (orchestrator): ADR 0014 amendment** (= RP0) + migration rules:
-1. Providers as in RP1/RP3: `IRemoteConfigProvider`, capabilities, `AppConfigurationProvider` (today's behaviour moved
-   unchanged), `AppServiceSettingsProvider` (`A__B` ↔ `A:B`, `@Microsoft.KeyVault(...)` ↔ KV reference, platform keys
-   `WEBSITE_*`, `FUNCTIONS_*`, `AzureWebJobs*`, `APPLICATIONINSIGHTS_*`, `APPINSIGHTS_*`, `SCM_*` ignored).
-2. **Migration proposal** (Core `MigrationPlanner`, pure): input = the app settings of every app bound in the workspace for
-   one environment + the App Configuration entries; per key: `MoveToService`, `GlobalCandidate`, `Keep`,
-   `AlreadyThere` (same) / `Drift` (different → `RemoteDrift`).
-3. **Same names across projects — be careful.** Many projects share the same setting names (and often identical
-   `launchSettings.json` profiles), so a name alone proves nothing: `GlobalCandidate` only when the key **and** the value
-   (secrets: the same KV reference) match in ≥ 2 apps; same name with different values → per-service. Nothing is
-   classified from `launchSettings.json`, project names or code (ADR 0012 "Never"); global is applied only explicitly
-   (like push `@global`).
-4. **What stays in App Settings** is not guessed: the platform list above + the user's `Keep` patterns per remote
-   (`ProjectBinding.Remotes[].Keep`, `config set project.remote.<name>.keep <pattern>`). The proposal always shows the hint
-   "Functions trigger connections and the App Configuration endpoint must stay in App Settings — mark them Keep".
-5. **Two-step migration, never automatic deletes:** step 1 copies into App Configuration (a promote); step 2 removes the
-   migrated keys from App Settings only on an explicit `--delete` after the app reads App Configuration (warning
-   `RestartsApp`; protected env → typed confirmation).
-6. CLI stays small (no new top-level command): `--remote <name>` on `pull|use|status|diff|plan|push|edit`;
-   `diff dev@app dev` shows the proposal classification; `promote dev@app dev [--key] [--global]` applies step 1;
-   `promote … --delete` step 2; `status --check` adds `MigrationCandidate` (Info, count per app) and `RemoteDrift`.
-
-| Agent | Area | Delivers | Accepted when |
-| --- | --- | --- | --- |
-| S3a | Core (`Remotes/`, `Migration/`, `SyncService`) | RP1 providers + `SyncService` over providers, RP3 `AppServiceSettingsProvider`, `MigrationPlanner` (rules 2–5), health kinds. | **All existing tests pass unchanged**; capability rules on a fake provider; planner tests: shared name/different value → per-service, identical in 2 apps → global candidate, platform/Keep never proposed, KV refs moved as refs. |
-| S3b | Infrastructure (`Azure/`) | RP2 `IAppSettingsStore` over ARM (Web App + Function App, slots, ETag, 412 → `Failed`, `AzureErrors`), app discovery for binding candidates (Resource Graph: sites in the subscription, kind web/functionapp), in-memory fake for tests and `--demo`. DI in `AddAzCfg()`. | Store tests on the fake transport; README RBAC section lists the roles needed (Website Contributor or narrower). |
-| S3c | CLI (`Commands/`, binding) | RP4 `ProjectBinding.Remotes`, `config set project.remote.<name>.<env> <resource-id>[@slot]`, `.keep`, `--remote`; RP5 `env@remote` sides, `promote --key/--global/--delete`, `status --check` kinds; `--json` everywhere. | Scenario test (`/cli-scenario-test`): two Function Apps sharing a setting name with different values + one identical setting → `status --check` shows candidates → `diff dev@app dev` classification → `promote` → `promote --delete` with `RestartsApp`; canary secret never in `--json`. |
-
-**Done when:** on the in-memory world a two-app migration runs end to end in the CLI with no secret value in any output;
-without `--remote` every command behaves exactly as 0.9.0. README: App Service / Functions scenario and migration.
 
 ---
 

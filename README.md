@@ -52,9 +52,12 @@ az login
 | --- | --- | --- |
 | App Configuration store | App Configuration Data Reader | App Configuration Data Owner |
 | Key Vault (secrets) | Key Vault Secrets User | Key Vault Secrets Officer |
+| App Service / Function App settings (`--remote`) | Website Contributor on the app (`Microsoft.Web/sites/config/list/action`) | Website Contributor on the app (`Microsoft.Web/sites/config/write`); slots the same |
 
 `init` also lists App Configuration stores through Azure Resource Graph, so the account needs Reader on the
 subscriptions that hold them (or add a store endpoint manually).
+Discovering App Service / Function App remotes uses Resource Graph too, so the account needs Reader on the
+subscriptions that hold the apps.
 
 ## Key conventions
 
@@ -213,6 +216,35 @@ Applying to a protected environment (by default `prod`, `production`, `prd`) req
 ```bash
 azcfg push --env prod --confirm prod
 ```
+
+### 9. App Service / Function App settings and migration
+
+Settings that live in the Application settings of an App Service or Function App can be bound as a **remote** of an
+environment. Platform settings (`WEBSITE_*`, `FUNCTIONS_*`, `AzureWebJobs*`, `APPLICATIONINSIGHTS_*`, `SCM_*`) are never
+read into sync or migration. Use the resource ID of the app; add `@<slot>` for a deployment slot.
+
+```bash
+azcfg config set project.remote.app.dev /subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Web/sites/<app>
+azcfg config set project.remote.app.keep "AzureWebJobsStorage,ServiceBusConnection*"   # keys that stay in the app
+azcfg pull --env dev --remote app         # read the app's settings into the local project
+azcfg status --check                      # MigrationCandidate (Info) and RemoteDrift (Warning) per bound remote
+azcfg diff dev@app dev                    # migration groups: Move to service, Global candidates, Keep, Already there, Drift
+```
+
+Migration is **two-step and never deletes anything on its own**:
+
+```bash
+azcfg promote dev@app dev --key "MyApp:*"            # step 1: copy into App Configuration (plan and confirm as usual)
+azcfg promote dev@app dev --key "MyApp:*" --global   # step 1 for keys shared by several apps: marked @global
+azcfg promote dev@app dev --delete                   # step 2: remove the already migrated keys from the app (restarts it)
+```
+
+Step 2 removes only keys that are already in App Configuration with the same value and restarts the app; protected
+environments require the typed name. Run step 1, check the app works, then run step 2.
+
+**Keep** the keys that must stay in App Settings. The usual ones are Functions trigger connections (for example
+`AzureWebJobsStorage` or `ServiceBusConnection*`) and the App Configuration endpoint itself, because the app needs them
+before it can read App Configuration. Mark them with `config set project.remote.app.keep`.
 
 ## Environment modes
 
