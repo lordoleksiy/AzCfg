@@ -26,6 +26,11 @@ public abstract class PushCommandBase<TSettings>(IProjectService projects, ISync
             return Refuse(settings, plan);
         }
 
+        if (DuplicateBlocked(plan))
+        {
+            return Refuse(settings, plan, "[red]Push refused: a key is in both local targets; keep one copy before pushing it.[/]");
+        }
+
         if (plan.Changes.Count == 0)
         {
             var exit = Report(settings, new ApplyResult(0, []), "No changes.");
@@ -97,7 +102,10 @@ public abstract class PushCommandBase<TSettings>(IProjectService projects, ISync
         return 1;
     }
 
-    private int Refuse(TSettings settings, SyncPlan plan)
+    private static bool DuplicateBlocked(SyncPlan plan) =>
+        ApplyGuard.Check(plan, new ApplyOptions(plan.Environment.Name, true)).Contains(ApplyBlocker.DuplicateLocalKey);
+
+    private int Refuse(TSettings settings, SyncPlan plan, string message = "[red]Push refused: resolve the conflicts first.[/]")
     {
         if (settings.Json)
         {
@@ -106,7 +114,7 @@ public abstract class PushCommandBase<TSettings>(IProjectService projects, ISync
         else
         {
             PlanView.Render(Console, plan);
-            Console.MarkupLine("[red]Push refused: resolve the conflicts first.[/]");
+            Console.MarkupLine(message);
         }
 
         return 1;

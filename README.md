@@ -139,6 +139,15 @@ azcfg push --key Db:Host --force   # resolve one conflict by keeping the local v
 
 Writes use etags, so a key changed remotely since your last pull is reported instead of overwritten.
 
+- **New secrets.** A key that exists only in user-secrets (a separate secrets target) is pushed as a new Key Vault secret
+  plus a Key Vault reference in App Configuration (`Add secret` in the plan); the value never goes to App Configuration.
+  A key that is already plain remotely stays plain and gets a `secretKeyStoredPlain` warning.
+- **Global deletes.** A global key deleted locally is never deleted by accident: `azcfg push --delete --key global:Logging:Level`
+  (or removing it from `@global` in the edit JSON) plans the delete, which needs the global confirmation (`--yes` or the prompt).
+  Without the explicit `global:` key it is only reported (`deleteSkipped`).
+- **Duplicate keys.** A key in both the values and the secrets target is reported (`duplicateLocalKey`); pushing that key is
+  refused (exit 1) until one copy is removed. Other keys, or `--key` for another key, push normally.
+
 ### 4. Edit an environment as JSON
 
 ```bash
@@ -148,6 +157,8 @@ azcfg edit --global --set Logging:Level=Info                                    
 ```
 
 Secret values are never accepted on the command line; `--secret` only points a key at an existing Key Vault secret.
+In the edited JSON, `{ "@kv": "name" }` (or a secret URI) without `"value"` references an existing secret (`Add reference` in the
+plan); a name that does not exist fails with an error naming the key.
 
 ### 5. Promote keys between environments
 
@@ -382,7 +393,8 @@ ignores it). Secrets are written there only after
 ## JSON output
 
 `--json` writes the result to stdout as JSON, without prompts or decoration; errors are also reported as JSON.
-`status --json` and `diff --json` print the record as-is. `init --json` and `edit --json` only print (candidates / the exported config) and change nothing.
+`status --json` and `diff --json` print the record as-is. New warnings appear as extra values of `warnings[].kind`
+(`duplicateLocalKey`, `secretKeyStoredPlain`); no fields are added. `init --json` and `edit --json` only print (candidates / the exported config) and change nothing.
 
 ```bash
 azcfg plan --json
