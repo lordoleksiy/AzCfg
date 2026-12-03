@@ -6,6 +6,9 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+### Fixed
+- UI: the key row "⋯" menu no longer opens off-screen near the right/bottom edge of the window.
+
 ## [1.0.0]
 ### Added
 - UI: remotes (ADR 0014, amendment 3). A project with bound App Service / Function App remotes gets a remote picker in its
