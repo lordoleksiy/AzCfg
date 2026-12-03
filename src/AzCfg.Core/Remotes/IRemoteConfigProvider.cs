@@ -19,4 +19,18 @@ public interface IRemoteConfigProvider
     IAsyncEnumerable<ConfigEntry> ReadAsync(RemoteLocation location, string service, CancellationToken ct);
 
     Task<ApplyResult> ApplyAsync(RemoteLocation location, string service, IReadOnlyList<Change> changes, CancellationToken ct);
+
+    /// <summary>
+    /// As <see cref="ReadAsync(RemoteLocation, string, CancellationToken)"/>, also leaving out keys matching the user's
+    /// <paramref name="keep"/> patterns (<see cref="BoundRemote.Keep"/>, <c>IgnoreRules</c> syntax). Additive: <c>SyncService</c> calls this form.
+    /// </summary>
+    IAsyncEnumerable<ConfigEntry> ReadAsync(RemoteLocation location, string service, IReadOnlyList<string>? keep, CancellationToken ct) =>
+        ReadAsync(location, service, ct);
+
+    /// <summary>
+    /// As <see cref="ApplyAsync(RemoteLocation, string, IReadOnlyList{Change}, CancellationToken)"/>; keys matching
+    /// <paramref name="keep"/> are preserved untouched on writes. Additive: <c>SyncService</c> calls this form.
+    /// </summary>
+    Task<ApplyResult> ApplyAsync(RemoteLocation location, string service, IReadOnlyList<Change> changes, IReadOnlyList<string>? keep, CancellationToken ct) =>
+        ApplyAsync(location, service, changes, ct);
 }

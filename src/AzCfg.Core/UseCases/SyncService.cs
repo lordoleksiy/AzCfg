@@ -1,6 +1,7 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Mapping;
 using AzCfg.Core.Model;
+using AzCfg.Core.Remotes;
 using AzCfg.Core.Sync;
 
 namespace AzCfg.Core.UseCases;
@@ -20,7 +21,8 @@ public sealed class SyncService(
     ISecretStore secretStore,
     IUserStateStore state,
     ISecretFingerprinter fingerprinter,
-    IEnumerable<ILocalTarget> targets) : ISyncService
+    IEnumerable<ILocalTarget> targets,
+    IEnumerable<IRemoteConfigProvider>? remotes = null) : ISyncService
 {
     public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, IProgress<SyncProgress>? progress, bool force, CancellationToken ct) =>
         PullAsync(binding, env, new PullOptions(force), progress, ct);
@@ -54,7 +56,9 @@ public sealed class SyncService(
         var (raw, warnings) = await ReadEntriesAsync(env, binding.Service, ct);
         var entries = ScopeMerger.Merge(raw);
         var remoteScopes = entries.ToDictionary(e => e.Key, e => e.Scope, StringComparer.Ordinal);
-        var snapshot = binding.ActiveEnvironment is { } active ? await state.LoadSnapshotAsync(binding.RepoPath, active, ct) : null;
+        var snapshot = binding.ActiveEnvironment is { } active
+            ? await state.LoadSnapshotAsync(binding.RepoPath, env.Remote is not null && string.Equals(active, env.Name, StringComparison.OrdinalIgnoreCase) ? env.DisplayName : active, ct)
+            : null;
         var ignore = binding.Ignore is { Count: > 0 };
         var (managed, secretKeys) = Known(entries, snapshot);
         var local = (!force && snapshot is not null) || ignore || tracked
@@ -143,7 +147,7 @@ public sealed class SyncService(
             await secretsTarget.WriteAsync(binding.SecretsTarget, secrets, ct);
         }
 
-        await state.SaveSnapshotAsync(binding.RepoPath, env.Name, new ConfigState(items), ct);
+        await state.SaveSnapshotAsync(binding.RepoPath, env.DisplayName, new ConfigState(items), ct);
         await state.SaveBindingAsync(binding with { ActiveEnvironment = env.Name }, ct);
         return new(env.Name, valuesWritten, secretsWritten, false, []) { Warnings = warnings, Ignored = ignored.Count == 0 ? Array.Empty<string>() : ignored };
 
@@ -199,7 +203,7 @@ public sealed class SyncService(
 
         var (raw, warnings) = await ReadEntriesAsync(env, binding.Service, ct);
         var remote = ScopeMerger.Merge(raw).ToDictionary(e => e.Key, StringComparer.Ordinal);
-        var snapshot = await state.LoadSnapshotAsync(binding.RepoPath, env.Name, ct);
+        var snapshot = await state.LoadSnapshotAsync(binding.RepoPath, env.DisplayName, ct);
         var items = new Dictionary<string, StateItem>(snapshot?.Items ?? new Dictionary<string, StateItem>(), StringComparer.Ordinal);
         var local = await ReadTargetsAsync(binding, ct);
         var shared = binding.ValuesTarget == binding.SecretsTarget;
@@ -275,7 +279,7 @@ public sealed class SyncService(
             await secretsTarget.WriteAsync(binding.SecretsTarget, secrets, ct);
         }
 
-        await state.SaveSnapshotAsync(binding.RepoPath, env.Name, new ConfigState(items), ct);
+        await state.SaveSnapshotAsync(binding.RepoPath, env.DisplayName, new ConfigState(items), ct);
         var selectedWarnings = warnings.Where(w => selected.Contains(w.Key)).Concat(fileWarnings).ToList();
         return new(env.Name, valuesWritten, secretsWritten, false, [])
         {
@@ -300,7 +304,7 @@ public sealed class SyncService(
         }
 
         var entry = ScopeMerger.Merge((await ReadEntriesAsync(env, binding.Service, ct)).Entries).FirstOrDefault(e => e.Key == key);
-        var snapshot = await state.LoadSnapshotAsync(binding.RepoPath, env.Name, ct);
+        var snapshot = await state.LoadSnapshotAsync(binding.RepoPath, env.DisplayName, ct);
         var items = new Dictionary<string, StateItem>(snapshot?.Items ?? new Dictionary<string, StateItem>(), StringComparer.Ordinal);
         if (entry is not null && await ToStateItemAsync(entry, ct) is { } item)
         {
@@ -311,7 +315,7 @@ public sealed class SyncService(
             items.Remove(key);
         }
 
-        await state.SaveSnapshotAsync(binding.RepoPath, env.Name, new ConfigState(items), ct);
+        await state.SaveSnapshotAsync(binding.RepoPath, env.DisplayName, new ConfigState(items), ct);
     }
 
     public async Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, CancellationToken ct)
@@ -427,7 +431,9 @@ public sealed class SyncService(
             diff = WithoutIgnored(diff, binding);
         }
 
-        var plan = ThreeWayDiff.Plan(diff, raw, binding, env);
+        // A remote without labels (ADR 0014, amendment 2): labels are ignored while planning, the plan keeps the real environment.
+        var planEnv = env.Remote is null ? env : env with { Label = null, WriteLabel = null };
+        var plan = ThreeWayDiff.Plan(diff, raw, binding, planEnv);
 
         var fallback = binding.VaultByEnvironment.GetValueOrDefault(env.Name) is { } bound ? Vault(bound) : MostFrequentVault(raw, ConfigScope.Service) ?? MostFrequentVault(raw, ConfigScope.Global);
         var changes = new List<Change>();
@@ -463,13 +469,19 @@ public sealed class SyncService(
             {
                 SecretName = name,
                 SecretValue = value,
-                After = vault is null ? null : new(item.Key, scope, new ConfigValue.KeyVaultRef(new($"{vault.AbsoluteUri.TrimEnd('/')}/secrets/{name}")), Label: change.Before?.Label ?? env.WriteLabel),
+                After = vault is null ? null : new(item.Key, scope, new ConfigValue.KeyVaultRef(new($"{vault.AbsoluteUri.TrimEnd('/')}/secrets/{name}")), Label: change.Before?.Label ?? planEnv.WriteLabel),
             });
         }
 
         List<SyncWarning> warnings = [.. readWarnings, .. plan.Warnings, .. skipped, .. files?.Warnings ?? []];
+        if (env.Remote is { } target && changes.Count > 0 && ProviderFor(target).Capabilities.HasFlag(RemoteCapabilities.RestartsOnWrite))
+        {
+            warnings.Add(new(SyncWarningKind.RestartsApp, "", $"Applying this plan changes the App Settings of '{target.Name}', which restarts the app."));
+        }
+
         return plan with
         {
+            Environment = env,
             Changes = changes,
             RequiresVaultChoice = requiresVaultChoice,
             Warnings = warnings.Count == 0 ? Array.Empty<SyncWarning>() : warnings,
@@ -492,6 +504,7 @@ public sealed class SyncService(
                 ApplyBlocker.Conflicts => "Plan has conflicts; resolve them before applying.",
                 ApplyBlocker.VaultChoiceRequired => "Choose a Key Vault first.",
                 ApplyBlocker.EnvironmentNotConfirmed => $"Applying to protected environment '{plan.Environment.Name}' requires typing its name.",
+                ApplyBlocker.GlobalNotSupportedByRemote => $"Remote '{plan.Environment.Remote?.Name}' has no global scope; global keys cannot be written to it.",
                 _ => "Plan changes global keys; confirm global changes.",
             });
         }
@@ -509,7 +522,9 @@ public sealed class SyncService(
             changes.Add(new(change.Before is null ? ChangeKind.Add : ChangeKind.Update, change.Before, change.After with { Value = new ConfigValue.KeyVaultRef(uri) }));
         }
 
-        var result = await store.ApplyAsync(plan.Environment, plan.Binding.Service, changes, ct);
+        var result = plan.Environment.Remote is { } bound
+            ? await ProviderFor(bound).ApplyAsync(bound.Location, plan.Binding.Service, changes, bound.Keep, ct)
+            : await store.ApplyAsync(plan.Environment, plan.Binding.Service, changes, ct);
         if (result.Failed.Count == 0)
         {
             var (@base, remote, _, _) = await ReadRemoteAsync(plan.Binding, plan.Environment, ct);
@@ -526,7 +541,7 @@ public sealed class SyncService(
                 }
             }
 
-            await state.SaveSnapshotAsync(plan.Binding.RepoPath, plan.Environment.Name, new(items), ct);
+            await state.SaveSnapshotAsync(plan.Binding.RepoPath, plan.Environment.DisplayName, new(items), ct);
         }
 
         return result;
@@ -733,9 +748,20 @@ public sealed class SyncService(
         new([.. diff.Items.Where(i => !IgnoreRules.IsIgnored(binding.Ignore, i.Key, (i.Remote ?? i.Base ?? i.Local)!.Scope))]);
 
     /// <summary>Reads the environment's entries with one copy per <c>(Scope, Key)</c> across labels (ADR 0008).</summary>
-    private async Task<(IReadOnlyList<ConfigEntry> Entries, IReadOnlyList<SyncWarning> Warnings)> ReadEntriesAsync(ConfigEnvironment env, string service, CancellationToken ct) =>
-        LabelSelector.Select(await store.ReadAsync(env, service, ct).ToListAsync(ct), env);
+    private async Task<(IReadOnlyList<ConfigEntry> Entries, IReadOnlyList<SyncWarning> Warnings)> ReadEntriesAsync(ConfigEnvironment env, string service, CancellationToken ct)
+    {
+        if (env.Remote is { } remote)
+        {
+            // A non-primary remote has no labels (ADR 0014, amendment 2): entries are taken as read.
+            return (await ProviderFor(remote).ReadAsync(remote.Location, service, remote.Keep, ct).ToListAsync(ct), []);
+        }
 
+        return LabelSelector.Select(await store.ReadAsync(env, service, ct).ToListAsync(ct), env);
+    }
+
+    private IRemoteConfigProvider ProviderFor(BoundRemote remote) =>
+        remotes?.FirstOrDefault(r => r.Kind == remote.Location.Kind)
+        ?? throw new InvalidOperationException($"No provider is registered for remote '{remote.Name}' ({remote.Location.Kind}).");
     private async Task<(ConfigState Base, ConfigState Remote, IReadOnlyList<ConfigEntry> Raw, IReadOnlyList<SyncWarning> Warnings)> ReadRemoteAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
     {
         var (raw, warnings) = await ReadEntriesAsync(env, binding.Service, ct);
@@ -748,7 +774,7 @@ public sealed class SyncService(
             }
         }
 
-        return (await state.LoadSnapshotAsync(binding.RepoPath, env.Name, ct) ?? new(new Dictionary<string, StateItem>()), new(items), raw, warnings);
+        return (await state.LoadSnapshotAsync(binding.RepoPath, env.DisplayName, ct) ?? new(new Dictionary<string, StateItem>()), new(items), raw, warnings);
     }
 
     /// <summary>Normalized remote item; a Key Vault reference is resolved only to fingerprint it. Other values → null.</summary>
