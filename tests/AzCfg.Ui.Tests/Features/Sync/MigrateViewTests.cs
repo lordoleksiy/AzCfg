@@ -189,6 +189,7 @@ public sealed class MigrateViewTests : SyncContext
         var cut = Render(Open());
         ButtonStartingWith(cut, "Remove migrated").Click();
         providers.WaitForAssertion(() => Assert.Contains("Applying restarts func-app", providers.Markup));
+        Assert.Contains("App Settings of func (dev)", providers.Markup);
         Click(providers, "Apply");
         cut.WaitForAssertion(() => Assert.Single(Workflow.Applied));
         Assert.Equal(ChangeKind.Delete, Workflow.Applied[0].Preview.Changes[0].Kind);

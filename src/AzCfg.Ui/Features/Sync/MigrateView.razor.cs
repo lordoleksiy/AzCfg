@@ -250,6 +250,11 @@ public sealed partial class MigrateView : IDisposable
         await LoadAsync();
     }
 
+    /// <summary>Where a migration preview writes: the app's App Settings (step 2) or App Configuration (step 1), named with the environment.</summary>
+    private static string Target(PushPreview preview) => preview.Environment.Remote is { } remote
+        ? $"App Settings of {remote.Name} ({preview.Environment.Name})"
+        : $"App Configuration ({preview.Environment.Name})";
+
     /// <summary>
     /// The apply flow of each preview in order (summary dialog, global confirmation, typed name once for a protected environment,
     /// <see cref="ISyncWorkflowService.Check"/>). Null when cancelled or failed; else the number of applied changes.
@@ -268,10 +273,11 @@ public sealed partial class MigrateView : IDisposable
             }
 
             var notice = notices?[i];
+            var target = Target(preview);
             var dialog = await Dialogs.ShowDialogAsync<ApplyDialog>(o =>
             {
-                o.Header.Title = $"Apply to {Environment.Name}";
-                o.Parameters.Add(nameof(ApplyDialog.Environment), Environment.Name);
+                o.Header.Title = $"Apply to {target}";
+                o.Parameters.Add(nameof(ApplyDialog.Environment), target);
                 o.Parameters.Add(nameof(ApplyDialog.Changes), preview.Changes);
                 o.Parameters.Add(nameof(ApplyDialog.TouchesGlobal), preview.Plan.TouchesGlobal);
                 o.Parameters.Add(nameof(ApplyDialog.Notice), notice);
@@ -284,7 +290,7 @@ public sealed partial class MigrateView : IDisposable
             var count = preview.Changes.Count;
             if (Environment.IsProtected && !typed)
             {
-                if (!await Dialogs.ConfirmTypedAsync($"Apply to {Environment.Name}", $"Apply {count} {(count == 1 ? "change" : "changes")} to {Environment.Name}?", Environment.Name))
+                if (!await Dialogs.ConfirmTypedAsync($"Apply to {target}", $"Apply {count} {(count == 1 ? "change" : "changes")} to {target}?", Environment.Name))
                 {
                     return null;
                 }
