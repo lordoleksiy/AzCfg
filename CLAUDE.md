@@ -70,9 +70,10 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
 - Model: sealed records, immutable; async methods take a `CancellationToken`.
 
 ## Documentation
-- **Active plan: `docs/development-plan.md`** — sessions S1–S4 (0.8.0 workspace/grid UI, 0.9.0 local files and
-  layers, 0.10.0 App Service / Function App remotes + migration, 1.0.0 UI + finalization), decided 2026-12-01; its
-  *State* table names the next session and *How to run a session* is the protocol. Released history: `CHANGELOG.md`.
+- **Active plan: `docs/development-plan.md`** — S1–S4 done (0.8.0–1.0.0); next S5 1.1.0 secrets on push + local-edit
+  defects, S6 1.2.0 format-preserving writes + one read per view, S7 1.3.0 key model + project file set + duplicates,
+  S8 1.4.0 File lens + Sync basket (owner decisions 2026-12-04 in the plan); its *State* table names the next session
+  and *How to run a session* is the protocol. Released history: `CHANGELOG.md`.
   Where a plan differs from an ADR, the ADR wins.
 - Architecture, models, ports, CLI, sync behaviour: `docs/architecture.md`
 - Backlog (after 1.0.0: manifest v2, key layout, candidates, "Never"; only on the owner's decision): `docs/backlog.md`
