@@ -9,13 +9,13 @@ namespace AzCfg.Ui.Application.Configuration;
 /// <summary>
 /// Browse backend (FR-B1…B7). The active environment is loaded from <c>DiffAsync</c> (statuses, secrets resolved only to
 /// fingerprints), the remote configuration and a separate read of each local target; any other environment is remote-only
-/// and never touches Key Vault. Local values from a secrets target and remote Key Vault references are masked (AD-6).
+/// and never touches Key Vault; so is an environment on a remote (<c>env@remote</c>, ADR 0014 amendment 3). Local values from a secrets target and remote Key Vault references are masked (AD-6).
 /// </summary>
 internal sealed class ConfigurationService(ISyncService sync, LocalTargetAccess local, TimeProvider time) : IConfigurationService
 {
     public async Task<ConfigurationView> LoadAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
     {
-        var active = string.Equals(binding.ActiveEnvironment, env.Name, StringComparison.OrdinalIgnoreCase);
+        var active = env.Remote is null && string.Equals(binding.ActiveEnvironment, env.Name, StringComparison.OrdinalIgnoreCase);
         var remote = await sync.ReadRemoteConfigAsync(binding, env, ct);
         var diff = active ? (await sync.DiffAsync(binding, env, ct)).Items.ToDictionary(i => i.Key, StringComparer.Ordinal) : [];
         var locals = active ? LocalTargetAccess.ByKey(await local.ReadAllAsync(binding, ct)) : [];
