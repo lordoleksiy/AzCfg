@@ -1,6 +1,7 @@
 using AzCfg.Core.Model;
 using AzCfg.Ui.Application.Environments;
 using AzCfg.Ui.Application.Operations;
+using AzCfg.Ui.Application.Remotes;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Sync;
 using AzCfg.Ui.Application.Workspace;
@@ -22,6 +23,8 @@ public abstract class SyncContext : UiTestContext
     {
         Services.AddSingleton<IOperationRunner>(Runner);
         Services.AddSingleton<ISyncWorkflowService>(Workflow);
+        Services.AddSingleton<IMigrationWorkflowService>(Migration);
+        Services.AddSingleton<IRemoteService>(Remotes);
         Services.AddSingleton<IDraftService>(Drafts);
         Services.AddSingleton<IWorkspaceService>(WorkspaceService);
         Services.AddScoped<WorkspaceState>();
@@ -41,6 +44,10 @@ public abstract class SyncContext : UiTestContext
     internal FakeOperationRunner Runner { get; } = new();
 
     internal FakeSyncWorkflowService Workflow { get; } = new();
+
+    internal FakeMigrationWorkflowService Migration { get; } = new();
+
+    internal FakeRemoteService Remotes { get; } = new();
 
     internal FakeDraftService Drafts { get; } = new();
 
