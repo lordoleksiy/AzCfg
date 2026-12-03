@@ -255,7 +255,8 @@ Amendment 2 stays the contract for Core and the CLI; this amendment adds the UI 
 5. **New Core use case `IMigrationService.PlanCopyAsync`** (step 1 for the UI): plain values are copied as they are and a Key Vault
    reference as the **same** reference — no secret value is read or created (the promote JSON of amendment 2 rule 7 turns a reference
    into a placeholder that needs a value). Keys App Configuration already holds at the target scope, platform keys and Keep patterns
-   are never copied; new entries get `WriteLabel`. The CLI keeps `promote env@remote env` (editor flow) unchanged in 1.0.0.
+   are never copied; new entries get `WriteLabel`. The CLI uses it too: `promote env@remote env [--key <p>] [--global]` (without `--in`)
+   plans the copy directly — no editor and no export JSON — and applies it like `push` (`--json` needs `--yes` and prints the result).
 6. **Problems.** `MigrationCandidate` → action "Review migration" (opens the project's Sync › Migrate); `RemoteDrift` → "Compare"
    (`env@remote` ↔ `env`, key selected).
 7. **Demo.** The demo world has two Function Apps and a web app: `orders-func-dev` bound to `Orders.Functions` (remote `func`),
