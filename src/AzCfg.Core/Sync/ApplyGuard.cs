@@ -21,7 +21,9 @@ public static class ApplyGuard
             blockers.Add(ApplyBlocker.VaultChoiceRequired);
         if (plan.Environment.IsProtected && !string.Equals(options.ConfirmedEnvironment, plan.Environment.Name, StringComparison.OrdinalIgnoreCase))
             blockers.Add(ApplyBlocker.EnvironmentNotConfirmed);
-        if (plan.TouchesGlobal && !options.ConfirmGlobal)
+        if (plan.TouchesGlobal && plan.Environment.Remote is not null)
+            blockers.Add(ApplyBlocker.GlobalNotSupportedByRemote);
+        else if (plan.TouchesGlobal && !options.ConfirmGlobal)
             blockers.Add(ApplyBlocker.GlobalNotConfirmed);
         return blockers;
     }

@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddSingleton(sp => new ArmClient(sp.GetRequiredService<TokenCredential>()));
         services.AddSingleton<IResourceDiscovery, ResourceGraphDiscovery>();
         services.AddSingleton<IConfigStore>(sp => new AppConfigStore(sp.GetRequiredService<TokenCredential>()));
+        services.AddSingleton<IAppSettingsStore>(sp => new ArmAppSettingsStore(sp.GetRequiredService<ArmClient>()));
         services.AddSingleton<ISetupService, SetupService>();
         services.AddSingleton<IUserSettingsService, UserSettingsService>();
         services.AddSingleton<IProjectSettingsService, ProjectSettingsService>();

@@ -1,6 +1,7 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Conventions;
 using AzCfg.Core.Manifest;
+using AzCfg.Core.Migration;
 using AzCfg.Core.Model;
 using AzCfg.Core.Security;
 using AzCfg.Core.Sync;
@@ -27,7 +28,8 @@ public sealed class HealthService(
     ITrackedSettingsReader trackedSettings,
     IProjectManifestStore manifests,
     IProjectSourceProbe? sources = null,
-    ILogger<HealthService>? logger = null) : IHealthService
+    ILogger<HealthService>? logger = null,
+    IMigrationService? migration = null) : IHealthService
 {
     private const string GitIgnoreFix = "azcfg config set gitignoreLocalFiles true";
     private const string UpdateFix = "dotnet tool update --global AzCfg";
@@ -74,6 +76,7 @@ public sealed class HealthService(
             await CheckTargetsAsync(binding, findings, ct);
             await CheckConventionsAsync(binding, findings, ct);
             await CheckRemoteAsync(binding, reachable, findings, ct);
+            await CheckAppSettingsRemotesAsync(binding, reachable, findings, ct);
             await CheckBindingAsync(binding, environments, reachable, findings, ct);
         }
 
@@ -373,6 +376,54 @@ public sealed class HealthService(
                     string.Join(", ", missing.MissingIn),
                     missing.Key,
                     FixMissing(missing, filtered)));
+            }
+        }
+    }
+
+    /// <summary>
+    /// App Settings remotes of the active environment (ADR 0014, amendment 2, rule 8; needs <c>migration</c>): per bound remote one
+    /// <see cref="HealthCheckKind.MigrationCandidate"/> (Info, count of settings that could move) and one
+    /// <see cref="HealthCheckKind.RemoteDrift"/> (Warning) per key; a failed read is an access failure like <see cref="CheckEnvironmentAsync"/>.
+    /// Keys and names only, never values.
+    /// </summary>
+    private async Task CheckAppSettingsRemotesAsync(ProjectBinding binding, IReadOnlyList<ConfigEnvironment> reachable, List<HealthFinding> findings, CancellationToken ct)
+    {
+        if (migration is null || binding.Remotes is not { Count: > 0 } remotes
+            || reachable.FirstOrDefault(e => string.Equals(e.Name, binding.ActiveEnvironment, StringComparison.OrdinalIgnoreCase)) is not { } env)
+        {
+            return;
+        }
+
+        foreach (var remote in remotes.Where(r => r.LocationByEnvironment.Keys.Any(k => string.Equals(k, env.Name, StringComparison.OrdinalIgnoreCase))))
+        {
+            try
+            {
+                var proposal = await migration.ProposeAsync([binding with { Remotes = [remote] }], env, ct);
+                var movable = proposal.Items.Count(i => i.Classification is MigrationClassification.MoveToService or MigrationClassification.GlobalCandidate);
+                if (movable > 0)
+                {
+                    findings.Add(new(
+                        HealthCheckKind.MigrationCandidate,
+                        HealthSeverity.Info,
+                        $"{movable} setting(s) in the App Settings of '{remote.Name}' could move to App Configuration.",
+                        env.Name,
+                        Fix: $"azcfg diff {env.Name}@{remote.Name} {env.Name}"));
+                }
+
+                foreach (var item in proposal.Items.Where(i => i.Classification == MigrationClassification.Drift))
+                {
+                    findings.Add(new(
+                        HealthCheckKind.RemoteDrift,
+                        HealthSeverity.Warning,
+                        $"'{item.Key}' differs between App Configuration and the App Settings of '{remote.Name}' in '{env.Name}'.",
+                        env.Name,
+                        item.Key));
+                }
+            }
+            catch (Exception ex) when (Handled(ex, ct, "app settings read"))
+            {
+                var failure = classifier.Classify(ex);
+                findings.Add(new(HealthCheckKind.EnvironmentAccess, HealthSeverity.Error, $"App Settings of remote '{remote.Name}' in '{env.Name}' could not be read ({failure.Reason}).", $"{env.Name}@{remote.Name}"));
             }
         }
     }
