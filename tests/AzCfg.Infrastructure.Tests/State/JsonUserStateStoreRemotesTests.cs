@@ -65,20 +65,22 @@ public sealed class JsonUserStateStoreRemotesTests : IDisposable
     [Fact]
     public async Task ProjectsJson_WithoutRemotes_StillLoads()
     {
-        Directory.CreateDirectory(_root);
-        var json = """
-            {
-              "C:\\repos\\svc": {
-                "RepoPath": "C:\\repos\\svc",
-                "Service": "orders",
-                "ValuesTarget": { "Kind": "AppSettingsLocal", "ProjectPath": "C:\\repos\\svc\\Api\\Api.csproj", "Format": "NestedJson" },
-                "SecretsTarget": { "Kind": "LocalSettings", "ProjectPath": "C:\\repos\\svc\\Fn\\Fn.csproj", "Format": "FlatDictionary" },
-                "VaultByEnvironment": { "dev": "https://kv-dev.vault.azure.net/" },
-                "ActiveEnvironment": "dev"
-              }
-            }
-            """;
-        await File.WriteAllTextAsync(Path.Combine(_root, "projects.json"), json);
+        // Save through the store (its key normalization is platform-specific), then drop "Remotes" like a 0.9.0 file.
+        await _store.SaveBindingAsync(new ProjectBinding(
+            Repo, "orders",
+            new LocalTargetBinding(LocalTargetKind.AppSettingsLocal, Repo + "/Api/Api.csproj", LocalFileFormat.NestedJson),
+            new LocalTargetBinding(LocalTargetKind.LocalSettings, Repo + "/Fn/Fn.csproj", LocalFileFormat.FlatDictionary),
+            new Dictionary<string, Uri> { ["dev"] = new("https://kv-dev.vault.azure.net/") },
+            "dev"), CancellationToken.None);
+        var path = Path.Combine(_root, "projects.json");
+        var root = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
+        foreach (var (_, node) in root)
+        {
+            node!.AsObject().Remove("Remotes");
+        }
+
+        Assert.DoesNotContain("Remotes", root.ToJsonString(), StringComparison.Ordinal);
+        await File.WriteAllTextAsync(path, root.ToJsonString());
 
         var loaded = await _store.LoadBindingAsync(Repo, CancellationToken.None);
 
