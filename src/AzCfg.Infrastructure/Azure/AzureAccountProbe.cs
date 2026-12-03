@@ -26,7 +26,7 @@ public sealed class AzureAccountProbe(TokenCredential credential) : IAzureAccoun
         {
             // Type names only: exception messages of credential chains can be long and may carry environment details.
             return new(false, null, ex is AuthenticationFailedException or CredentialUnavailableException
-                ? "no Azure credential available (run 'az login')"
+                ? "no Azure credential available (sign in in the browser and retry)"
                 : ex.GetType().Name);
         }
     }

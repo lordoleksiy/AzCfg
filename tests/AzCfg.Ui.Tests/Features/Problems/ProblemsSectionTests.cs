@@ -94,12 +94,12 @@ public sealed class ProblemsSectionTests : ProblemsContext
     [Fact]
     public void Click_CopyFix_WritesTheCommandToTheClipboard()
     {
-        Problems.Rows.Add(Row(HealthSeverity.Error, HealthCheckKind.AzureSignIn, "Not signed in to Azure.", fix: "az login"));
+        Problems.Rows.Add(Row(HealthSeverity.Error, HealthCheckKind.AzureSignIn, "Not signed in to Azure.", fix: "azcfg status"));
         var cut = Render<ProblemsSection>();
 
         Click(cut, "Copy fix");
 
-        cut.WaitForAssertion(() => Assert.Contains(JSInterop.Invocations, i => i.Identifier == "navigator.clipboard.writeText" && i.Arguments[0] as string == "az login"));
+        cut.WaitForAssertion(() => Assert.Contains(JSInterop.Invocations, i => i.Identifier == "navigator.clipboard.writeText" && i.Arguments[0] as string == "azcfg status"));
     }
 
     [Fact]

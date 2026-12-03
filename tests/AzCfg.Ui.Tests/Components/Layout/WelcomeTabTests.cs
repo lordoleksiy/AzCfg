@@ -22,11 +22,11 @@ public sealed class WelcomeTabTests : WorkbenchContext
     }
 
     [Fact]
-    public void Render_AuthRequired_ShowsAzLoginHintAndRetry()
+    public void Render_AuthRequired_ShowsSignInHintAndRetry()
     {
         Status.SetState(ConnectionState.AuthRequired);
         var cut = Render<WelcomeTab>(p => p.Add(w => w.Tab, Tab));
-        Assert.Contains("az login", cut.Markup);
+        Assert.Contains("sign in", cut.Markup);
         cut.FindAll("fluent-button").First(b => b.TextContent.Trim() == "Retry").Click();
         Assert.Contains("Check Azure account", Runner.Titles);
     }

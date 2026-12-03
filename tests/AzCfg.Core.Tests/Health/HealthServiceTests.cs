@@ -119,7 +119,7 @@ public sealed class HealthServiceTests
         var finding = Assert.Single(report.Findings);
         Assert.Equal(HealthCheckKind.AzureSignIn, finding.Kind);
         Assert.Equal(HealthSeverity.Error, finding.Severity);
-        Assert.Equal("az login", finding.Fix);
+        Assert.Equal("azcfg status", finding.Fix);
         Assert.All(report.Environments, e => Assert.False(e.Reachable));
         Assert.Empty(rig.KeyVault.ExistsCalls);
         Assert.True(report.HasErrors);

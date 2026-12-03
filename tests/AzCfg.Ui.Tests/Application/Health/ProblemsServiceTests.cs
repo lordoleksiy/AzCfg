@@ -13,7 +13,7 @@ public sealed class ProblemsServiceTests
         var health = new StubHealth(
             new HealthFinding(HealthCheckKind.KeyMissingInEnvironments, HealthSeverity.Warning, "Key 'A' is missing in prod.", "prod", "A", "azcfg promote dev prod"),
             new HealthFinding(HealthCheckKind.DeadSecretReference, HealthSeverity.Error, "Secret of 'B' does not exist.", "dev", "B", "azcfg edit --env dev"),
-            new HealthFinding(HealthCheckKind.AzureSignIn, HealthSeverity.Error, "Not signed in.", Fix: "az login"));
+            new HealthFinding(HealthCheckKind.AzureSignIn, HealthSeverity.Error, "Not signed in.", Fix: "azcfg status"));
 
         var report = await Service(health).CheckAsync("C:/repo", default);
 

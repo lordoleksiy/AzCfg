@@ -7,7 +7,7 @@
 @if (AzureStatus.Account.State == ConnectionState.AuthRequired)
 {
     <FluentMessageBar Intent="MessageBarIntent.Warning" Layout="MessageBarLayout.SingleLine" AllowDismiss="false">
-        <ChildContent>Azure sign-in required: run <code>az login</code>, then Retry.</ChildContent>
+        <ChildContent>Azure sign-in required: click Retry and sign in in the browser window that opens.</ChildContent>
         <ActionsTemplate>
             <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="RetryAsync">Retry</FluentButton>
         </ActionsTemplate>

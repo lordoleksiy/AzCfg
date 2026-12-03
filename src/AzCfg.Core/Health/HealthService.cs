@@ -45,7 +45,7 @@ public sealed class HealthService(
         var who = await ProbeAccountAsync(ct);
         if (!who.SignedIn)
         {
-            findings.Add(new(HealthCheckKind.AzureSignIn, HealthSeverity.Error, $"Not signed in to Azure{Suffix(who.Error)}.", Fix: "az login"));
+            findings.Add(new(HealthCheckKind.AzureSignIn, HealthSeverity.Error, $"Not signed in to Azure{Suffix(who.Error)}.", Fix: "azcfg status"));
             if (binding is not null)
             {
                 // Local checks need no Azure access.

@@ -21,7 +21,11 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddAzCfg(this IServiceCollection services)
     {
-        services.AddSingleton<TokenCredential>(_ => new DefaultAzureCredential());
+        services.AddSingleton<TokenCredential>(_ => new DefaultAzureCredential(new DefaultAzureCredentialOptions
+        {
+            ExcludeAzureCliCredential = true,
+            ExcludeInteractiveBrowserCredential = false,
+        }));
         services.AddSingleton<IProjectDetector, CsprojDetector>();
         services.AddSingleton<IProjectSourceProbe, ProjectSourceProbe>();
         services.AddSingleton<IWorkspaceScanner, WorkspaceScanner>();

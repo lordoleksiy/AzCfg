@@ -282,8 +282,8 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
   migration, RemoteDrift → Compare.
 
 ### 2.8 Key flows
-1. **First run (no profile):** Welcome tab shows a 3-step checklist (rows, not cards): ① Azure sign-in (state; "Run
-   `az login`, then Retry") ② Set up environments [Set up…] ③ Open a folder [Open…]. Environment wizard
+1. **First run (no profile):** Welcome tab shows a 3-step checklist (rows, not cards): ① Azure sign-in (state; "Click Retry
+   to sign in") ② Set up environments [Set up…] ③ Open a folder [Open…]. Environment wizard
    (`FluentWizard`): mode → discovered stores table (name guessed, protected guessed, label options in label mode, Add
    manually) → review → Save.
 2. **Open folder:** dialog with path input (completion), folder list (".NET" marker on folders with
@@ -302,8 +302,8 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
 ### 2.9 Notifications, status, errors, states
 - **Toasts** (`INotificationService`): success/info 5 s, warning 8 s, error until closed; at most 3 visible.
 - **Message bars** (`FluentMessageBar`) inline for view-blocking errors with [Retry] and [Copy details] (exception type
-  + message — Core never puts values into messages). Auth required → workbench-level bar "Azure sign-in required: run
-  `az login`, then Retry".
+  + message — Core never puts values into messages). Auth required → workbench-level bar "Azure sign-in required: click Retry and sign in
+  in the browser window that opens".
 - **Status bar:** account (state dot) │ selected project sync summary (click → Sync) │ running operation (spinner +
   title; click → popover with the last 20 outcomes) │ DEMO badge │ `Ctrl+K` hint.
 - **Loading:** skeleton rows in grids, spinner inside buttons, indeterminate progress bar under the project header.
