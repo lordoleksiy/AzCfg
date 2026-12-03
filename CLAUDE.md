@@ -91,7 +91,9 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
   0014 editable project settings `config project.*`; remote providers / App Service settings deferred to stage 11, amendment 2: App Service / Function App remotes and migration (0.10.0),
   0016 UI distribution: `azcfg ui` launcher in the CLI tool, Web SDK + static web assets, pack smoke in CI,
   0017 values in tracked `appsettings*.json` (values-only `AppSettings` target, managed keys, in-place patch), layers,
-  target conventions)
+  target conventions,
+  0018 secrets on push: new user-secrets keys → Key Vault, `@kv` references to existing secrets, explicit global deletes,
+  duplicate local keys, one local secrecy rule)
 
 ## Skills
 - `/feature` — one task → branch from `origin/master` → tests → code → PR into `master`
