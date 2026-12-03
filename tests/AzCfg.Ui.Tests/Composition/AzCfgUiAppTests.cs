@@ -8,6 +8,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AzCfg.Ui.Tests.Composition;
 
+/// <summary>
+/// Builds the real (non-demo) app, whose user state is the real default root: it may create <c>fingerprint.key</c> there.
+/// It shares the "Demo" collection so it never runs while <c>DemoSeedTests</c> checks that root is left untouched.
+/// </summary>
+[Collection("Demo")]
 public sealed class AzCfgUiAppTests
 {
     private sealed class FakeBindingFlow : IBindingFlow
