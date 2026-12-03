@@ -16,6 +16,12 @@ public interface IDraftService
     /// </summary>
     RemoteDraft SetSecretValue(RemoteDraft draft, DraftKey key, SecretString value);
 
+    /// <summary>
+    /// <c>{"@kv": "name"}</c> without a value: points the key at an existing secret (ADR 0018 D2; Core checks that it exists when
+    /// the draft is planned). Drops a pending secret value of the key.
+    /// </summary>
+    RemoteDraft SetSecretReference(RemoteDraft draft, DraftKey key, string secretName);
+
     /// <summary>The plain value becomes the secret value.</summary>
     RemoteDraft MoveToKeyVault(RemoteDraft draft, DraftKey key);
 

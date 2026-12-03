@@ -48,7 +48,7 @@ internal sealed class ConfigurationService(ISyncService sync, LocalTargetAccess 
     {
         var scope = remote?.Scope ?? diff?.Base?.Scope ?? local?.Value.Scope ?? ConfigScope.Service;
         var ignored = IgnoreRules.IsIgnored(binding.Ignore, key, scope);
-        var secret = SecretPolicy.IsSecret(diff, remote, local?.Source, binding);
+        var secret = SecretPolicy.IsSecret(key, diff, remote, local?.Source, binding);
         return new(key, ignored ? null : diff?.Kind, secret, ignored, LocalCell(local, secret), remote is null ? null : RemoteCell(remote, shadowed));
     }
 

@@ -1,4 +1,5 @@
 using AzCfg.Core.Model;
+using AzCfg.Core.Security;
 using AzCfg.Core.Sync;
 
 namespace AzCfg.Ui.Application.Security;
@@ -11,11 +12,12 @@ public static class SecretPolicy
     /// <summary>
     /// AD-6 (3): <c>true</c> when the diff's Remote/Base value is <see cref="StateValue.Secret"/>, or <paramref name="remote"/>
     /// is a <see cref="ConfigValue.KeyVaultRef"/>/<see cref="ConfigValue.ResolvedSecret"/>, or <paramref name="localSource"/>
-    /// == <c>binding.SecretsTarget</c> while <c>binding.SecretsTarget</c> != <c>binding.ValuesTarget</c>.
+    /// is masked by <see cref="LocalSecrecy.IsMasked"/> (the separate secrets target, or a secret-like key of a shared target;
+    /// ADR 0018 D5).
     /// </summary>
-    public static bool IsSecret(DiffItem? diff, ConfigEntry? remote, LocalTargetBinding? localSource, ProjectBinding binding) =>
+    public static bool IsSecret(string key, DiffItem? diff, ConfigEntry? remote, LocalTargetBinding? localSource, ProjectBinding binding) =>
         diff?.Remote?.Value is StateValue.Secret
         || diff?.Base?.Value is StateValue.Secret
         || remote?.Value is ConfigValue.KeyVaultRef or ConfigValue.ResolvedSecret
-        || (localSource is not null && localSource == binding.SecretsTarget && binding.SecretsTarget != binding.ValuesTarget);
+        || LocalSecrecy.IsMasked(key, localSource, binding);
 }

@@ -31,6 +31,9 @@ public sealed class BrowseEditor(
     public Task<bool> SetSecretAsync(ProjectSession session, ConfigurationView view, DraftKey key, SecretString value, CancellationToken ct = default) =>
         EditAsync(session, view, d => drafts.SetSecretValue(d, key, value), ct);
 
+    public Task<bool> SetReferenceAsync(ProjectSession session, ConfigurationView view, DraftKey key, string secretName, CancellationToken ct = default) =>
+        EditAsync(session, view, d => drafts.SetSecretReference(d, key, secretName), ct);
+
     public Task<bool> MoveToKeyVaultAsync(ProjectSession session, ConfigurationView view, DraftKey key, CancellationToken ct = default) =>
         EditAsync(session, view, d => drafts.MoveToKeyVault(d, key), ct);
 

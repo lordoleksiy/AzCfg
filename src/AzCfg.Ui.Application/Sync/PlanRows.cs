@@ -26,7 +26,7 @@ public static class PlanRows
     private static ChangeRow Change(ProjectBinding binding, Change change)
     {
         var entry = change.After ?? change.Before;
-        var isSecret = change.Kind == ChangeKind.CreateSecret || SecretPolicy.IsSecret(null, entry, null, binding);
+        var isSecret = change.Kind == ChangeKind.CreateSecret || SecretPolicy.IsSecret(entry?.Key ?? string.Empty, null, entry, null, binding);
         return new(
             entry?.Key ?? change.SecretName ?? string.Empty,
             change.Kind,
@@ -35,7 +35,8 @@ public static class PlanRows
             PlainOf(change.Before),
             PlainOf(change.After),
             isSecret ? change.SecretName ?? SecretNameOf(entry) : null,
-            change.Kind == ChangeKind.CreateSecret && change.After is null);
+            change.Kind == ChangeKind.CreateSecret && change.After is null,
+            change.Kind is ChangeKind.Add or ChangeKind.Update && change.After?.Value is ConfigValue.KeyVaultRef);
     }
 
     private static ConflictRow Conflict(Conflict conflict)
@@ -52,7 +53,7 @@ public static class PlanRows
 
     private static PullRow PullRow(ProjectBinding binding, DiffItem item)
     {
-        var isSecret = SecretPolicy.IsSecret(item, null, null, binding);
+        var isSecret = SecretPolicy.IsSecret(item.Key, item, null, null, binding);
         return new(item.Key, item.Kind, isSecret, isSecret ? null : PlainOf(item.Local), isSecret ? null : PlainOf(item.Remote));
     }
 
