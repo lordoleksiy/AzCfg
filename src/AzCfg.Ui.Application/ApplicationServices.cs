@@ -3,6 +3,7 @@ using AzCfg.Ui.Application.Environments;
 using AzCfg.Ui.Application.Health;
 using AzCfg.Ui.Application.Layout;
 using AzCfg.Ui.Application.Operations;
+using AzCfg.Ui.Application.Remotes;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Sync;
 using AzCfg.Ui.Application.Workspace;
@@ -20,6 +21,7 @@ public static class ApplicationServices
             .AddEnvironmentServices()
             .AddConfigurationServices()
             .AddSyncServices()
+            .AddRemoteServices()
             .AddHealthServices()
             .AddLayoutServices()
             .AddScoped<WorkspaceState>()

@@ -10,5 +10,7 @@ internal sealed class StubMigrationService : IMigrationService
 {
     public Task<MigrationProposal> ProposeAsync(IReadOnlyList<ProjectBinding> bindings, ConfigEnvironment env, CancellationToken ct) => throw new NotSupportedException();
 
+    public Task<SyncPlan> PlanCopyAsync(ProjectBinding binding, ConfigEnvironment appEnv, ConfigEnvironment appConfigurationEnv, IReadOnlyCollection<string> keyPatterns, bool global, CancellationToken ct) => throw new NotSupportedException();
+
     public Task<SyncPlan> PlanRemoveMigratedAsync(ProjectBinding binding, ConfigEnvironment appEnv, ConfigEnvironment appConfigurationEnv, IReadOnlyCollection<string>? keyPatterns, CancellationToken ct) => throw new NotSupportedException();
 }

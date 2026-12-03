@@ -113,4 +113,59 @@ public sealed class MigrationServiceTests
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.PlanRemoveMigratedAsync(Binding("api"), Env, Env, null, Ct));
     }
+
+    [Fact]
+    public async Task PlanCopyAsync_AddsSelectedKeysNotYetInAppConfiguration_PlainAndKeyVaultRef()
+    {
+        var settings = new FakeAppSettingsStore();
+        settings.Set(ApiId, null, new Dictionary<string, string>
+        {
+            ["Same"] = "1",
+            ["Fresh__Url"] = "f",
+            ["Bus"] = "@Microsoft.KeyVault(SecretUri=https://kv.vault.azure.net/secrets/bus)",
+            ["Skip"] = "s",
+            ["Trigger__C"] = "t",
+        });
+        var service = new MigrationService(new FakeConfigStore([], new() { ["dev"] = [Plain("Same", "1")] }), [new AppServiceSettingsProvider(settings)]);
+        var binding = Binding("api", Remote("api", ApiId, "Trigger:*"));
+        var appEnv = Env with { Remote = new BoundRemote("api", new(RemoteKind.AppServiceSettings, ApiId), ["Trigger:*"]) };
+
+        var plan = await service.PlanCopyAsync(binding, appEnv, Env, ["Same", "Fresh:*", "Bus", "Trigger:*"], global: false, Ct);
+
+        Assert.Equal(Env, plan.Environment);
+        Assert.False(plan.TouchesGlobal);
+        Assert.Empty(plan.Conflicts);
+        Assert.Equal(
+            [
+                new Change(ChangeKind.Add, null, new ConfigEntry("Bus", ConfigScope.Service, new ConfigValue.KeyVaultRef(new Uri("https://kv.vault.azure.net/secrets/bus")))),
+                new Change(ChangeKind.Add, null, Plain("Fresh:Url", "f")),
+            ],
+            plan.Changes);
+    }
+
+    [Fact]
+    public async Task PlanCopyAsync_Global_AddsGlobalEntriesWithWriteLabel_AndTouchesGlobal()
+    {
+        var (service, _) = Create([Plain("Fresh", "old", ConfigScope.Global)]);
+        var binding = Binding("api", Remote("api", ApiId));
+        var appEnv = Env with { Remote = new BoundRemote("api", new(RemoteKind.AppServiceSettings, ApiId)) };
+        var target = Env with { WriteLabel = "dev" };
+
+        var plan = await service.PlanCopyAsync(binding, appEnv, target, ["Fresh", "Diff"], global: true, Ct);
+
+        var change = Assert.Single(plan.Changes);
+        Assert.Equal(new Change(ChangeKind.Add, null, new ConfigEntry("Diff", ConfigScope.Global, new ConfigValue.Plain("new"), Label: "dev")), change);
+        Assert.True(plan.TouchesGlobal);
+    }
+
+    [Fact]
+    public async Task PlanCopyAsync_WrongDirection_Throws()
+    {
+        var (service, _) = Create([]);
+        var binding = Binding("api", Remote("api", ApiId));
+        var appEnv = Env with { Remote = new BoundRemote("api", new(RemoteKind.AppServiceSettings, ApiId)) };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.PlanCopyAsync(binding, Env, Env, ["A"], false, Ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.PlanCopyAsync(binding, appEnv, appEnv, ["A"], false, Ct));
+    }
 }

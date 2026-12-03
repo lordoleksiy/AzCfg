@@ -140,4 +140,35 @@ public sealed class ProjectSessionTests
         session.SetSourceFilter(null);
         Assert.Null(session.SourceFilter);
     }
+
+    [Fact]
+    public void SetRemote_DifferentRemote_ClearsCachesKeepsDrafts()
+    {
+        var session = new ProjectSession("p");
+        session.SetEnvironment("dev");
+        session.SetView(View());
+        session.SetComparison(new CompareSide.Local(), new CompareSide.Environment(Dev), Comparison());
+        session.SetDraft("dev", Draft(), 2);
+
+        session.SetRemote("func");
+
+        Assert.Equal("func", session.SelectedRemote);
+        Assert.Null(session.View);
+        Assert.Null(session.Comparison);
+        Assert.Null(session.Summary);
+        Assert.Equal(2, session.PendingCount("dev"));
+    }
+
+    [Fact]
+    public void SetRemote_SameRemoteIgnoringCase_KeepsView()
+    {
+        var session = new ProjectSession("p");
+        session.SetRemote("func");
+        session.SetView(View());
+
+        session.SetRemote("FUNC");
+
+        Assert.NotNull(session.View);
+        Assert.Null(new ProjectSession("q").SelectedRemote);
+    }
 }

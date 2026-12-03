@@ -43,6 +43,32 @@ public sealed class MigrationService(IConfigStore store, IEnumerable<IRemoteConf
         return MigrationPlanner.Plan(new(env.Name, apps, appConfiguration, [.. _providers.SelectMany(p => p.PlatformIgnore).Distinct(StringComparer.OrdinalIgnoreCase)]));
     }
 
+    public async Task<SyncPlan> PlanCopyAsync(ProjectBinding binding, ConfigEnvironment appEnv, ConfigEnvironment appConfigurationEnv, IReadOnlyCollection<string> keyPatterns, bool global, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(binding);
+        ArgumentNullException.ThrowIfNull(appEnv);
+        ArgumentNullException.ThrowIfNull(appConfigurationEnv);
+        ArgumentNullException.ThrowIfNull(keyPatterns);
+        if (appEnv.Remote is not { } remote || appConfigurationEnv.Remote is not null)
+        {
+            throw new ArgumentException("Migration copies from an app (env@remote) into App Configuration (env).", nameof(appEnv));
+        }
+
+        var scope = global ? ConfigScope.Global : ConfigScope.Service;
+        var existing = LabelSelector.Select(await store.ReadAsync(appConfigurationEnv, binding.Service, ct).ToListAsync(ct), appConfigurationEnv).Entries
+            .Where(e => e.Scope == scope).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
+        IReadOnlyList<string> patterns = [.. keyPatterns];
+        var settings = await ProviderFor(remote.Location).ReadAsync(remote.Location, binding.Service, remote.Keep, ct).ToListAsync(ct);
+        List<Change> changes =
+        [
+            .. settings
+                .Where(e => !existing.Contains(e.Key) && KeySelector.IsSelected(patterns, e.Key, ConfigScope.Service))
+                .OrderBy(e => e.Key, StringComparer.Ordinal)
+                .Select(e => new Change(ChangeKind.Add, null, new ConfigEntry(e.Key, scope, e.Value, Label: appConfigurationEnv.WriteLabel))),
+        ];
+        return new SyncPlan(binding, appConfigurationEnv, changes, [], false, global && changes.Count > 0);
+    }
+
     public async Task<SyncPlan> PlanRemoveMigratedAsync(ProjectBinding binding, ConfigEnvironment appEnv, ConfigEnvironment appConfigurationEnv, IReadOnlyCollection<string>? keyPatterns, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(binding);
