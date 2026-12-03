@@ -21,17 +21,20 @@ document); multi-root workspaces; user-configurable convention profiles (ADR 001
 or code to classify settings. Manifest v2 / key layout / team environments stay in `docs/backlog.md`.
 
 ## How to run a session (every session)
-One session = one orchestrator run = one release. Use `/issue-orchestrator` with the session section below as the issue.
+One session = one orchestrator run = one release = **one PR into `master`**, merged only by the owner (the
+orchestrator never merges). Use `/issue-orchestrator` with the session section below as the issue.
 1. **Start:** `git fetch`; read this file, the docs listed under *Read first*, `docs/ui-components.md` before UI code.
-2. **Step 0 — contract (orchestrator, one PR):** the ADR (or amendment) and the shared Core types the agents build on
-   (records, enums, port signatures, `ProjectSession`/state members the UI agents share), TDD, merged into `master` first.
+2. **Step 0 — contract (orchestrator):** the ADR (or amendment) and the shared Core types the agents build on
+   (records, enums, port signatures, `ProjectSession`/state members the UI agents share), TDD, committed and pushed on
+   the session's integration branch `feature/<session>-<slug>` (from `origin/master`).
 3. **Agents (2–3, parallel worktrees):** one per agent row, each `feature/<session><letter>-<slug>` from
-   `origin/master` → tests → code → PR into `master`. Agents touch only their listed area; a needed change in another
+   the integration branch → tests → code → commit (no push, no PR). Agents touch only their listed area; a needed change in another
    agent's area goes back to the orchestrator.
-4. **Integration (orchestrator):** merge the PRs, `dotnet build AzCfg.slnx` + `dotnet test AzCfg.slnx`, the session's
+4. **Integration (orchestrator):** merge the agent branches into the integration branch, `dotnet build AzCfg.slnx` + `dotnet test AzCfg.slnx`, the session's
    scenario test (`/cli-scenario-test`), and `azcfg ui --demo` in the browser pane for UI changes (screens from *Done when*).
-5. **Release PR:** `<Version>` + `<PackageReleaseNotes>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`, `CHANGELOG.md`, README
-   (user-visible usage), `docs/architecture.md` / `docs/ui-mvp-plan.md` sections the session changed. Merging publishes.
+5. **Release (same branch):** `<Version>` + `<PackageReleaseNotes>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`, `CHANGELOG.md`, README
+   (user-visible usage), `docs/architecture.md` / `docs/ui-mvp-plan.md` sections the session changed. Then the one PR into `master` with a
+   short description; the owner merges it, which publishes.
 6. **Hand-off:** in this file set the session to *done (PR #…)*, move **Next action** to the next session, delete the
    finished session's section (history is in git), note anything deferred under the next session's *Carried over*.
    The owner smokes the published package (same checklist shape as S0) before the next session starts.
