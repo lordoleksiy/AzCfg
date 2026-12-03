@@ -24,6 +24,7 @@ public sealed class InMemoryCompositionTests
         var provider = Provider(_world);
 
         Assert.Same(_world.AppConfig, provider.GetService(typeof(IConfigStore)));
+        Assert.Same(_world.AppSettings, provider.GetService(typeof(IAppSettingsStore)));
         Assert.Same(_world.Secrets, provider.GetService(typeof(ISecretStore)));
         Assert.Same(_world.State, provider.GetService(typeof(IUserStateStore)));
         Assert.Same(_world.Manifests, provider.GetService(typeof(IProjectManifestStore)));

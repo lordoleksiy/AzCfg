@@ -34,6 +34,17 @@ public sealed class ResourceGraphDiscoveryTests
         Assert.Empty(ResourceGraphDiscovery.MapRow(Row(json)).Tags);
 
     [Fact]
+    public void MapRow_App_UsesDefaultHostNameEndpoint()
+    {
+        var row = Row("""
+            {"id":"/subscriptions/s1/resourceGroups/rg1/providers/Microsoft.Web/sites/api","name":"api",
+             "endpoint":"https://api.azurewebsites.net","subscriptionId":"s1","resourceGroup":"rg1"}
+            """);
+
+        Assert.Equal(new Uri("https://api.azurewebsites.net"), ResourceGraphDiscovery.MapRow(row).Endpoint);
+    }
+
+    [Fact]
     public void MapRows_MapsEveryRowInOrder()
     {
         var rows = Row("""
