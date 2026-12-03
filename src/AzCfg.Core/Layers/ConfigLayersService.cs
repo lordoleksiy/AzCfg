@@ -37,7 +37,6 @@ public sealed class ConfigLayersService(IEnumerable<ILocalTarget> targets, IUser
 
             var index = layers.Count;
             layers.Add(new(kind, target.ResolvedFileName, isBound));
-            var shared = target == binding.SecretsTarget && target == binding.ValuesTarget;
             foreach (var value in await local.ReadAsync(target, ct))
             {
                 if (!keys.TryGetValue(value.Key, out var entry))
@@ -45,7 +44,7 @@ public sealed class ConfigLayersService(IEnumerable<ILocalTarget> targets, IUser
                     keys[value.Key] = entry = (value.Key, []);
                 }
 
-                entry.Values.Add(new(index, Normalize(value, secret || (shared && SecretLikeKey.IsSecretLike(value.Key)), azure)));
+                entry.Values.Add(new(index, Normalize(value, secret || LocalSecrecy.IsMasked(value.Key, target, binding), azure)));
             }
         }
 

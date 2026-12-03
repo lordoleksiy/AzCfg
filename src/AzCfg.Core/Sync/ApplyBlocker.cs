@@ -17,4 +17,7 @@ public enum ApplyBlocker
 
     /// <summary>The plan changes global keys on a remote without <c>RemoteCapabilities.ServiceScopes</c> (ADR 0014).</summary>
     GlobalNotSupportedByRemote,
+
+    /// <summary>A change of the plan touches a key that is in both local targets (<see cref="SyncWarningKind.DuplicateLocalKey"/>, ADR 0018 D4).</summary>
+    DuplicateLocalKey,
 }
