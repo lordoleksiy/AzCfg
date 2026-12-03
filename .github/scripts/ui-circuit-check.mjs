@@ -143,6 +143,25 @@ try {
     'Orders.Api in the workspace tree': `document.body.innerText.includes('Orders.Api')`,
   });
   await sleep(settleMs);
+
+  // A remote screen (ADR 0014 amendment 3): Orders.Functions › Sync › Migrate lists the demo Function App's settings.
+  await evaluate(`[...document.querySelectorAll('fluent-tree-item, [role=treeitem]')]
+    .filter(e => e.innerText.trim().startsWith('Orders.Functions'))
+    .sort((a, b) => a.innerText.length - b.innerText.length)[0]?.click()`);
+  await waitForPage('the Orders.Functions project tab', {
+    'Sync mode button': `[...document.querySelectorAll('.az-project-mode')].some(b => b.innerText.trim() === 'Sync')`,
+  });
+  await evaluate(`[...document.querySelectorAll('.az-project-mode')].find(b => b.innerText.trim() === 'Sync').click()`);
+  await waitForPage('the Migrate sub-view tab', {
+    'Migrate tab': `[...document.querySelectorAll('.az-sync-tab')].some(b => b.innerText.startsWith('Migrate'))`,
+  });
+  await evaluate(`[...document.querySelectorAll('.az-sync-tab')].find(b => b.innerText.startsWith('Migrate')).click()`);
+  await waitForPage('the migration groups of orders-func-dev', {
+    'Move to orders group': `/move to orders/i.test(document.body.innerText)`,
+    'Drift group': `document.body.innerText.toLowerCase().includes('drift (')`,
+  });
+  console.log('ui-circuit-check: Migrate view rendered the demo app settings');
+  await sleep(settleMs);
   if (errors.length === 0) console.log('ui-circuit-check: circuit is interactive, no browser errors');
 } catch (error) {
   failure = error.message;
