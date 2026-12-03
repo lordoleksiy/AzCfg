@@ -9,7 +9,7 @@ namespace AzCfg.Infrastructure.InMemory;
 public static class InMemoryServiceCollectionExtensions
 {
     /// <summary>
-    /// Call after <c>AddAzCfg()</c>: replaces <see cref="IConfigStore"/>, <see cref="ISecretStore"/>, <see cref="IUserStateStore"/>,
+    /// Call after <c>AddAzCfg()</c>: replaces <see cref="IConfigStore"/>, <see cref="IAppSettingsStore"/>, <see cref="ISecretStore"/>, <see cref="IUserStateStore"/>,
     /// <see cref="IProjectManifestStore"/>, <see cref="IResourceDiscovery"/>, <see cref="ITrackedSettingsReader"/> and
     /// <see cref="TokenCredential"/> with the <paramref name="world"/>'s instances,
     /// <see cref="IProjectDetector"/> when <see cref="InMemoryWorld.Detector"/> is set, and the <see cref="UserSecretsTarget"/>
@@ -20,6 +20,7 @@ public static class InMemoryServiceCollectionExtensions
     public static IServiceCollection AddAzCfgInMemory(this IServiceCollection services, InMemoryWorld world)
     {
         services.Replace(ServiceDescriptor.Singleton<IConfigStore>(world.AppConfig));
+        services.Replace(ServiceDescriptor.Singleton<IAppSettingsStore>(world.AppSettings));
         services.Replace(ServiceDescriptor.Singleton<ISecretStore>(world.Secrets));
         services.Replace(ServiceDescriptor.Singleton<IUserStateStore>(world.State));
         services.Replace(ServiceDescriptor.Singleton<IProjectManifestStore>(world.Manifests));

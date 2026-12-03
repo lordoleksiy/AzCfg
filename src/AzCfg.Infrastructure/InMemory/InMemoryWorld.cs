@@ -10,6 +10,9 @@ public sealed class InMemoryWorld
 
     public InMemorySecretStore Secrets { get; } = new();
 
+    /// <summary>App Settings of the apps added via <c>Discovery.AddApp</c> (<see cref="InMemoryAppSettingsStore.Seed"/> sets initial values).</summary>
+    public InMemoryAppSettingsStore AppSettings { get; } = new();
+
     public InMemoryUserStateStore State { get; } = new();
 
     public InMemoryProjectManifestStore Manifests { get; } = new();
