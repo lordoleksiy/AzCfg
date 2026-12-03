@@ -210,4 +210,41 @@ public sealed class DemoSeedTests
         Directory.Exists(root)
             ? [.. Directory.EnumerateFileSystemEntries(root, "*", SearchOption.AllDirectories).Order().Select(p => $"{p}|{File.GetLastWriteTimeUtc(p).Ticks}")]
             : [];
+
+    [Fact]
+    public async Task Full_Apps_TwoBoundOneDiscoverable_AndMigrationShowsEveryGroup()
+    {
+        await using var demo = await DemoApp.StartAsync("--demo");
+        var apps = await demo.Services.GetRequiredService<AzCfg.Core.Abstractions.IResourceDiscovery>().FindAppsAsync(CancellationToken.None);
+        Assert.Equal(["notify-func-dev", "orders-func-dev", "storefront-web-dev"], apps.Select(a => a.Name).Order());
+
+        var state = demo.World.State;
+        var functions = (await state.LoadBindingAsync(Path.Combine(demo.Location.Workspace, "src", "Orders.Functions"), CancellationToken.None))!;
+        var web = (await state.LoadBindingAsync(Path.Combine(demo.Location.Workspace, "src", "Storefront.Web"), CancellationToken.None))!;
+        var func = Assert.Single(functions.Remotes!);
+        Assert.Equal("func", func.Name);
+        Assert.Equal(["ServiceBus:*"], func.Keep);
+        Assert.EndsWith("/orders-func-dev", func.LocationByEnvironment["dev"].Address);
+        var webRemote = Assert.Single(web.Remotes!);
+        Assert.Equal("web", webRemote.Name);
+        Assert.EndsWith("/storefront-web-dev", webRemote.LocationByEnvironment["dev"].Address);
+        Assert.Null((await state.LoadBindingAsync(demo.OrdersApiFolder, CancellationToken.None))!.Remotes);
+
+        var view = await demo.Services.GetRequiredService<AzCfg.Ui.Application.Remotes.IMigrationWorkflowService>()
+            .LoadAsync([functions, web], await demo.EnvironmentAsync("dev"), CancellationToken.None);
+        var groups = view.Rows.Select(r => r.Classification).Distinct().Order().ToList();
+        Assert.Equal(Enum.GetValues<AzCfg.Core.Migration.MigrationClassification>().Order(), groups);
+        var reference = Assert.Single(view.Rows, r => r.IsSecret);
+        Assert.Equal("orders--Payments--WebhookSecret", reference.SecretName);
+        Assert.Contains(view.Rows, r => r is { Classification: AzCfg.Core.Migration.MigrationClassification.Keep, Key: "ServiceBus:Connection" });
+        Assert.All(view.Rows.Where(r => r.Classification == AzCfg.Core.Migration.MigrationClassification.GlobalCandidate), r => Assert.Equal("Observability:Sink", r.Key));
+    }
+
+    [Fact]
+    public async Task Empty_StillStartsAndOffersTheAppsWithoutBindings()
+    {
+        await using var demo = await DemoApp.StartAsync("--demo=empty");
+        Assert.Equal(3, (await demo.Services.GetRequiredService<AzCfg.Core.Abstractions.IResourceDiscovery>().FindAppsAsync(CancellationToken.None)).Count);
+        Assert.Null(await demo.World.State.LoadBindingAsync(Path.Combine(demo.Location.Workspace, "src", "Orders.Functions"), CancellationToken.None));
+    }
 }

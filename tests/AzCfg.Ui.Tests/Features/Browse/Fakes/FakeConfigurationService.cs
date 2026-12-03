@@ -23,7 +23,7 @@ internal sealed class FakeConfigurationService : IConfigurationService
 
     public async Task<ConfigurationView> LoadAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
     {
-        Loads.Add(env.Name);
+        Loads.Add(env.DisplayName);
         if (Gate is { } gate)
         {
             await gate.Task;
@@ -34,7 +34,7 @@ internal sealed class FakeConfigurationService : IConfigurationService
             throw failure;
         }
 
-        return new ConfigurationView(binding, env, !EnvironmentRules.IsActive(binding, env), Rows, Warnings, DateTimeOffset.UnixEpoch.AddSeconds(Loads.Count));
+        return new ConfigurationView(binding, env, env.Remote is not null || !EnvironmentRules.IsActive(binding, env), Rows, Warnings, DateTimeOffset.UnixEpoch.AddSeconds(Loads.Count));
     }
 
     public string ToJson(ConfigurationView view, ConfigSide side) => side == ConfigSide.Remote ? RemoteJson : LocalJson;

@@ -5,15 +5,18 @@ using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Environments;
 using AzCfg.Ui.Application.Layout;
 using AzCfg.Ui.Application.Operations;
+using AzCfg.Ui.Application.Remotes;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Sync;
 using AzCfg.Ui.Application.Workspace;
 using AzCfg.Ui.Features.Browse;
+using AzCfg.Ui.Features.Environments;
 using AzCfg.Ui.Features.Platform;
 using AzCfg.Ui.Features.Project;
 using AzCfg.Ui.Shared;
 using AzCfg.Ui.Tests.Components.KeyTree;
 using AzCfg.Ui.Tests.Features.Browse.Fakes;
+using AzCfg.Ui.Tests.Features.Project.Fakes;
 using AzCfg.Ui.Tests.Support;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,6 +39,8 @@ public abstract class BrowseContext : UiTestContext
         Services.AddSingleton<TimeProvider>(Time);
         Services.AddSingleton<IOperationRunner>(Runner);
         Services.AddSingleton<IConfigurationService>(Config);
+        Services.AddSingleton<IRemoteService>(Remotes);
+        Services.AddScoped<RemoteBindingFlow>();
         Services.AddSingleton<IDraftService>(Drafts);
         Services.AddSingleton<ILocalValuesService>(LocalValues);
         Services.AddSingleton<ISecretRevealService>(Reveal);
@@ -64,6 +69,8 @@ public abstract class BrowseContext : UiTestContext
     internal FakeOperationRunner Runner { get; } = new();
 
     internal FakeConfigurationService Config { get; } = new();
+
+    internal FakeRemoteService Remotes { get; } = new();
 
     internal RecordingDraftService Drafts { get; }
 

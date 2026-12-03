@@ -2,6 +2,7 @@ using AzCfg.Core.Model;
 using AzCfg.Core.Sync;
 using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Operations;
+using AzCfg.Ui.Application.Remotes;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Components.KeyTree;
 using Microsoft.AspNetCore.Components;
@@ -28,6 +29,8 @@ public sealed partial class CompareView : IDisposable
     private (ComparisonView View, bool DifferencesOnly, string? Text)? _modelSource;
 
     [Inject] private ICompareService CompareService { get; set; } = default!;
+
+    [Inject] private IRemoteService Remotes { get; set; } = default!;
 
     [Inject] private CompareCopier Copier { get; set; } = default!;
 
@@ -125,8 +128,7 @@ public sealed partial class CompareView : IDisposable
 
     private void Swap() => SetSides(Sides!.Value.Right, Sides!.Value.Left);
 
-    private CompareSide Parse(object? value) =>
-        Environments.FirstOrDefault(env => env.Name == value as string) is { } env ? new CompareSide.Environment(env) : new CompareSide.Local();
+    private CompareSide Parse(object? value) => CompareSides.Parse(Binding, Environments, Remotes, value as string);
 
     private async Task SetMatrix(bool on)
     {
@@ -137,7 +139,7 @@ public sealed partial class CompareView : IDisposable
     /// <summary>Copies the plain value of the row's left side into the draft of the right environment (FR-C5).</summary>
     private async Task CopyToRightAsync(CompareRow row)
     {
-        if (Binding is { } binding && Session.Comparison is { Right: CompareSide.Environment right } && row.Left is { IsSecret: false, Value: { } value, Scope: ConfigScope.Service }
+        if (Binding is { } binding && Session.Comparison is { Right: CompareSide.Environment { Env.Remote: null } right } && row.Left is { IsSecret: false, Value: { } value, Scope: ConfigScope.Service }
             && await Copier.CopyAsync(Session, binding, right.Env, row.Key, value, _cts.Token))
         {
             Session.Select(row.Key);

@@ -103,10 +103,10 @@
 @code {
     private RenderFragment Options(CompareSide side) =>
         @<text>
-            <option value="" selected="@(side is CompareSide.Local)">Local</option>
-            @foreach (var env in Environments)
+            @foreach (var option in Binding is { } binding ? CompareSides.Options(binding, Environments, Remotes) : [new CompareSide.Local()])
             {
-                <option value="@env.Name" selected="@(side is CompareSide.Environment e && e.Env.Name == env.Name)">@env.Name</option>
+                var name = CompareSides.Name(option);
+                <option value="@(option is CompareSide.Local ? string.Empty : name)" selected="@(CompareSides.Name(side) == name)">@name</option>
             }
         </text>;
 

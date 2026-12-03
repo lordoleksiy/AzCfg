@@ -1,3 +1,4 @@
+@using AzCfg.Ui.Features.Project
 <div class="az-settings">
     <h2 class="az-settings-title">Settings</h2>
 
@@ -72,6 +73,22 @@
         }
         else
         {
+            <div class="az-settings-remotes" aria-label="Apps">
+                @foreach (var remote in _project.Binding.Remotes ?? [])
+                {
+                    @foreach (var (env, location) in remote.LocationByEnvironment.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
+                    {
+                        <div class="az-settings-remote" data-remote="@remote.Name">
+                            <span class="az-mono">@remote.Name@@@env</span>
+                            <span class="az-mono" title="@location.Address">→ @RemoteLabels.AppName(location)</span>
+                            <button type="button" class="az-settings-link" aria-label="@($"Unbind {remote.Name} in {env}")" @onclick="() => RemoveAppAsync(remote.Name, env)">Remove</button>
+                        </div>
+                    }
+                }
+                <div>
+                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="AddAppAsync">Add App Service / Function App…</FluentButton>
+                </div>
+            </div>
             <table class="az-settings-table">
                 <tbody>
                     @foreach (var setting in _projectSettings)
