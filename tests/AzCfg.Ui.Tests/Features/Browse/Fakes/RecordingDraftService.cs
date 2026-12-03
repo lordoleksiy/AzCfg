@@ -29,6 +29,12 @@ internal sealed class RecordingDraftService(IDraftService inner) : IDraftService
         return inner.SetSecretValue(draft, key, value);
     }
 
+    public RemoteDraft SetSecretReference(RemoteDraft draft, DraftKey key, string secretName)
+    {
+        Calls.Add($"SetSecretReference {key.Scope}:{key.Key}={secretName}");
+        return inner.SetSecretReference(draft, key, secretName);
+    }
+
     public RemoteDraft MoveToKeyVault(RemoteDraft draft, DraftKey key)
     {
         Calls.Add($"MoveToKeyVault {key.Scope}:{key.Key}");

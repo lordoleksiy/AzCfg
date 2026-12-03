@@ -7,4 +7,5 @@ public enum ApplyBlock
     VaultChoiceRequired,
     EnvironmentNotConfirmed,
     GlobalNotConfirmed,
+    DuplicateLocalKey,
 }

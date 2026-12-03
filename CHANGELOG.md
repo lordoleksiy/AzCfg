@@ -6,6 +6,28 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+## [1.1.0]
+
+### Added
+- Push: a new key that exists only in user-secrets (a separate secrets target) is created as a Key Vault secret and added
+  to App Configuration as a Key Vault reference — its value never reaches App Configuration, plans, logs or `--json`
+  (ADR 0018). A key in user-secrets that is still a plain value in Azure stays plain with a `secretKeyStoredPlain` warning.
+- Edit JSON: `{ "@kv": "<name>" }` (or a full secret URI) without `"value"` references an **existing** secret; the
+  secret's existence is checked, a missing secret or vault fails the plan naming the key.
+- Deleting global keys: remove the key from `@global` in edit JSON, or `push --delete --key global:<Key>`; always with the
+  global confirmation. A local delete of a global key otherwise gives a `deleteSkipped` warning.
+- UI: Sync › Push marks new secrets and references with a Key Vault badge; Browse › Add key can add a Key Vault reference;
+  Browse › Delete works on global keys (with the global confirmation).
+
+### Fixed
+- A key present in both the values file and user-secrets no longer crashes `diff`, `status`, `plan`, `push` or `pull`: the
+  user-secrets copy is used, a `duplicateLocalKey` warning names both files, and pushing that key is refused until one copy
+  is removed (`--json`: only the new warning/blocker value, no new fields, same exit codes).
+- `{ "@kv": "<name>" }` for a key without a known secret is no longer silently dropped from the plan.
+- UI: Edit local / Remove local / Mark as global on an `appsettings.json` values target patch the file in place (comments
+  kept) instead of failing; Mark as global is not offered for `local.settings.json`; a secret-like key added only to
+  `local.settings.json` is masked in Browse as in Layers.
+
 ## [1.0.1]
 
 ### Fixed

@@ -13,7 +13,7 @@
                 @foreach (var row in Changes)
                 {
                     <tr>
-                        <td>@SyncText.Kind(row.Kind)</td>
+                        <td>@SyncText.Kind(row)</td>
                         <td class="az-mono">@row.Key</td>
                         <td>@(row.Scope == ConfigScope.Global ? "global" : "service")</td>
                     </tr>
@@ -50,7 +50,7 @@
     /// <summary>A warning shown above the summary (migration step 2: "Applying restarts the app").</summary>
     [Parameter] public string? Notice { get; set; }
 
-    private string Totals => string.Join(" · ", Changes.GroupBy(c => SyncText.Kind(c.Kind)).Select(g => $"{g.Count()} {g.Key}"));
+    private string Totals => string.Join(" · ", Changes.GroupBy(c => SyncText.Kind(c)).Select(g => $"{g.Count()} {g.Key}"));
 
     private async Task ApplyAsync()
     {

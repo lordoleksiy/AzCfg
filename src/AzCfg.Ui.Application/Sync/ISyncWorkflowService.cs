@@ -15,6 +15,12 @@ public interface ISyncWorkflowService
     /// </summary>
     Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, CancellationToken ct);
 
+    /// <summary>
+    /// As the overload above, plus the global keys whose local deletion the user checked (ADR 0018 D3): each becomes the pattern
+    /// <c>global:&lt;Key&gt;</c> of <see cref="PushSource.LocalFiles.DeleteGlobal"/>; without it the plan reports <c>DeleteSkipped</c>.
+    /// </summary>
+    Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, CancellationToken ct);
+
     /// <summary><c>PlanPushAsync(IDraftService.ToPushSource(draft))</c>; any env.</summary>
     Task<PushPreview> PreviewDraftAsync(RemoteDraft draft, CancellationToken ct);
 

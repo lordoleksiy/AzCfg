@@ -1,3 +1,4 @@
+using AzCfg.Core.Abstractions;
 using AzCfg.Core.Model;
 
 namespace AzCfg.Ui.Application.Configuration;
@@ -25,10 +26,7 @@ internal sealed class LocalValuesService(LocalTargetAccess access) : ILocalValue
     public async Task RemoveAsync(ProjectBinding binding, string key, CancellationToken ct)
     {
         var files = await ReadAsync(binding, ct);
-        foreach (var file in files.Where(f => f.Values.RemoveAll(v => v.Key == key) > 0))
-        {
-            await Write(file, ct);
-        }
+        await WriteAllAsync([.. files.Where(f => f.Values.RemoveAll(v => v.Key == key) > 0)], ct);
     }
 
     public async Task SetScopeAsync(ProjectBinding binding, string key, ConfigScope scope, CancellationToken ct)
@@ -37,7 +35,7 @@ internal sealed class LocalValuesService(LocalTargetAccess access) : ILocalValue
         var file = files.FirstOrDefault(f => f.Values.Exists(v => v.Key == key))
             ?? throw new InvalidOperationException($"Key '{key}' is not in a local target.");
         file.Values[file.Values.FindIndex(v => v.Key == key)] = file.Values.First(v => v.Key == key) with { Scope = scope };
-        await Write(file, ct);
+        await WriteAllAsync([file], ct);
     }
 
     private async Task SetAsync(ProjectBinding binding, string key, string value, bool toSecrets, CancellationToken ct)
@@ -57,10 +55,7 @@ internal sealed class LocalValuesService(LocalTargetAccess access) : ILocalValue
             destination.Values.Add(entry);
         }
 
-        foreach (var file in changed.Append(destination))
-        {
-            await Write(file, ct);
-        }
+        await WriteAllAsync([.. changed.Append(destination)], ct);
     }
 
     /// <summary>Values file first, secrets file last (the same single file when the targets are shared).</summary>
@@ -76,7 +71,41 @@ internal sealed class LocalValuesService(LocalTargetAccess access) : ILocalValue
         return files;
     }
 
-    private Task Write(TargetFile file, CancellationToken ct) => access.For(file.Target).WriteAsync(file.Target, file.Values, ct);
+    /// <summary>
+    /// Writes the changed files. A patchable target (ADR 0017 D4) is patched in place, only the touched keys, after every such
+    /// target passed <see cref="IPatchableLocalTarget.CheckPatchAsync"/> (its reason is the error); others are rewritten.
+    /// </summary>
+    private async Task WriteAllAsync(IReadOnlyList<TargetFile> files, CancellationToken ct)
+    {
+        foreach (var file in files.Where(f => access.For(f.Target) is IPatchableLocalTarget))
+        {
+            var check = await ((IPatchableLocalTarget)access.For(file.Target)).CheckPatchAsync(file.Target, ct);
+            if (!check.CanPatch)
+            {
+                throw new InvalidOperationException(check.Reason ?? $"{file.Target.ResolvedFileName} cannot be edited in place.");
+            }
+        }
 
-    private sealed record TargetFile(LocalTargetBinding Target, List<LocalValue> Values);
+        foreach (var file in files)
+        {
+            var target = access.For(file.Target);
+            if (target is IPatchableLocalTarget patchable)
+            {
+                await patchable.PatchAsync(file.Target, file.Patch(), ct);
+            }
+            else
+            {
+                await target.WriteAsync(file.Target, file.Values, ct);
+            }
+        }
+    }
+
+    private sealed record TargetFile(LocalTargetBinding Target, List<LocalValue> Values)
+    {
+        private readonly IReadOnlyList<LocalValue> _original = [.. Values];
+
+        public LocalPatch Patch() => new(
+            [.. Values.Where(v => !_original.Contains(v))],
+            [.. _original.Select(o => o.Key).Where(k => !Values.Exists(v => v.Key == k))]);
+    }
 }

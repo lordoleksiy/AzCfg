@@ -195,7 +195,7 @@ public sealed class PlanPushCommandTests
         Assert.Equal(0, exit);
         Assert.Matches(@"Add[\s│]+Service[\s│]+Db:Host", output);
         Assert.Matches(@"Delete[\s│]+Global[\s│]+Old:Key", output);
-        Assert.Matches(@"CreateSecret[\s│]+Service[\s│]+Api:Key[\s│]+\(none\)[\s│]+orders--Api--Key", output);
+        Assert.Matches(@"Add secret[\s│]+Service[\s│]+Api:Key[\s│]+\(none\)[\s│]+orders--Api--Key", output);
         Assert.Contains("Conflict:Key", output);
         Assert.DoesNotContain("s3cret", output);
     }

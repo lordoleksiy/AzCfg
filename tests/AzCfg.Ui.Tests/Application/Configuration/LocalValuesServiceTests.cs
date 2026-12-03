@@ -1,5 +1,8 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Model;
+using AzCfg.Infrastructure;
+using AzCfg.Infrastructure.InMemory;
+using AzCfg.Ui.Application.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AzCfg.Ui.Tests.Application.Configuration;
@@ -121,5 +124,41 @@ public sealed class LocalValuesServiceTests
         await world.LocalValues.SetPlainAsync(shared, "B", "2", default);
 
         Assert.Equal(["A", "B"], (await ReadValuesAsync(world)).Select(v => v.Key).Order());
+    }
+
+    [Fact]
+    public async Task EditAndRemove_PatchableAppSettingsTarget_PatchOnlyTheTouchedKeyAndKeepComments()
+    {
+        using var world = new ConfigurationWorld(valuesKind: LocalTargetKind.AppSettings);
+        await File.WriteAllTextAsync(world.ValuesFile, """
+            {
+              // keep me
+              "Db": { "Host": "h" },
+              "Other": "o"
+            }
+            """);
+
+        await world.LocalValues.SetPlainAsync(world.Binding, "Db:Host", "new", default);
+        await world.LocalValues.RemoveAsync(world.Binding, "Other", default);
+
+        var text = await File.ReadAllTextAsync(world.ValuesFile);
+        Assert.Contains("// keep me", text);
+        Assert.Contains("\"new\"", text);
+        Assert.DoesNotContain("Other", text);
+    }
+
+    [Fact]
+    public async Task SetPlainAsync_AppSettingsTargetThatCannotBePatched_SurfacesItsReasonAndPatchesNothing()
+    {
+        var target = new BlockedPatchableTarget("appsettings.json has duplicate keys");
+        var csproj = Path.Combine(Path.GetTempPath(), "Crm.csproj");
+        var values = new LocalTargetBinding(LocalTargetKind.AppSettings, csproj, LocalFileFormat.NestedJson);
+        var binding = new ProjectBinding(Path.GetTempPath(), "crm", values, values, new Dictionary<string, Uri>());
+        using var provider = new ServiceCollection().AddSingleton<ILocalTarget>(target).AddAzCfg().AddAzCfgInMemory(new InMemoryWorld()).AddConfigurationServices().BuildServiceProvider();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.GetRequiredService<ILocalValuesService>().SetPlainAsync(binding, "A", "2", default));
+
+        Assert.Equal("appsettings.json has duplicate keys", error.Message);
+        Assert.Equal(0, target.Patches);
     }
 }

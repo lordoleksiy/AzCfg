@@ -15,9 +15,15 @@ public abstract record PushSource
     /// "keep local" (ADR 0013): their base is taken from the remote, in memory only — nothing is saved until the plan is applied.
     /// <paramref name="IncludeLocalOnly"/> = <see cref="KeySelector"/> patterns (<c>--key</c>, or the exact keys a UI checked) that
     /// select unmanaged keys of a tracked <c>appsettings*.json</c> (<see cref="SyncPlan.LocalOnly"/>) into the plan as adds
-    /// (ADR 0017 D3); <c>null</c> or empty selects none.
+    /// (ADR 0017 D3); <c>null</c> or empty selects none. <paramref name="DeleteGlobal"/> = <see cref="KeySelector"/> patterns; with
+    /// <paramref name="Delete"/>, a global key deleted locally is planned as a delete only when a pattern starting with <c>global:</c>
+    /// matches it (ADR 0018 D3), else it is reported as <see cref="SyncWarningKind.DeleteSkipped"/>.
     /// </summary>
-    public sealed record LocalFiles(bool Delete = false, IReadOnlySet<string>? KeepLocal = null, IReadOnlyList<string>? IncludeLocalOnly = null) : PushSource;
+    public sealed record LocalFiles(
+        bool Delete = false,
+        IReadOnlySet<string>? KeepLocal = null,
+        IReadOnlyList<string>? IncludeLocalOnly = null,
+        IReadOnlyList<string>? DeleteGlobal = null) : PushSource;
 
     /// <summary>
     /// Push from developer-edited JSON (<c>azcfg edit</c>, UI drafts). <paramref name="BaseJson"/> = the edit JSON the edit

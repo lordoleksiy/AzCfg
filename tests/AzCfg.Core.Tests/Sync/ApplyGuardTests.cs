@@ -73,4 +73,20 @@ public sealed class ApplyGuardTests
         Assert.Equal(message, ex.Message);
         Assert.Empty(calls);
     }
+
+    [Fact]
+    public void Check_ChangeOfDuplicateLocalKey_IsBlockedLast()
+    {
+        var plan = Plan(global: true) with { Warnings = [new(SyncWarningKind.DuplicateLocalKey, "A", "dup")] };
+
+        Assert.Equal([ApplyBlocker.GlobalNotConfirmed, ApplyBlocker.DuplicateLocalKey], ApplyGuard.Check(plan, new()));
+    }
+
+    [Fact]
+    public void Check_DuplicateLocalKeyWithoutChange_IsNotBlocked()
+    {
+        var plan = Plan() with { Warnings = [new(SyncWarningKind.DuplicateLocalKey, "Other", "dup")] };
+
+        Assert.Empty(ApplyGuard.Check(plan, new()));
+    }
 }

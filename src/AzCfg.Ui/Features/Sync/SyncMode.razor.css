@@ -182,3 +182,8 @@
     flex: 1;
     color: var(--colorNeutralForeground2);
 }
+
+.az-sync ::deep .az-sync-badge.keyvault {
+    background: var(--colorBrandBackground2);
+    color: var(--colorBrandForeground2);
+}

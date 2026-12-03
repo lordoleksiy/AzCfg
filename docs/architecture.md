@@ -111,11 +111,16 @@
   `ConfigDiff` напряму — цим користується майбутній UI для порівняння local/remote/base без обов'язкового
   plan/apply.
 - Нормалізація (деталі — ADR 0007): значення або `StateValue.Plain`, або `StateValue.Secret(SecretUri?, Fingerprint)`
-  — секрет ніколи не несе сам текст, лише fingerprint. Локальний ключ — секрет лише якщо база/remote вже
-  знають його як KV-референс; інакше `Plain` (нові секрети вводяться лише через `@kv` у edit JSON). Правило
-  scope для push: локальна зміна ключа, що прийшов з `global`, створює override у scope сервісу (global
-  ніколи не перезаписується мовчки); локальне видалення ключа з `global` нічого не видаляє remote; `global`
-  змінюється лише явно, через `@global`.
+  — секрет ніколи не несе сам текст, лише fingerprint. Локальний ключ — секрет, якщо база/remote вже
+  знають його як KV-референс, або (ADR 0018 D1) він прочитаний з окремого secrets-таргета (user-secrets) і невідомий
+  базі та remote: тоді push планує новий секрет у Key Vault + референс (`CreateSecret`). Ключ із secrets-таргета, що в
+  Azure plain, лишається plain з `SyncWarning(SecretKeyStoredPlain)`. Спільний таргет (`local.settings.json`) — plain.
+  Правило scope для push: локальна зміна ключа, що прийшов з `global`, створює override у scope сервісу (global
+  ніколи не перезаписується мовчки); видалення global-ключа (ADR 0018 D3) — лише явне: прибраний з `@global` в edit
+  JSON або `push --delete --key global:<Key>`; інакше `DeleteSkipped`. Видалення global — глобальна зміна (`TouchesGlobal`).
+- Ключ одночасно у values- і secrets-таргеті (ADR 0018 D4) не ламає diff/status/plan/pull: береться копія з secrets,
+  `SyncWarning(DuplicateLocalKey)` у status і plan, `ApplyBlocker.DuplicateLocalKey` блокує push саме цього ключа
+  (у `--json` — лише нове значення `warnings[].kind = "duplicateLocalKey"`, без нових полів, коди виходу ті самі).
 - Push з локальних файлів за замовчуванням — **upsert** (`PushSource.LocalFiles(Delete: false)`): лише Add/Update;
   локально видалені ключі дають `SyncWarning(DeleteSkipped)`. `--delete` (`plan`/`push`) додає Delete (ADR 0008).
 - Локальний ігнор (`ProjectBinding.Ignore`, `azcfg ignore add|remove|list`): шаблон з `*` і необов'язковим
@@ -139,7 +144,10 @@
   "@global": { "Logging": { "Level": "Information" } }
 }
 ```
-- `{ "@kv": "name" }` → KV reference (content type `application/vnd.microsoft.appconfig.keyvaultref+json`).
+- `{ "@kv": "name" }` → KV reference (content type `application/vnd.microsoft.appconfig.keyvaultref+json`). Для ключа без
+  відомого секрету це референс на **існуючий** секрет (ADR 0018 D2): `name` або повний URI секрету; vault — прив'язаний
+  до середовища або найчастіший; існування перевіряється (`ISecretStore.ExistsAsync`, без читання значення); не знайдено /
+  немає vault → помилка плану з назвою ключа.
 - `{ "@kv": "name", "value": "..." }` → створити/оновити секрет у KV, потім reference.
 - Вкладеність → `:`, додається префікс сервісу (або `global` для `@global`).
 

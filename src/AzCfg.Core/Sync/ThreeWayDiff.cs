@@ -33,7 +33,8 @@ public static class ThreeWayDiff
     /// <summary>
     /// Turns local changes into a <see cref="SyncPlan"/>; conflicts go to <see cref="SyncPlan.Conflicts"/>, remote
     /// changes are ignored. A change targets <see cref="ConfigScope.Global"/> only for an explicit global local item;
-    /// otherwise a key that came from global becomes a service override, and deleting it does nothing. A changed
+    /// otherwise a key that came from global becomes a service override. Deleting a key whose base is global plans a delete of the
+    /// global entry (ADR 0018 D3; the caller decides whether it is explicit enough) and counts as a global change. A changed
     /// secret yields <see cref="ChangeKind.CreateSecret"/> without a value (named from its URI, unless it came from
     /// another scope, else from the key). <see cref="Change.Before"/> is the matching raw remote entry.
     /// Labels (ADR 0008): Update/Delete keep the label of <see cref="Change.Before"/>, Add uses
@@ -50,7 +51,8 @@ public static class ThreeWayDiff
             [.. diff.Items.Select(i => ToChange(i, remote, binding.Service, env, warnings)).OfType<Change>()],
             [.. diff.Items.Where(i => i.Kind == DiffKind.Conflict).Select(i => new Conflict(i.Key, i.Base, i.Local, i.Remote))],
             false,
-            diff.Items.Any(i => i.Kind is DiffKind.LocalAdded or DiffKind.LocalModified && i.Local!.Scope == ConfigScope.Global))
+            diff.Items.Any(i => i.Kind is DiffKind.LocalAdded or DiffKind.LocalModified && i.Local!.Scope == ConfigScope.Global
+                || i.Kind == DiffKind.LocalDeleted && i.Base!.Scope == ConfigScope.Global && remote.Any(e => e.Key == i.Key && e.Scope == ConfigScope.Global)))
         {
             Warnings = warnings.Count == 0 ? Array.Empty<SyncWarning>() : warnings,
         };
@@ -60,7 +62,7 @@ public static class ThreeWayDiff
     {
         if (item.Kind == DiffKind.LocalDeleted)
         {
-            if (item.Base is not { Scope: ConfigScope.Service } || Find(item.Key, ConfigScope.Service) is not { } existing)
+            if (item.Base is not { } deleted || Find(item.Key, deleted.Scope) is not { } existing)
                 return null;
             if (Writable(existing))
                 return new(ChangeKind.Delete, existing, null);

@@ -17,7 +17,7 @@ public sealed class SecretPolicyTests
 
     [Fact]
     public void IsSecret_PlainEverywhere_False() =>
-        Assert.False(SecretPolicy.IsSecret(
+        Assert.False(SecretPolicy.IsSecret("Api:Key",
             new DiffItem("Api:Key", DiffKind.Unchanged, Item(new StateValue.Plain("a")), Item(new StateValue.Plain("a")), Item(new StateValue.Plain("a"))),
             new ConfigEntry("Api:Key", ConfigScope.Service, new ConfigValue.Plain("a")),
             Values,
@@ -25,32 +25,36 @@ public sealed class SecretPolicyTests
 
     [Fact]
     public void IsSecret_RemoteDiffSideSecret_True() =>
-        Assert.True(SecretPolicy.IsSecret(
+        Assert.True(SecretPolicy.IsSecret("Api:Key",
             new DiffItem("Api:Key", DiffKind.RemoteModified, null, null, Item(new StateValue.Secret(SecretUri, "fp"))), null, null, Binding(Values, Secrets)));
 
     [Fact]
     public void IsSecret_BaseDiffSideSecret_True() =>
-        Assert.True(SecretPolicy.IsSecret(
+        Assert.True(SecretPolicy.IsSecret("Api:Key",
             new DiffItem("Api:Key", DiffKind.RemoteDeleted, Item(new StateValue.Secret(SecretUri, "fp")), null, null), null, null, Binding(Values, Secrets)));
 
     [Fact]
     public void IsSecret_RemoteKeyVaultRef_True() =>
-        Assert.True(SecretPolicy.IsSecret(null, new ConfigEntry("Api:Key", ConfigScope.Service, new ConfigValue.KeyVaultRef(SecretUri)), null, Binding(Values, Secrets)));
+        Assert.True(SecretPolicy.IsSecret("Api:Key", null, new ConfigEntry("Api:Key", ConfigScope.Service, new ConfigValue.KeyVaultRef(SecretUri)), null, Binding(Values, Secrets)));
 
     [Fact]
     public void IsSecret_RemoteResolvedSecret_True() =>
-        Assert.True(SecretPolicy.IsSecret(
+        Assert.True(SecretPolicy.IsSecret("Api:Key",
             null, new ConfigEntry("Api:Key", ConfigScope.Service, new ConfigValue.ResolvedSecret(SecretUri, new SecretString("s"))), null, Binding(Values, Secrets)));
 
     [Fact]
     public void IsSecret_LocalFromSeparateSecretsTarget_True() =>
-        Assert.True(SecretPolicy.IsSecret(null, null, Secrets, Binding(Values, Secrets)));
+        Assert.True(SecretPolicy.IsSecret("Api:Key", null, null, Secrets, Binding(Values, Secrets)));
 
     [Fact]
     public void IsSecret_LocalFromSharedTarget_False() =>
-        Assert.False(SecretPolicy.IsSecret(null, null, Secrets, Binding(Secrets, Secrets)));
+        Assert.False(SecretPolicy.IsSecret("Api:Key", null, null, Secrets, Binding(Secrets, Secrets)));
 
     [Fact]
     public void IsSecret_LocalFromValuesTarget_False() =>
-        Assert.False(SecretPolicy.IsSecret(null, null, Values, Binding(Values, Secrets)));
+        Assert.False(SecretPolicy.IsSecret("Api:Key", null, null, Values, Binding(Values, Secrets)));
+
+    [Fact]
+    public void IsSecret_SecretLikeKeyInSharedTarget_True() =>
+        Assert.True(SecretPolicy.IsSecret("Api:Password", null, null, Secrets, Binding(Secrets, Secrets)));
 }

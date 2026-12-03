@@ -1,6 +1,6 @@
 namespace AzCfg.Core.Sync;
 
-/// <summary>Kinds of <see cref="SyncWarning"/> (ADR 0008, ADR 0017).</summary>
+/// <summary>Kinds of <see cref="SyncWarning"/> (ADR 0008, ADR 0017, ADR 0018).</summary>
 public enum SyncWarningKind
 {
     /// <summary>Store mode: the same key exists under several labels; one copy was chosen.</summary>
@@ -29,4 +29,16 @@ public enum SyncWarningKind
 
     /// <summary>Applying the plan writes App Settings of an App Service / Function App, which restarts the app (ADR 0014).</summary>
     RestartsApp,
+
+    /// <summary>
+    /// A key is in both the values and the secrets target (ADR 0018 D4); the secrets copy is used. Pushing a change of that key
+    /// is refused (<see cref="ApplyBlocker.DuplicateLocalKey"/>) until one copy is removed. The message names both files, never values.
+    /// </summary>
+    DuplicateLocalKey,
+
+    /// <summary>
+    /// A key read from the separate secrets target is a plain value in App Configuration; push keeps it plain (ADR 0018 D1).
+    /// Move it to Key Vault with <c>azcfg edit</c> (<c>{"@kv": "name", "value": …}</c>).
+    /// </summary>
+    SecretKeyStoredPlain,
 }
