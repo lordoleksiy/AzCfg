@@ -1,3 +1,4 @@
+using AzCfg.Core.Model;
 using AzCfg.Infrastructure.Azure;
 using Azure;
 using Azure.Security.KeyVault.Secrets;
@@ -83,6 +84,26 @@ public sealed class KeyVaultSecretStoreTests
         await Assert.ThrowsAsync<RequestFailedException>(() => store.ExistsAsync(new("https://v1.vault.azure.net/secrets/forbidden"), default));
     }
 
+    [Fact]
+    public async Task ListNamesAsync_ReturnsNamesAndEnabledFlagSortedOverAllPages_WithoutReadingValues()
+    {
+        var (store, clients) = Create();
+        var vault = new Uri("https://v1.vault.azure.net/");
+
+        var names = await store.ListNamesAsync(vault, default);
+
+        Assert.Equal([new SecretNameInfo("alpha", true), new("beta", false), new("Gamma", true)], names);
+        Assert.Empty(clients[vault].Gets);
+    }
+
+    [Fact]
+    public async Task ListNamesAsync_ForbiddenVault_Throws()
+    {
+        var (store, _) = Create();
+
+        await Assert.ThrowsAsync<RequestFailedException>(() => store.ListNamesAsync(new("https://forbidden.vault.azure.net/"), default));
+    }
+
     private static (KeyVaultSecretStore Store, Dictionary<Uri, FakeSecretClient> Clients) Create()
     {
         Dictionary<Uri, FakeSecretClient> clients = [];
@@ -98,6 +119,26 @@ public sealed class KeyVaultSecretStoreTests
         {
             Gets.Add((name, version));
             return Task.FromResult(Response.FromValue(Secret(name, "v1", "value"), null!));
+        }
+
+        public override AsyncPageable<SecretProperties> GetPropertiesOfSecretsAsync(CancellationToken cancellationToken = default)
+        {
+            if (vault.Host.StartsWith("forbidden", StringComparison.Ordinal))
+            {
+                throw new RequestFailedException(403, "denied");
+            }
+
+            SecretProperties Named(string name, bool enabled)
+            {
+                var props = SecretModelFactory.SecretProperties(new($"{vault}secrets/{name}"), vault, name);
+                props.Enabled = enabled;
+                return props;
+            }
+
+            return AsyncPageable<SecretProperties>.FromPages([
+                Page<SecretProperties>.FromValues([Named("Gamma", true), Named("beta", false)], "next", null!),
+                Page<SecretProperties>.FromValues([Named("alpha", true)], null, null!),
+            ]);
         }
 
         public override AsyncPageable<SecretProperties> GetPropertiesOfSecretVersionsAsync(string name, CancellationToken cancellationToken = default)

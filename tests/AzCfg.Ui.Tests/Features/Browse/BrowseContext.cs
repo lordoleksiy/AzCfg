@@ -44,6 +44,7 @@ public abstract class BrowseContext : UiTestContext
         Services.AddSingleton<IDraftService>(Drafts);
         Services.AddSingleton<ILocalValuesService>(LocalValues);
         Services.AddSingleton<ISecretRevealService>(Reveal);
+        Services.AddSingleton<ISecretNameCatalog>(SecretNames);
         Services.AddSingleton<IWorkspaceService>(WorkspaceService);
         Services.AddSingleton<ISyncService>(sync);
         Services.AddSingleton<IActivationFlow>(Activation);
@@ -79,6 +80,8 @@ public abstract class BrowseContext : UiTestContext
     internal RecordingLocalValues LocalValues { get; } = new();
 
     internal FakeSecretReveal Reveal { get; } = new();
+
+    internal FakeSecretNameCatalog SecretNames { get; } = new();
 
     internal Fakes.FakeWorkspaceService WorkspaceService { get; } = new();
 

@@ -76,4 +76,13 @@ public interface ISyncService
     /// Keys only, never values.
     /// </summary>
     Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct);
+
+    /// <summary>
+    /// Names of the secrets in the vault new Key Vault references of <paramref name="env"/> point at: the bound vault, else the
+    /// most frequent vault of the environment's references (service, then global) — the vault a plan resolves a bare secret name
+    /// against. Names and enabled flags only, never values. No known vault → <c>Vault = null</c>, no names, nothing listed. A missing
+    /// or forbidden vault throws. The default implementation knows no vault (for test doubles); <c>SyncService</c> lists them.
+    /// </summary>
+    Task<SecretNameList> ListSecretNamesAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) =>
+        Task.FromResult(new SecretNameList(null, []));
 }

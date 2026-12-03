@@ -85,7 +85,7 @@ One session = one orchestrator run = one release. Use `/issue-orchestrator` with
 
 ---
 
-## 1.1.1 patch — pick an existing secret by name (planned, not started)
+## 1.1.1 patch — pick an existing secret by name (done, release PR)
 Patch after 1.1.0. S5c ships a plain text field for the name of an existing secret; 1.1.1 adds search and selection by name
 in the same "Key Vault reference" option of Browse › Add key. Names only: no secret value is ever listed, read or shown.
 - **Reuses today's code:** the vault is the one S5 already resolves (bound vault, else the environment's most frequent);

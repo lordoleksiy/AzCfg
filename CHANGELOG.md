@@ -6,6 +6,14 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+## [1.1.1]
+
+### Added
+- UI: Browse › Add key › Key Vault reference suggests the names of the secrets in the environment's Key Vault (the bound
+  vault, else the vault most references of the environment use) and filters them as you type. Only names of enabled secrets
+  are listed — never values or versions. A name that is not in the list can still be typed and is checked before the plan;
+  if the vault cannot be listed (no permission, missing vault) the picker shows the error and the field stays free text.
+
 ## [1.1.0]
 
 ### Added
