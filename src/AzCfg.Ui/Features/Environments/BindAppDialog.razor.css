@@ -1,0 +1,56 @@
+.az-bind-app {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.az-bind-app-list {
+    max-height: 220px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.az-bind-app-item {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    height: var(--az-row-h);
+    padding: 0 8px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.az-bind-app-item:hover {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+.az-bind-app-item[aria-pressed="true"] {
+    background: var(--colorNeutralBackground1Selected);
+}
+
+.az-bind-app-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.az-bind-app-sub {
+    font-size: 12px;
+    color: var(--colorNeutralForeground3);
+}
+
+.az-bind-app-error {
+    font-size: 12px;
+    color: var(--colorPaletteRedForeground1);
+}
+
+.az-bind-app-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}

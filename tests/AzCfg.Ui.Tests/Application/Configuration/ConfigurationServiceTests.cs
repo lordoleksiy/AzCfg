@@ -29,6 +29,23 @@ public sealed class ConfigurationServiceTests
     }
 
     [Fact]
+    public async Task LoadAsync_ActiveEnvironmentOnARemote_IsRemoteOnlyFromAppSettings()
+    {
+        using var world = new ConfigurationWorld();
+        const string app = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Web/sites/crm-func";
+        world.World.AppSettings.Seed(app, new Dictionary<string, string> { ["Db__Host"] = "app-host", ["WEBSITE_X"] = "1" });
+        await world.WriteValuesAsync(new LocalValue("Db:Host", "local-host"));
+        var env = ConfigurationWorld.Dev with { Remote = new AzCfg.Core.Remotes.BoundRemote("func", new(AzCfg.Core.Remotes.RemoteKind.AppServiceSettings, app)) };
+
+        var view = await world.Configuration.LoadAsync(world.Binding, env, default);
+
+        Assert.True(view.IsRemoteOnly);
+        Assert.Equal(["Db:Host"], view.Rows.Select(r => r.Key));
+        Assert.Null(Row(view, "Db:Host").Local);
+        Assert.Equal("app-host", Row(view, "Db:Host").Remote!.Value);
+    }
+
+    [Fact]
     public async Task LoadAsync_ActiveEnvironment_StatusesEqualDiff()
     {
         using var world = new ConfigurationWorld();

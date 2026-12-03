@@ -1,4 +1,8 @@
 <div class="az-apply">
+    @if (Notice is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Warning" Layout="MessageBarLayout.SingleLine" AllowDismiss="false" class="az-apply-notice">@Notice</FluentMessageBar>
+    }
     <p>Apply @Changes.Count @(Changes.Count == 1 ? "change" : "changes") to <strong>@Environment</strong>: @Totals</p>
     <div class="az-apply-rows">
         <table class="az-apply-table">
@@ -42,6 +46,9 @@
 
     /// <summary>Requires the "global keys" checkbox before Apply; the dialog result is whether it was checked.</summary>
     [Parameter] public bool TouchesGlobal { get; set; }
+
+    /// <summary>A warning shown above the summary (migration step 2: "Applying restarts the app").</summary>
+    [Parameter] public string? Notice { get; set; }
 
     private string Totals => string.Join(" · ", Changes.GroupBy(c => SyncText.Kind(c.Kind)).Select(g => $"{g.Count()} {g.Key}"));
 

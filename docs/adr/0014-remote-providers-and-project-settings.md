@@ -223,3 +223,42 @@ remotes are user state only (`projects.json`), never written to `azcfg.json` in 
    list + update application settings; 412 → `ApplyResult.Failed`, access errors via `AzureErrors`);
    `IResourceDiscovery.FindAppsAsync` (Resource Graph, `microsoft.web/sites`, kind web/functionapp); in-memory store and
    apps for tests and `--demo`. RBAC: Website Contributor on the app (read needs `Microsoft.Web/sites/config/list/action`).
+
+## Amendment 3 (2026-12-03): remotes and migration in the UI (1.0.0, plan S4)
+Amendment 2 stays the contract for Core and the CLI; this amendment adds the UI surface and one Core use case.
+
+1. **Remote selection.** `ProjectSession.SelectedRemote` (`null` = App Configuration, else a `ProjectBinding.Remotes` name;
+   changing it drops the cached view, comparison and summary, drafts stay). The project header shows a remote picker from
+   `IRemoteService.Options(binding, env)`: "App Configuration" first, then "App settings of ‹app›[/slot]" per bound remote
+   (a remote without a resource for the selected environment is listed disabled). The views resolve the environment with
+   `IRemoteService.Resolve` (`RemoteResolver.Resolve`).
+2. **Read-only remote views.** Browse on a remote is remote-only (`IsRemoteOnly`; local files reflect App Configuration of the
+   active environment) and has no inline edit, draft or JSON edit in 1.0.0 — App Settings change only through migration (or
+   `azcfg edit --remote`). Push / Pull / Pending edits stay App Configuration only. Compare sides list `env` and `env@remote`
+   for every bound remote (side name = `ConfigEnvironment.DisplayName`).
+3. **Binding.** "Add App Service / Function App…" (project overflow / Settings) lists `IRemoteService.ListAppsAsync`
+   (`IResourceDiscovery.FindAppsAsync`); the user picks the app, the environment and the remote name (default derived from the
+   app name, `RemoteResolver.IsValidName`), saved with `IRemoteService.SetLocationAsync` (= `config set project.remote.<name>.<env>`).
+   The RESOURCES sidebar lists the bound apps per environment.
+4. **Migrate sub-view** (Sync › Migrate, shown when the project has remotes; the selected environment, never protected-unlock
+   free): `IMigrationWorkflowService.LoadAsync(workspace bindings, env)` — classification over every bound project of the workspace
+   (global candidates need the other apps), rows of the current project's remotes shown in groups *Move to ‹service›* ·
+   *Global candidates* · *Keep* · *Already in App Configuration* · *Drift*, plus the fixed hint. Values are plain only; a Key Vault
+   reference shows as its secret name.
+   - **Step 1** "Copy to App Configuration": checked rows of Move/Global → `PreviewCopyAsync(binding, env@remote, env, keys, global)`
+     (global candidates copy to `global:` and need the global confirmation) → the usual apply dialog (`ISyncWorkflowService.ApplyAsync`,
+     protected → typed name).
+   - **"Mark Keep"** on a row → `IRemoteService.AddKeepAsync(binding, remote, key)`; the view reloads.
+   - **Step 2** "Remove migrated from App Settings…" (separate button, enabled when *Already in App Configuration* is not empty) →
+     `PreviewRemoveAsync` → apply dialog showing the `RestartsApp` warning; protected → typed name.
+   - *Drift* rows → Compare `env@remote` ↔ `env` with the key selected.
+5. **New Core use case `IMigrationService.PlanCopyAsync`** (step 1 for the UI): plain values are copied as they are and a Key Vault
+   reference as the **same** reference — no secret value is read or created (the promote JSON of amendment 2 rule 7 turns a reference
+   into a placeholder that needs a value). Keys App Configuration already holds at the target scope, platform keys and Keep patterns
+   are never copied; new entries get `WriteLabel`. The CLI uses it too: `promote env@remote env [--key <p>] [--global]` (without `--in`)
+   plans the copy directly — no editor and no export JSON — and applies it like `push` (`--json` needs `--yes` and prints the result).
+6. **Problems.** `MigrationCandidate` → action "Review migration" (opens the project's Sync › Migrate); `RemoteDrift` → "Compare"
+   (`env@remote` ↔ `env`, key selected).
+7. **Demo.** The demo world has two Function Apps and a web app: `orders-func-dev` bound to `Orders.Functions` (remote `func`),
+   `storefront-web-dev` bound to `Storefront.Web` (remote `web`), `notify-func-dev` discoverable but unbound; their settings cover every
+   migration group.

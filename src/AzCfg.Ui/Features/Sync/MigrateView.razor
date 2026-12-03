@@ -1,0 +1,117 @@
+@implements IDisposable
+
+<div class="az-sync-view az-migrate">
+    @if (_loadError is not null)
+    {
+        <ErrorBar Message="@_loadError" OnRetry="LoadAsync" />
+    }
+    else if (_view is null)
+    {
+        <FluentProgressBar />
+    }
+    else
+    {
+        @if (_applyError is not null)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" Layout="MessageBarLayout.SingleLine" AllowDismiss="false">@_applyError</FluentMessageBar>
+        }
+        @if (_view.Hints.Count > 0)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Info" Layout="MessageBarLayout.SingleLine" AllowDismiss="false" class="az-migrate-hints">
+                @foreach (var hint in _view.Hints)
+                {
+                    <div>@hint</div>
+                }
+            </FluentMessageBar>
+        }
+        <div class="az-sync-list">
+            @if (_rows.Count == 0)
+            {
+                <EmptyState Text="No App Settings to migrate" />
+            }
+            @foreach (var group in Groups)
+            {
+                var rows = Rows(group.Kind);
+                if (rows.Count == 0)
+                {
+                    continue;
+                }
+
+                <section class="az-sync-group" data-group="@group.Kind">
+                    <h4 class="az-sync-group-title">@group.Title (@rows.Count)</h4>
+                    <table class="az-sync-table">
+                        <thead>
+                            <tr>
+                                <th>
+                                    @if (IsSelectable(group.Kind))
+                                    {
+                                        <input type="checkbox" class="az-migrate-all" title="Select all" aria-label="@($"Select all in {group.Title}")"
+                                               checked="@AllChecked(rows)" disabled="@Busy" @onchange="e => ToggleGroup(rows, e)" />
+                                    }
+                                </th>
+                                <th>Remote</th>
+                                <th>Key</th>
+                                <th>@(group.Kind == MigrationClassification.Drift ? "App value → App Configuration" : "Value")</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in rows)
+                            {
+                                <tr data-remote="@row.Remote" data-key="@row.Key">
+                                    <td>
+                                        @if (IsSelectable(group.Kind))
+                                        {
+                                            <input type="checkbox" class="az-migrate-check" aria-label="@($"Select {row.Key}")"
+                                                   checked="@_checked.Contains((row.Remote, row.Key))" disabled="@Busy" @onchange="e => Toggle(row, e)" />
+                                        }
+                                    </td>
+                                    <td>@row.Remote</td>
+                                    <td class="az-mono">@row.Key</td>
+                                    <td class="az-mono az-sync-value">
+                                        @Cell(row.SecretName, row.Value)
+                                        @if (group.Kind == MigrationClassification.Drift)
+                                        {
+                                            <span> → </span>
+                                            @Cell(row.AppConfigurationSecretName, row.AppConfigurationValue)
+                                        }
+                                        else if (row.Reason is { Length: > 0 })
+                                        {
+                                            <span class="az-migrate-reason"> — @row.Reason</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (group.Kind == MigrationClassification.Drift)
+                                        {
+                                            <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" Disabled="@Busy"
+                                                          OnClick="() => Compare(row)">Compare</FluentButton>
+                                        }
+                                        @if (group.Kind is MigrationClassification.MoveToService or MigrationClassification.GlobalCandidate or MigrationClassification.Drift)
+                                        {
+                                            <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" Disabled="@Busy"
+                                                          OnClick="() => MarkKeepAsync(row)">Mark Keep</FluentButton>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </section>
+            }
+        </div>
+        <footer class="az-sync-footer">
+            <span class="az-sync-summary">@Summary</span>
+            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(Busy || Rows(MigrationClassification.AlreadyThere).Count == 0)"
+                          Title="Deletes the migrated keys from the App Settings; the app restarts" OnClick="RemoveMigratedAsync">Remove migrated from App Settings…</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Disabled="@(Busy || _checked.Count == 0)"
+                          Title="@(_checked.Count == 0 ? "Nothing selected" : null)" OnClick="CopyAsync">Copy to App Configuration</FluentButton>
+        </footer>
+    }
+</div>
+
+@code {
+    /// <summary>A plain value, or a Key Vault secret by its name with the key icon (never a secret value).</summary>
+    private static RenderFragment Cell(string? secretName, string? value) => secretName is not null
+        ? @<span><FluentIcon Value="@(new Icons.Regular.Size16.Key())" Title="Key Vault secret" /> <span>@secretName</span></span>
+        : @<span>@(value ?? "—")</span>;
+}

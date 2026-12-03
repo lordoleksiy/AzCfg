@@ -13,7 +13,7 @@
         <InspectorSection Title="@CompareSides.Name(View.Right)">@Side(Row.Right)</InspectorSection>
         <div class="az-compare-actions">
             <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="() => OnOpenInBrowse.InvokeAsync(Row.Key)">Open in Browse</FluentButton>
-            @if (View.Right is CompareSide.Environment right && Row.Left is { IsSecret: false, Value: not null, Scope: ConfigScope.Service })
+            @if (View.Right is CompareSide.Environment { Env.Remote: null } right && Row.Left is { IsSecret: false, Value: not null, Scope: ConfigScope.Service })
             {
                 <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Title="@($"Copy the value into the draft of {right.Env.Name}")"
                               OnClick="() => OnCopyToRight.InvokeAsync(Row)">Copy to @right.Env.Name</FluentButton>

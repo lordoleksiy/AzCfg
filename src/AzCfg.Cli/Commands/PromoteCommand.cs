@@ -13,7 +13,9 @@ namespace AzCfg.Cli.Commands;
 /// Opens the service keys present in <c>FROM</c> but missing in <c>TO</c> as JSON in the editor (secrets as <c>{"@kv": name}</c>, never values), then plans and applies
 /// the edit into <c>TO</c> like <c>push</c>. No new keys means "No new keys." (exit 0). <c>--json</c> only prints the export; <c>--in</c> skips export and editor.
 /// <c>--key</c> limits the keys; <c>--global</c> puts them in the global scope (still needs the global confirmation).
-/// With <c>FROM</c> = <c>ENV@REMOTE</c> this is migration step 1 (App Settings into App Configuration); <c>--delete</c> is step 2: it plans removing the keys App
+/// With <c>FROM</c> = <c>ENV@REMOTE</c> (and no <c>--in</c>) this is migration step 1 (App Settings into App Configuration): no editor, the settings
+/// App Configuration does not hold yet are planned as they are (<see cref="IMigrationService.PlanCopyAsync"/>, Key Vault references as the same
+/// reference) and applied like <c>push</c>; <c>--delete</c> is step 2: it plans removing the keys App
 /// Configuration already holds from the app (<see cref="IMigrationService.PlanRemoveMigratedAsync"/>) and applies it with the usual confirmation (the app restarts).
 /// Throws <see cref="InvalidOperationException"/> for an environment outside the profile.
 /// </summary>
@@ -22,6 +24,7 @@ public sealed class PromoteCommand(
     : PushCommandBase<PromoteSettings>(projects, sync, state, resolver, discovery, console)
 {
     private ConfigEnvironment? from;
+    private bool copy;
 
     protected override string? RequestedEnv(PromoteSettings settings) => settings.To;
 
@@ -43,6 +46,13 @@ public sealed class PromoteCommand(
                 throw new InvalidOperationException("--delete removes migrated keys from an app: use 'azcfg promote <ENV>@<REMOTE> <ENV> --delete'.");
             }
 
+            return await PushAsync(settings, binding, to, new PushSource.Promote("{}", from.DisplayName), ct);
+        }
+
+        if (from.Remote is not null && settings.In is null)
+        {
+            // Migration step 1 (ADR 0014, amendment 3): copied as they are, Key Vault references as the same reference; no editor.
+            copy = true;
             return await PushAsync(settings, binding, to, new PushSource.Promote("{}", from.DisplayName), ct);
         }
 
@@ -75,7 +85,9 @@ public sealed class PromoteCommand(
     protected override Task<SyncPlan> PlanAsync(PromoteSettings settings, ProjectBinding binding, ConfigEnvironment env, PushSource source, CancellationToken ct) =>
         settings.Delete
             ? migration.PlanRemoveMigratedAsync(binding, from!, env, settings.Key.Length == 0 ? null : settings.Key, ct)
-            : base.PlanAsync(settings, binding, env, source, ct);
+            : copy
+                ? migration.PlanCopyAsync(binding, from!, env, settings.Key, settings.Global, ct)
+                : base.PlanAsync(settings, binding, env, source, ct);
 
     /// <summary>Keeps the leaves (plain values and <c>{"@kv": ...}</c> objects) whose key path matches <paramref name="patterns"/>; no patterns keep everything.</summary>
     private static string Filter(string json, IReadOnlyList<string> patterns)

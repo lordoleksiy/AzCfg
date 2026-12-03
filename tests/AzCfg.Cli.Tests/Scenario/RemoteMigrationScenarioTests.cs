@@ -130,17 +130,25 @@ public sealed class RemoteMigrationScenarioTests : IDisposable
         Assert.Equal("alreadyThere", Class(proposal, "Shared:Mode"));
         Assert.Equal("moveToService", Class(proposal, "Db:Password"));
 
+        // Step 1 for a Key Vault reference: copied as the same reference, no secret value read or written.
+        (exit, output) = await Run(host, "promote", "dev@app1", "dev", "--key", "Db:Password", "--yes");
+        Assert.Equal(0, exit);
+        Assert.Equal(new ConfigValue.KeyVaultRef(new Uri("https://kv.vault.azure.net/secrets/db")), host.AppConfig.Get(Store, "orders:Db:Password", "Development")?.Value);
+        (exit, output) = await Run(host, "diff", "dev@app1", "dev", "--json");
+        Assert.Equal("alreadyThere", Class(ScenarioJson.Parse(output), "Db:Password"));
+
         // Step 2: remove the migrated key from app1.
         (exit, output) = await Run(host, "promote", "dev@app1", "dev", "--delete", "--yes");
         Assert.Equal(0, exit);
         Assert.Contains("restarts the app", output);
         Assert.Contains("Shared:Mode", output);
+        Assert.Contains("Db:Password", output);
         var after = (await host.RemoteSettings.ReadAsync(app1, null, default)).Settings;
         Assert.DoesNotContain("Shared__Mode", after.Keys);
         Assert.DoesNotContain("Shared:Mode", after.Keys);
         Assert.Equal("1", after["WEBSITE_RUN_FROM_PACKAGE"]);
         Assert.Equal("UseDevelopmentStorage=true", after["AzureWebJobsStorage"]);
-        Assert.Equal(Ref1, after["Db__Password"]);
+        Assert.DoesNotContain("Db__Password", after.Keys);
         Assert.Equal("westeurope", after["Common:Region"]);
         var untouched = (await host.RemoteSettings.ReadAsync(app2, null, default)).Settings;
         Assert.Equal("green", untouched["Shared__Mode"]);

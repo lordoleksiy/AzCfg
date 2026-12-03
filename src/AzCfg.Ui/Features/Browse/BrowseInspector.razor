@@ -79,7 +79,7 @@
             </InspectorSection>
         }
         <LayersSection Session="Session" Key="@row.Key" RuntimeEnvironments="RuntimeEnvironments" AzureEnvironment="@ActiveEnvironment" Error="@LayersError" />
-        <InspectorSection Title="@($"Azure · {View.Environment.Name}")">
+        <InspectorSection Title="@AzCfg.Ui.Features.Project.RemoteLabels.AzureLabel(View.Environment)">
             @if (row.Remote is { IsSecret: true } secret)
             {
                 <div class="az-bi-value">
@@ -112,7 +112,7 @@
                     <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="CancelEdits">Cancel</FluentButton>
                 </div>
             }
-            else
+            else if (!ReadOnlyRemote)
             {
                 var plain = BrowseRows.PlainRemote(row) is not null || Pending is { Removed: false, AfterIsSecret: false, After: not null };
                 <div class="az-bi-actions" title="@(Editable ? null : "Unlock editing to change Azure values")">
@@ -161,6 +161,9 @@
 
     /// <summary>Azure edit actions are disabled when false (protected and locked).</summary>
     [Parameter] public bool Editable { get; set; } = true;
+
+    /// <summary>A remote other than App Configuration is shown: no edit actions at all (ADR 0014 amendment 3).</summary>
+    [Parameter] public bool ReadOnlyRemote { get; set; }
 
     /// <summary>The key's pending Azure edit, when the draft has one.</summary>
     [Parameter] public PendingEdit? Pending { get; set; }

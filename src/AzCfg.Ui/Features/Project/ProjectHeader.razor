@@ -12,6 +12,15 @@
         }
     </div>
     <EnvironmentSwitcher Environments="Pills" SelectedName="@Environment?.Name" OnSelect="Session.SetEnvironment" />
+    @if (RemoteOptions is { Count: > 1 } options)
+    {
+        <select class="az-input az-project-remote-picker" aria-label="Remote" title="Where the project's views read from" @onchange="e => Session.SetRemote(string.IsNullOrEmpty(e.Value as string) ? null : e.Value as string)">
+            @foreach (var option in options)
+            {
+                <option value="@option.Name" disabled="@(!option.IsBound)" selected="@(string.Equals(option.Name, Session.SelectedRemote, StringComparison.OrdinalIgnoreCase))">@option.DisplayName@(option.IsBound ? null : " (not bound)")</option>
+            }
+        </select>
+    }
     <nav class="az-project-modes" role="tablist" aria-label="Mode">
         <button type="button" role="tab" class="az-project-mode @Selected(ProjectMode.Browse)" aria-selected="@IsMode(ProjectMode.Browse)"
                 @onclick="() => Session.SetMode(ProjectMode.Browse)">Browse</button>
@@ -49,6 +58,10 @@
             {
                 <div class="az-project-menu" role="menu">
                     <button type="button" role="menuitem" @onclick="BindAsync">Binding settings…</button>
+                    @if (Node.Binding is not null)
+                    {
+                        <button type="button" role="menuitem" @onclick="AddAppAsync">Add App Service / Function App…</button>
+                    }
                     @if (Environment is { } env && Node.Binding is { } bound && !EnvironmentRules.IsActive(bound, env))
                     {
                         <button type="button" role="menuitem" @onclick="() => MakeActiveAsync(env)">Make @env.Name active</button>

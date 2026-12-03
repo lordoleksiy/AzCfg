@@ -12,9 +12,11 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S1 | 0.8.0 | Workspace explorer and key grid (UI) | 1, 5, file highlighting | done (PR #73–#76) |
 | S2 | 0.9.0 | Local files: App Configuration values in `appsettings*.json`, layers, conventions | 2, 4 | done (PR #78–#82, #83) |
 | S3 | 0.10.0 | App Service / Function App settings as remotes + migration (Core, CLI) | 3 | done (PR #84–#87, #88) |
-| S4 | 1.0.0 | Remotes and migration in the UI, finalization | 3 (UI), finalization | **next** |
+| S4 | 1.0.0 | Remotes and migration in the UI, finalization | 3 (UI), finalization | done (release PR, see git) |
 
-**Next action:** the owner smokes the published 0.10.0 (S0-style checklist), then start S4.
+**Next action:** the owner smokes the published 1.0.0 (S0-style checklist plus one real Function App migration in a dev
+environment: bind the app, Sync › Migrate, copy, check the app, remove migrated). When it passes, delete this file and its
+pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.
 
 Decided and **not** in this plan: filtering the JSON view (dropped by the owner — the JSON view always shows the whole
 document); multi-root workspaces; user-configurable convention profiles (ADR 0012 "Never"); scanning `launchSettings.json`
@@ -46,22 +48,3 @@ One session = one orchestrator run = one release. Use `/issue-orchestrator` with
    `az logout` → AuthRequired → Retry.
 3. Problems → a patch task (0.8.x / fixed in S1), not fixes during the smoke.
 4. With the owner's OK: delete the merged remote `feature/*` branches.
-
----
-
-## S4. Remotes and migration in the UI, finalization — 1.0.0
-**Read first:** ADR 0014 (amended), 0017, `docs/ui-mvp-plan.md` §2.4–§2.7.
-**Carried over:** (anything deferred by S1–S3).
-
-**Step 0 (orchestrator):** UI contracts in `AzCfg.Ui.Application`: remote selection in `ProjectSession`
-(`SelectedRemote`), compare sides `env@remote`, `MigrationView` (rows from `MigrationPlanner`, selection, apply via the
-promote use case). Owner confirms the version (1.0.0 or 0.11.0) at the start.
-
-| Agent | Area | Delivers | Accepted when |
-| --- | --- | --- | --- |
-| S4a | Project header, Browse, Compare, bind | Remote picker in the project header (App Configuration · App settings of ‹app›); Browse/Compare on any remote; Compare sides `env@remote`; bind wizard "Add App Service / Function App…" with discovered apps; RESOURCES sidebar lists bound apps. | bUnit tests; demo world has two Function Apps and a web app. |
-| S4b | Migration view + Problems | Sync › **Migrate** sub-view: groups Move to ‹service› · Global candidates · Keep · Already in App Configuration · Drift; checkboxes; "Mark Keep" writes the pattern; apply = step 1; then a separate "Remove migrated from App Settings" (step 2, restart warning, protected → typed name). Problems: `MigrationCandidate` → "Review migration", `RemoteDrift` → Compare. | bUnit tests for grouping, selection, two-step apply, protected confirmation. |
-| S4c | Finalization (docs, CI) | README full pass (web + Functions + migration walkthrough, screenshots from `--demo`); `docs/architecture.md` and `docs/ui-mvp-plan.md` reflect remotes/layers; `docs/backlog.md` trimmed to what is still open; pack smoke covers a remote screen in `--demo`. | Docs reviewed by the owner; pack smoke green. |
-
-**Done when:** the S0-style smoke passes on the published package, including one real Function App migration in a dev
-environment; this file is deleted (nothing in work; `docs/backlog.md` holds the rest).

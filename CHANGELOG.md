@@ -6,8 +6,26 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
-### Planned
-- 1.0.0: remotes and migration in the UI.
+## [1.0.0]
+### Added
+- UI: remotes (ADR 0014, amendment 3). A project with bound App Service / Function App remotes gets a remote picker in its
+  header (App Configuration · App settings of ‹app›); Browse shows an app's settings read-only; Compare offers
+  `env@remote` sides (e.g. `dev@func` ↔ `dev`).
+- UI: "Add App Service / Function App…" binds a discovered app to an environment of the project; the RESOURCES sidebar
+  lists the bound apps.
+- UI: Sync › Migrate — the workspace's App Settings grouped into Move to ‹service› · Global candidates · Keep · Already in
+  App Configuration · Drift. Copy the checked settings into App Configuration (step 1; global candidates go to `global:`
+  with the global confirmation), "Mark Keep" to leave a setting in App Settings, and a separate "Remove migrated from App
+  Settings…" (step 2, restarts the app, protected environments need the typed name). Nothing is deleted automatically.
+- UI Problems: `MigrationCandidate` → "Review migration", `RemoteDrift` → Compare of the app and App Configuration.
+- `status --check --json`: migration findings carry `remote`; `RemoteDrift` has a `fix` (`azcfg diff env@remote env`).
+- `--demo`: two Function Apps and a web app with settings in every migration group.
+### Changed
+- `promote env@remote env` (migration step 1) no longer opens the editor: it plans the settings App Configuration does
+  not hold yet (`--key`, `--global` as before) and applies them like `push`; `--json` needs `--yes` and prints the result.
+### Fixed
+- Migration step 1 copies a Key Vault reference as the same reference; before, `promote env@remote env` asked for the
+  secret value (and failed with "null or non-scalar value" when it was left empty).
 
 ## [0.10.0]
 ### Added

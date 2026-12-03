@@ -61,6 +61,8 @@ public sealed class HealthServiceRemoteTests
         var drift = Assert.Single(report.Findings, f => f.Kind == HealthCheckKind.RemoteDrift);
         Assert.Equal(HealthSeverity.Warning, drift.Severity);
         Assert.Equal("Diff", drift.Key);
+        Assert.Equal(("api", "api"), (candidate.Remote, drift.Remote));
+        Assert.Equal("azcfg diff dev@api dev", drift.Fix);
         Assert.DoesNotContain("\"new\"", JsonSerializer.Serialize(report.Findings), StringComparison.Ordinal);
     }
 

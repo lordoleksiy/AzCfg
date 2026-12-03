@@ -70,3 +70,24 @@
 .az-settings-table th {
     color: var(--colorNeutralForeground3);
 }
+
+.az-settings-remotes {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.az-settings-remote {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.az-settings-link {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--colorBrandForegroundLink);
+    font: inherit;
+    cursor: pointer;
+}

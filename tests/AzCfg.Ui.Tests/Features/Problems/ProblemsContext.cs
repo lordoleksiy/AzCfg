@@ -23,6 +23,7 @@ public abstract class ProblemsContext : UiTestContext
     {
         Services.AddSingleton<IOperationRunner>(Runner);
         Services.AddSingleton<IProblemsService>(Problems);
+        Services.AddSingleton<AzCfg.Ui.Application.Remotes.IRemoteService>(new FakeRemoteService());
         Services.AddScoped<WorkspaceState>();
         Services.AddScoped<ProjectSessions>();
         Services.AddScoped<ProtectedUnlockState>();

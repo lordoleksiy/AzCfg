@@ -52,6 +52,12 @@ public sealed class ProjectSession(string projectId)
     /// </summary>
     public int LayersVersion { get; private set; }
 
+    /// <summary>
+    /// The remote the project views read (ADR 0014 amendment 3): <c>null</c> = App Configuration (primary), else a
+    /// <c>ProjectBinding.Remotes</c> name (the header's remote picker). Survives environment and mode changes.
+    /// </summary>
+    public string? SelectedRemote { get; private set; }
+
     public bool JsonView { get; private set; }
 
     public ConfigurationView? View { get; private set; }
@@ -83,6 +89,19 @@ public sealed class ProjectSession(string projectId)
         EnvironmentName = name;
         Changed?.Invoke();
     }
+
+    /// <summary>A different remote (OrdinalIgnoreCase) clears <see cref="View"/>, <see cref="Comparison"/> and <see cref="Summary"/>; drafts are kept.</summary>
+    public void SetRemote(string? remote) => Update(() =>
+    {
+        if (!string.Equals(SelectedRemote, remote, StringComparison.OrdinalIgnoreCase))
+        {
+            View = null;
+            Comparison = null;
+            Summary = null;
+        }
+
+        SelectedRemote = remote;
+    });
 
     public void SetMode(ProjectMode mode) => Update(() => Mode = mode);
 

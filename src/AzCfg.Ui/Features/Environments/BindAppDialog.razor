@@ -1,0 +1,141 @@
+@using AzCfg.Core.Remotes
+@using AzCfg.Ui.Application.Remotes
+@using AzCfg.Ui.Features.Project
+@implements IDisposable
+@inject IRemoteService Remotes
+@inject IOperationRunner Runner
+
+<div class="az-bind-app">
+    @if (_error is not null)
+    {
+        <ErrorBar Message="@_error" OnRetry="LoadAsync" />
+    }
+    else if (_apps is null)
+    {
+        <FluentProgressBar />
+    }
+    else
+    {
+        <input class="az-input" type="search" aria-label="Search apps" placeholder="Search apps" autocomplete="off" spellcheck="false" value="@_filter"
+               @oninput="e => _filter = e.Value?.ToString() ?? string.Empty" />
+        <ul class="az-bind-app-list" aria-label="Apps">
+            @foreach (var app in Filtered)
+            {
+                <li>
+                    <button type="button" class="az-bind-app-item" aria-pressed="@(_app?.Id == app.Id ? "true" : "false")" @onclick="() => Pick(app)">
+                        <span class="az-mono">@app.Name</span>
+                        <span class="az-bind-app-sub">@app.ResourceGroup</span>
+                    </button>
+                </li>
+            }
+            @if (!Filtered.Any())
+            {
+                <li class="az-bind-app-sub">No apps match</li>
+            }
+        </ul>
+        <label class="az-bind-app-field">Environment
+            <select class="az-input" aria-label="Environment" @onchange="e => _environment = e.Value?.ToString() ?? string.Empty">
+                @foreach (var env in Environments)
+                {
+                    <option value="@env.Name" selected="@(string.Equals(_environment, env.Name, StringComparison.OrdinalIgnoreCase))">@env.Name</option>
+                }
+            </select>
+        </label>
+        <label class="az-bind-app-field">Remote name
+            <input class="az-input" aria-label="Remote name" spellcheck="false" autocomplete="off" value="@_name" @oninput="OnNameInput" />
+            @if (_name.Length > 0 && !RemoteResolver.IsValidName(_name))
+            {
+                <span class="az-bind-app-error" role="alert">Lowercase letters, digits and dashes, starting with a letter (not ‘appconfig’).</span>
+            }
+            else
+            {
+                <span class="az-bind-app-sub">Used as <code>--remote @(_name.Length == 0 ? "name" : _name)</code> in the CLI.</span>
+            }
+        </label>
+    }
+    <div class="az-bind-app-actions">
+        <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" OnClick="CancelAsync">Cancel</FluentButton>
+        <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Disabled="!CanSubmit" OnClick="SubmitAsync">Bind app</FluentButton>
+    </div>
+</div>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private IReadOnlyList<AzureResource>? _apps;
+    private AzureResource? _app;
+    private string _filter = string.Empty;
+    private string _environment = string.Empty;
+    private string _name = string.Empty;
+    private bool _nameEdited;
+    private string? _error;
+
+    [CascadingParameter] public IDialogInstance? Dialog { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<ConfigEnvironment> Environments { get; set; } = [];
+
+    /// <summary>The environment preselected in the picker (the project's selected environment).</summary>
+    [Parameter] public string? SelectedEnvironment { get; set; }
+
+    private IEnumerable<AzureResource> Filtered => (_apps ?? []).Where(a => a.Name.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private bool CanSubmit => _app is not null && _environment.Length > 0 && RemoteResolver.IsValidName(_name);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _environment = Environments.FirstOrDefault(e => string.Equals(e.Name, SelectedEnvironment, StringComparison.OrdinalIgnoreCase))?.Name
+            ?? Environments.FirstOrDefault()?.Name ?? string.Empty;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        switch (await Runner.RunAsync("List App Service and Function Apps", OperationKind.Read, Remotes.ListAppsAsync, _cts.Token))
+        {
+            case OperationResult<IReadOnlyList<AzureResource>>.Success success:
+                _apps = success.Value;
+                break;
+            case OperationResult<IReadOnlyList<AzureResource>>.Failed failed:
+                _error = failed.Message;
+                break;
+        }
+    }
+
+    private void Pick(AzureResource app)
+    {
+        _app = app;
+        if (!_nameEdited || _name.Length == 0)
+        {
+            _name = RemoteLabels.DefaultName(app.Name, _environment);
+            _nameEdited = false;
+        }
+    }
+
+    private void OnNameInput(ChangeEventArgs e)
+    {
+        _name = e.Value?.ToString() ?? string.Empty;
+        _nameEdited = true;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (CanSubmit && Dialog is not null)
+        {
+            await Dialog.CloseAsync(new BindAppChoice(_app!, _environment, _name));
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        if (Dialog is not null)
+        {
+            await Dialog.CancelAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

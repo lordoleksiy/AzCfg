@@ -20,5 +20,15 @@ public interface IMigrationService
     /// <paramref name="keyPatterns"/> when given. The plan carries <see cref="SyncWarningKind.RestartsApp"/>; apply it with
     /// <see cref="ISyncService.ApplyAsync"/>.
     /// </summary>
+    /// <summary>
+    /// Step 1 (ADR 0014, amendment 3): a plan adding to <paramref name="appConfigurationEnv"/> (no remote) the app settings of
+    /// <paramref name="appEnv"/> (with a remote) whose key matches <paramref name="keyPatterns"/> and that App Configuration does not hold yet at
+    /// the target scope (service, or <c>global:</c> when <paramref name="global"/>). Plain values are copied as they are and a Key Vault
+    /// reference as the <b>same</b> reference (no secret value is read or created). Platform keys and the remote's Keep patterns are never
+    /// copied. New entries get <see cref="ConfigEnvironment.WriteLabel"/>. Apply it with <see cref="ISyncService.ApplyAsync"/>.
+    /// Throws <see cref="ArgumentException"/> when <paramref name="appEnv"/> has no remote or <paramref name="appConfigurationEnv"/> has one.
+    /// </summary>
+    Task<SyncPlan> PlanCopyAsync(ProjectBinding binding, ConfigEnvironment appEnv, ConfigEnvironment appConfigurationEnv, IReadOnlyCollection<string> keyPatterns, bool global, CancellationToken ct);
+
     Task<SyncPlan> PlanRemoveMigratedAsync(ProjectBinding binding, ConfigEnvironment appEnv, ConfigEnvironment appConfigurationEnv, IReadOnlyCollection<string>? keyPatterns, CancellationToken ct);
 }

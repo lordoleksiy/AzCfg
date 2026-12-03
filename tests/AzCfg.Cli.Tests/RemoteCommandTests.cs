@@ -56,6 +56,7 @@ public sealed class RemoteCommandTests
         public List<(ConfigEnvironment App, ConfigEnvironment Ac, IReadOnlyCollection<string>? Patterns)> Removals { get; } = [];
         public List<(CompareSide Left, CompareSide Right)> Compared { get; } = [];
         public List<string> EditorSaw { get; } = [];
+        public List<(ConfigEnvironment From, ConfigEnvironment To, IReadOnlyCollection<string> Patterns, bool Global)> Copies { get; } = [];
         public HealthReport Report { get; init; } = new(new(true, null, null), [], []);
         public string Export { get; init; } = """{"Db":{"Host":"h"},"Cache":{"Url":"c"}}""";
     }
@@ -120,6 +121,13 @@ public sealed class RemoteCommandTests
         {
             s.Proposed.Add((bindings, env));
             return Task.FromResult(Proposal);
+        }
+
+        public Task<SyncPlan> PlanCopyAsync(ProjectBinding binding, ConfigEnvironment appEnv, ConfigEnvironment appConfigurationEnv, IReadOnlyCollection<string> keyPatterns, bool global, CancellationToken ct)
+        {
+            s.Copies.Add((appEnv, appConfigurationEnv, keyPatterns, global));
+            return Task.FromResult(new SyncPlan(
+                binding, appConfigurationEnv, [new(ChangeKind.Add, null, new("Db:Host", global ? ConfigScope.Global : ConfigScope.Service, new ConfigValue.Plain("h")))], [], false, global));
         }
 
         public Task<SyncPlan> PlanRemoveMigratedAsync(ProjectBinding binding, ConfigEnvironment appEnv, ConfigEnvironment appConfigurationEnv, IReadOnlyCollection<string>? keyPatterns, CancellationToken ct)
@@ -301,44 +309,32 @@ public sealed class RemoteCommandTests
     }
 
     [Fact]
-    public async Task Promote_from_a_remote_exports_with_the_remote_and_plans_a_promote_into_the_environment()
+    public async Task Promote_from_a_remote_plans_a_copy_into_the_environment_without_editor_or_export()
     {
         var s = new Stubs();
 
         var (exit, _) = await Run(s, "promote", "dev@app", "dev", "--yes");
 
         Assert.Equal(0, exit);
-        var (from, to) = Assert.Single(s.Exports);
-        Assert.Equal(("dev@app", "dev"), (from.DisplayName, to.DisplayName));
-        var (env, source) = Assert.Single(s.Planned);
-        Assert.Equal("dev", env.DisplayName);
-        Assert.Equal("dev@app", Assert.IsType<PushSource.Promote>(source).FromEnvironment);
+        var (from, to, patterns, global) = Assert.Single(s.Copies);
+        Assert.Equal(("dev@app", "dev", false), (from.DisplayName, to.DisplayName, global));
+        Assert.Empty(patterns);
+        Assert.Empty(s.Exports);
+        Assert.Empty(s.EditorSaw);
         Assert.Single(s.Applied);
     }
 
     [Fact]
-    public async Task Promote_key_filters_the_exported_json_the_editor_sees()
+    public async Task Promote_from_a_remote_passes_key_patterns_and_global()
     {
         var s = new Stubs();
 
-        await Run(s, "promote", "dev@app", "dev", "--key", "Db:*", "--yes");
-
-        var saw = JsonDocument.Parse(Assert.Single(s.EditorSaw)).RootElement;
-        Assert.Equal("h", saw.GetProperty("Db").GetProperty("Host").GetString());
-        Assert.False(saw.TryGetProperty("Cache", out _));
-    }
-
-    [Fact]
-    public async Task Promote_global_marks_the_keys_global()
-    {
-        var s = new Stubs();
-
-        var (exit, _) = await Run(s, "promote", "dev@app", "dev", "--global", "--yes");
+        var (exit, _) = await Run(s, "promote", "dev@app", "dev", "--key", "Db:*", "--global", "--yes");
 
         Assert.Equal(0, exit);
-        var edited = Assert.IsType<PushSource.EditedJson>(Assert.Single(s.Planned).Source);
-        Assert.Equal("h", JsonDocument.Parse(edited.Json).RootElement.GetProperty("@global").GetProperty("Db").GetProperty("Host").GetString());
-        Assert.Equal("{}", edited.BaseJson);
+        var (_, _, patterns, global) = Assert.Single(s.Copies);
+        Assert.Equal(["Db:*"], patterns);
+        Assert.True(global);
         Assert.Single(s.Applied);
     }
 

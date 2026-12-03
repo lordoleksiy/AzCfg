@@ -4,8 +4,10 @@
 @inject IWorkspaceService WorkspaceService
 @inject IOperationRunner Runner
 @inject IDialogService Dialogs
+@using AzCfg.Ui.Features.Project
 @inject INotificationService Notifications
 @inject IJSRuntime JS
+@inject RemoteBindingFlow AppBinding
 
 <div class="az-resources">
     @foreach (var env in Environments)
@@ -35,6 +37,17 @@
                         <button type="button" class="az-link" @onclick="() => ChooseAsync(env)">Choose…</button>
                     }
                 </div>
+                @foreach (var remote in binding.Remotes ?? [])
+                {
+                    @if (remote.LocationByEnvironment.FirstOrDefault(p => string.Equals(p.Key, env.Name, StringComparison.OrdinalIgnoreCase)).Value is { } location)
+                    {
+                        <div class="az-res-row az-res-app" data-remote="@remote.Name">
+                            <FluentIcon Value="@(new Icons.Regular.Size16.Globe())" Title="App Service / Function App" />
+                            <span class="az-mono az-res-host" title="@location.Address">@remote.Name → @RemoteLabels.AppName(location)</span>
+                            <button type="button" class="az-link" aria-label="@($"Unbind {remote.Name} in {env.Name}")" @onclick="() => AppBinding.RemoveAsync(ProjectId!, remote.Name, env.Name)">Remove</button>
+                        </div>
+                    }
+                }
             }
         </div>
     }
@@ -48,6 +61,10 @@
     }
     <div class="az-res-pad">
         <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="DiscoverAsync">Discover in Azure…</FluentButton>
+        @if (Binding is not null && Environments.Count > 0)
+        {
+            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="() => AppBinding.AddAsync(ProjectId!)">Add App Service / Function App…</FluentButton>
+        }
     </div>
 </div>
 

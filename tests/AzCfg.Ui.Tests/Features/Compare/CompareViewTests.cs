@@ -4,6 +4,7 @@ using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Environments;
 using AzCfg.Ui.Application.Layout;
 using AzCfg.Ui.Application.Operations;
+using AzCfg.Ui.Application.Remotes;
 using AzCfg.Ui.Application.Security;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Workspace;
@@ -30,6 +31,7 @@ public sealed class CompareViewTests : UiTestContext
 
     private readonly FakeCompareService _compare = new();
     private readonly FakeOperationRunner _runner = new();
+    private readonly AzCfg.Ui.Tests.Features.Project.Fakes.FakeRemoteService Remotes = new();
     private readonly WorkspaceState _workspace = new();
     private readonly ProjectSession _session;
     private readonly RecordingDraftService _drafts;
@@ -38,6 +40,7 @@ public sealed class CompareViewTests : UiTestContext
     public CompareViewTests()
     {
         Services.AddSingleton<ICompareService>(_compare);
+        Services.AddSingleton<IRemoteService>(Remotes);
         Services.AddSingleton<IOperationRunner>(_runner);
         Services.AddSingleton(_workspace);
         Services.AddScoped<LayoutState>();
@@ -79,6 +82,37 @@ public sealed class CompareViewTests : UiTestContext
 
     private static void ClickButton(IRenderedComponent<CompareView> cut, string text) =>
         cut.FindAll("fluent-button").First(b => b.TextContent.Trim() == text).Click();
+
+    private void BindFunc() =>
+        _workspace.UpdateBinding(_session.ProjectId, Binding("dev") with { Remotes = [AzCfg.Ui.Tests.Features.Project.Fakes.FakeRemoteService.Remote("func", "dev", "orders-func-dev")] });
+
+    [Fact]
+    public void Pickers_ListEnvironmentSidesAndEnvAtRemoteForEveryBoundRemote()
+    {
+        BindFunc();
+        var cut = RenderView();
+        var options = cut.FindAll("select[aria-label='Left side'] option").Select(o => o.TextContent.Trim()).ToList();
+        Assert.Equal(["Local", "dev", "dev@func", "stage"], options);
+
+        cut.Find("select[aria-label='Right side']").Change("dev@func");
+        cut.WaitForAssertion(() => Assert.Equal("dev@func", CompareSides.Name(_compare.Calls[^1].Right)));
+        Assert.Equal("func", ((CompareSide.Environment)_compare.Calls[^1].Right).Env.Remote!.Name);
+        Assert.Contains("Compare Local ↔ dev@func", _runner.Titles);
+    }
+
+    [Fact]
+    public void PresetSides_WithoutComparison_AreUsed()
+    {
+        BindFunc();
+        var func = AzCfg.Core.Remotes.RemoteResolver.Resolve(Dev, _workspace.FindProject(_session.ProjectId)!.Binding!, "func");
+        _session.SetComparison(new CompareSide.Environment(func), new CompareSide.Environment(Dev), null);
+        _session.Select("Db:Host");
+        var cut = RenderView();
+        cut.WaitForAssertion(() => Assert.NotNull(_session.Comparison));
+        Assert.Equal((new CompareSide.Environment(func), new CompareSide.Environment(Dev)), Assert.Single(_compare.Calls));
+        Assert.Equal("dev@func", cut.Find("select[aria-label='Left side'] option[selected]").TextContent.Trim());
+        Assert.Equal("Db:Host", _session.SelectedKey);
+    }
 
     [Fact]
     public void Tree_UsesTheCompareGridLayout()

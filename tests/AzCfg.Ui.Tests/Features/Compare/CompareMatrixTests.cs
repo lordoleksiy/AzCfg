@@ -32,6 +32,7 @@ public sealed class CompareMatrixTests : UiTestContext
     public CompareMatrixTests()
     {
         Services.AddSingleton<ICompareService>(_compare);
+        Services.AddSingleton<AzCfg.Ui.Application.Remotes.IRemoteService>(new AzCfg.Ui.Tests.Features.Project.Fakes.FakeRemoteService());
         Services.AddSingleton<IOperationRunner>(new FakeOperationRunner());
         Services.AddSingleton(_workspace);
         Services.AddScoped<LayoutState>();
