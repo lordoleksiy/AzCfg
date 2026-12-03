@@ -192,6 +192,9 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
   local files; the *selected* one is highlighted); mode switch Browse │ Compare │ Sync (Sync shows the number of
   pending items); summary ⇡ local changes ⇣ remote changes ! conflicts (selected env when it is active);
   Refresh (`Alt+R`); lock button for protected envs; overflow: Binding settings, Make ‹env› active.
+- **Remote picker (1.0.0, ADR 0014 amendment 3):** when the project has App Service / Function App remotes, a picker
+  *App Configuration* · *App settings of ‹app›* (`ProjectSession.SelectedRemote`; remotes not bound for the selected env
+  are disabled, an unbound selection falls back to App Configuration). Overflow: "Add App Service / Function App…".
 - **Selected ≠ active:** info bar "Viewing stage — remote only. Local files reflect dev. [Make stage active]".
 - **Protected env:** 2 px top border `--az-env-prod` around the body; header "PROTECTED · read-only [Unlock editing]";
   after unlock "Editing unlocked [Lock]". Unlock lasts for this browser tab only.
@@ -246,6 +249,9 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
 - **JSON diff:** read-only Monaco diff editor of `LeftJson` / `RightJson`.
 - **Inspector:** both values side by side with scope/label/vault; Open in Browse; [S] Copy to ‹right env›.
 - Loading local ↔ Azure fingerprints remote secrets: indeterminate progress "Reading secrets…".
+- **Remotes (1.0.0):** side pickers also list `env@remote` for every remote bound for that env (name = `DisplayName`);
+  "Copy to ‹right›" is disabled when the right side is an app. Preset `CompareLeft/Right` (from Migrate or Problems) win
+  over the defaults. Browse on an app is remote-only and read-only (no edit, draft or JSON edit).
 
 ### 2.7 Sync mode
 - **Sub-views:** Push (Local → ‹active›) · Pull (‹active› → Local) · Pending edits (→ ‹selected›, only when a draft
@@ -266,6 +272,14 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
   services". Result: toast "Applied 3 changes to dev" or message bar "1 change failed: ‹key› changed in Azure (412)
   [Refresh plan]".
 - After any write: the project's views are invalidated and the current sub-view re-previews.
+- **Migrate (1.0.0, ADR 0014 amendment 3):** sub-view "Migrate (App Settings → ‹env›)", only when the project has remotes;
+  any selected env. `IMigrationWorkflowService.LoadAsync` over the workspace's bindings, rows of this project's remotes in
+  groups Move to ‹service› · Global candidates · Keep · Already in App Configuration · Drift, the fixed Keep hint on top.
+  Checkboxes on Move/Global rows → "Copy to App Configuration" (one preview per remote and scope, global with the global
+  confirmation); row actions Mark Keep (Move/Global/Drift) and Compare (Drift). Secondary "Remove migrated from App
+  Settings…" (enabled with Already-there rows) → step 2 preview, apply dialog titled "App Settings of ‹remote› (‹env›)"
+  with the restart warning; protected → typed name. Secrets only by secret name. Problems: MigrationCandidate → Review
+  migration, RemoteDrift → Compare.
 
 ### 2.8 Key flows
 1. **First run (no profile):** Welcome tab shows a 3-step checklist (rows, not cards): ① Azure sign-in (state; "Run

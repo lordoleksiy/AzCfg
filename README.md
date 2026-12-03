@@ -2,13 +2,14 @@
 
 Local manager for Azure App Configuration and Key Vault for .NET developers: two-way sync of configuration
 between Azure and your local files (user-secrets, `appsettings.local.json`, `local.settings.json` for Azure
-Functions) and JSON editing of App
-Configuration. Ships as the `azcfg` dotnet tool.
+Functions) and JSON editing of App Configuration, plus migration of App Service / Function App settings into App
+Configuration. Ships as the `azcfg` dotnet tool with a local web UI (`azcfg ui`).
 
 - Pull an environment's config (App Configuration keys + Key Vault secrets) into your local files.
 - Change values locally, review the diff with `plan`, apply it with `push`.
 - Edit a whole environment as one JSON document in your editor.
 - Promote new keys from one environment to another.
+- Move the Application settings of App Services and Function Apps into App Configuration, step by step.
 - Secret values never land in git-tracked files, plans, logs or `--json` output.
 
 ## Install
@@ -234,13 +235,16 @@ azcfg diff dev@app dev                    # migration groups: Move to service, G
 Migration is **two-step and never deletes anything on its own**:
 
 ```bash
-azcfg promote dev@app dev --key "MyApp:*"            # step 1: copy into App Configuration (plan and confirm as usual)
+azcfg promote dev@app dev --key "MyApp:*"            # step 1: copy into App Configuration (plan and confirm as usual, no editor)
 azcfg promote dev@app dev --key "MyApp:*" --global   # step 1 for keys shared by several apps: marked @global
 azcfg promote dev@app dev --delete                   # step 2: remove the already migrated keys from the app (restarts it)
 ```
 
-Step 2 removes only keys that are already in App Configuration with the same value and restarts the app; protected
-environments require the typed name. Run step 1, check the app works, then run step 2.
+Step 1 copies only settings App Configuration does not hold yet; a Key Vault reference
+(`@Microsoft.KeyVault(SecretUri=…)`) is copied as the same reference, no secret value is read. Step 2 removes only keys
+that are already in App Configuration with the same value and restarts the app; protected environments require the
+typed name. Run step 1, point the app at App Configuration and check it works, then run step 2. The same steps are in the
+UI under **Sync › Migrate** (see [UI](#ui)).
 
 **Keep** the keys that must stay in App Settings. The usual ones are Functions trigger connections (for example
 `AzureWebJobsStorage` or `ServiceBusConnection*`) and the App Configuration endpoint itself, because the app needs them
@@ -385,7 +389,7 @@ ignores it). Secrets are written there only after
 azcfg plan --json
 ```
 
-## UI (preview)
+## UI
 
 `azcfg ui` starts a local web UI on `127.0.0.1` and opens it in the browser with a one-time token (the server is not
 reachable from other machines). It uses the same sign-in (`az login`), RBAC roles and user state as the CLI.
@@ -400,7 +404,8 @@ azcfg ui --json          # prints { "url": "..." } and keeps running until Ctrl+
 Open a folder with your solution, bind each project (per `.csproj` folder) to its local targets, then work in three
 modes per project tab: **Browse** (local vs remote values, edits go to a draft), **Compare** (environment ↔ environment,
 local ↔ environment, consistency matrix) and **Sync** (pull / push with a plan and typed confirmation for protected
-environments). The **Problems** panel shows the `azcfg status --check` report.
+environments, and **Migrate** for App Service / Function App settings). The **Problems** panel shows the
+`azcfg status --check` report.
 
 In a big workspace, type in the filter box under **WORKSPACE** (or "Filter projects" in the palette) and use the
 **Apps** · **Bound** · **Shared** chips to narrow the tree. The files a project syncs to are highlighted (`values` /
@@ -421,6 +426,27 @@ A shared project carries a "shared (azcfg.json)" badge, re-binding it tells you 
 it"), and a project with a manifest opens as bound even with an empty user state. A refresh never rewrites a bound
 project: when its binding differs from the manifest, "azcfg.json changed" offers **Apply azcfg.json**, which adopts the
 team's file only after you confirm.
+
+### App Service / Function App settings in the UI
+
+- **Bind an app:** "Add App Service / Function App…" (project tab overflow `⋯`, the RESOURCES sidebar or Settings) lists
+  the Web Apps and Function Apps you can see; pick the app, the environment and a remote name (`func`, `web`, …). The
+  RESOURCES sidebar then shows `func → orders-func-dev` with **Remove**.
+- **Look at an app's settings:** the project header gets a picker *App Configuration* · *App settings of ‹app›*. On an app
+  Browse is read-only (platform keys such as `WEBSITE_*` are never shown); Compare offers `dev@func` as a side, e.g.
+  `dev@func` ↔ `dev`.
+- **Migrate:** Sync › **Migrate** groups the app's settings for the selected environment — Move to ‹service›, Global
+  candidates (same key and value in several bound apps of the workspace), Keep, Already in App Configuration and Drift.
+  Check rows and **Copy to App Configuration** (step 1; global candidates go to `global:` after the global confirmation),
+  **Mark Keep** what must stay in App Settings (trigger connections, the App Configuration endpoint), **Compare** a drifted
+  key, and when the app reads App Configuration, **Remove migrated from App Settings…** (step 2: only keys App
+  Configuration already holds with the same value; the dialog warns that the app restarts; protected environments need the
+  typed name). Nothing is removed without that second, explicit step.
+- **Problems:** "N settings could move" → **Review migration**; a drifted key → **Compare**.
+
+![Sync › Migrate in azcfg ui --demo](https://raw.githubusercontent.com/lordoleksiy/AzCfg/master/docs/images/ui-migrate.png)
+
+Try it without Azure: `azcfg ui --demo` → open the recent folder `Shop` → `Orders.Functions` → Sync › Migrate.
 
 ## Build from source
 
