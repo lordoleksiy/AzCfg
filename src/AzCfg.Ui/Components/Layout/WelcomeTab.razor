@@ -18,7 +18,7 @@
             <span class="az-check-mark">@(SignedIn ? "✓" : "1")</span>
             <span class="az-check-text">
                 Azure sign-in
-                <span class="az-check-state">@(SignedIn ? AzureStatus.Account.Account ?? "Connected" : "Run az login, then Retry")</span>
+                <span class="az-check-state">@(SignedIn ? AzureStatus.Account.Account ?? "Connected" : "Click Retry to sign in")</span>
             </span>
             @if (!SignedIn)
             {

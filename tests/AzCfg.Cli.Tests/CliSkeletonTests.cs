@@ -55,9 +55,9 @@ public sealed class CliSkeletonTests
 
     public static TheoryData<Exception, string> Errors => new()
     {
-        { new AuthenticationFailedException("x"), "az login" },
-        { new CredentialUnavailableException("x"), "az login" },
-        { new RequestFailedException((int)HttpStatusCode.Unauthorized, "x"), "az login" },
+        { new AuthenticationFailedException("x"), "browser sign-in" },
+        { new CredentialUnavailableException("x"), "browser sign-in" },
+        { new RequestFailedException((int)HttpStatusCode.Unauthorized, "x"), "Sign in again" },
         { new RequestFailedException((int)HttpStatusCode.Forbidden, "x"), "App Configuration Data Owner" },
         { new RequestFailedException((int)HttpStatusCode.Forbidden, "x"), "Key Vault Secrets User" },
         { new RequestFailedException((int)HttpStatusCode.NotFound, "missing"), "missing" },

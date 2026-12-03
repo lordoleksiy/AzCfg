@@ -40,8 +40,8 @@ public sealed class AzureErrorsTests
 
     public static TheoryData<Exception, string> Texts => new()
     {
-        { new AuthenticationFailedException("x"), "Azure authentication failed. Sign in with 'az login' (or configure DefaultAzureCredential) and retry." },
-        { new RequestFailedException(401, "x"), "Azure rejected the credentials (401). Sign in again with 'az login'." },
+        { new AuthenticationFailedException("x"), "Azure authentication failed. Complete the browser sign-in (or configure DefaultAzureCredential, e.g. environment variables) and retry." },
+        { new RequestFailedException(401, "x"), "Azure rejected the credentials (401). Sign in again and retry." },
         { new RequestFailedException(403, "x"), "Access denied (403). Required roles: 'App Configuration Data Owner' on the store; 'Key Vault Secrets User' (read) or 'Key Vault Secrets Officer' (write) on the vault." },
         { new InvalidOperationException("plain"), "plain" },
     };

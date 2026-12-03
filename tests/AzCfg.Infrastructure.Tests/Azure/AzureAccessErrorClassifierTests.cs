@@ -15,7 +15,7 @@ public sealed class AzureAccessErrorClassifierTests
         var failure = _classifier.Classify(new AuthenticationFailedException("CANARY"));
 
         Assert.Equal(EnvironmentAccess.AuthRequired, failure.Access);
-        Assert.Contains("az login", failure.Reason);
+        Assert.Contains("browser sign-in", failure.Reason);
         Assert.DoesNotContain("CANARY", failure.Reason);
     }
 

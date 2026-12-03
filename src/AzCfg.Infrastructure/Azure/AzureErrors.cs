@@ -15,8 +15,8 @@ public static class AzureErrors
     /// <summary>Today's CLI texts unchanged, plus 404, 412 and network texts; anything else returns the exception message.</summary>
     public static string Describe(Exception ex) => ex switch
     {
-        AuthenticationFailedException => "Azure authentication failed. Sign in with 'az login' (or configure DefaultAzureCredential) and retry.",
-        RequestFailedException { Status: 401 } => "Azure rejected the credentials (401). Sign in again with 'az login'.",
+        AuthenticationFailedException => "Azure authentication failed. Complete the browser sign-in (or configure DefaultAzureCredential, e.g. environment variables) and retry.",
+        RequestFailedException { Status: 401 } => "Azure rejected the credentials (401). Sign in again and retry.",
         RequestFailedException { Status: 403 } => "Access denied (403). Required roles: 'App Configuration Data Owner' on the store; 'Key Vault Secrets User' (read) or 'Key Vault Secrets Officer' (write) on the vault.",
         RequestFailedException { Status: 404 } => $"Not found (404). Check the store endpoint, vault and key names. {ex.Message}",
         RequestFailedException { Status: 412 } => "The setting was changed in Azure after it was read (412). Reload and retry.",

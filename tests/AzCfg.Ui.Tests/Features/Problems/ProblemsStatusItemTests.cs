@@ -14,7 +14,7 @@ public sealed class ProblemsStatusItemTests : ProblemsContext
     public void Render_CountsMatchTheReport()
     {
         Problems.Rows.AddRange([
-            Row(HealthSeverity.Error, HealthCheckKind.AzureSignIn, "Not signed in.", fix: "az login"),
+            Row(HealthSeverity.Error, HealthCheckKind.AzureSignIn, "Not signed in.", fix: "azcfg status"),
             Row(HealthSeverity.Error, HealthCheckKind.EnvironmentAccess, "prod unreachable.", "prod"),
             Row(HealthSeverity.Warning, HealthCheckKind.SecretNotVerified, "Not verified."),
         ]);

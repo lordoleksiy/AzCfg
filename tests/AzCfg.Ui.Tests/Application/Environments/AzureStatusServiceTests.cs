@@ -43,7 +43,7 @@ public sealed class AzureStatusServiceTests : IDisposable
         var status = await Service(new ThrowingCredential(new AuthenticationFailedException("secret detail"))).CheckAccountAsync(default);
 
         Assert.Equal(ConnectionState.AuthRequired, status.State);
-        Assert.Contains("az login", status.Message);
+        Assert.Contains("browser sign-in", status.Message);
         Assert.DoesNotContain("secret detail", status.Message);
     }
 

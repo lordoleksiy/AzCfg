@@ -66,6 +66,6 @@ public sealed class HealthCheckScenarioTests
 
         Assert.Equal(1, exit);
         Assert.Contains("not signed in", output);
-        Assert.Contains("fix: az login", output);
+        Assert.Contains("fix: azcfg status", output);
     }
 }

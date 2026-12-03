@@ -41,11 +41,10 @@ dotnet tool uninstall --global AzCfg
 
 ## Authentication
 
-azcfg authenticates only through `DefaultAzureCredential`. The simplest way is the Azure CLI:
-
-```bash
-az login
-```
+azcfg authenticates only through `DefaultAzureCredential`. The Azure CLI credential is excluded (a stale `az` token
+caused 401s), so no extra tool is needed: the chain tries environment variables, workload identity, managed identity,
+Visual Studio, VS Code, Azure PowerShell and `azd`, and finally opens an interactive browser sign-in. The first command
+(or Retry in the UI) that needs Azure opens the browser; the sign-in is not cached between runs.
 
 ### Required Azure RBAC roles
 
@@ -392,7 +391,7 @@ azcfg plan --json
 ## UI
 
 `azcfg ui` starts a local web UI on `127.0.0.1` and opens it in the browser with a one-time token (the server is not
-reachable from other machines). It uses the same sign-in (`az login`), RBAC roles and user state as the CLI.
+reachable from other machines). It uses the same sign-in, RBAC roles and user state as the CLI.
 
 ```bash
 azcfg ui                 # real Azure, random port, opens the browser

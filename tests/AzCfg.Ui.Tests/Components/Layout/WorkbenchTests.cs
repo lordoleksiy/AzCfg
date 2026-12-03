@@ -97,7 +97,7 @@ public sealed class WorkbenchTests : WorkbenchContext
     {
         Status.SetState(ConnectionState.AuthRequired);
         var cut = Render<Workbench>();
-        Assert.Contains("az login", cut.Markup);
+        Assert.Contains("sign in", cut.Markup);
         cut.FindComponent<FluentMessageBar>();
         Assert.Contains("Retry", cut.Markup);
     }
