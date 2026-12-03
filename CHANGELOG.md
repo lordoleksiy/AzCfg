@@ -6,6 +6,8 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+## [1.0.1]
+
 ### Fixed
 - Sign-in no longer requires the Azure CLI: `DefaultAzureCredential` now excludes the Azure CLI credential (a stale `az`
   token caused 401s) and falls back to an interactive browser sign-in. Error, health (`fix: azcfg status`) and UI hints no
