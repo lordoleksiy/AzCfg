@@ -16,7 +16,8 @@
     {
         var active = EnvironmentRules.IsActive(binding, env);
         var hasDraft = Session.DraftFor(env.Name) is not null;
-        var view = Session.SyncView == SyncView.Draft && !hasDraft ? SyncView.Push : Session.SyncView;
+        var hasRemotes = binding.Remotes is { Count: > 0 };
+        var view = (Session.SyncView == SyncView.Draft && !hasDraft) || (Session.SyncView == SyncView.Migrate && !hasRemotes) ? SyncView.Push : Session.SyncView;
         var hint = $"Make {env.Name} active to sync local files";
         <nav class="az-sync-views" role="tablist">
             <button type="button" role="tab" class="az-sync-tab @(view == SyncView.Push ? "selected" : null)" disabled="@(!active)"
@@ -28,8 +29,17 @@
                 <button type="button" role="tab" class="az-sync-tab @(view == SyncView.Draft ? "selected" : null)"
                         @onclick="() => Session.SetSyncView(SyncView.Draft)">Pending edits (→ @env.Name) <span class="az-sync-count">@Session.PendingCount(env.Name)</span></button>
             }
+            @if (hasRemotes)
+            {
+                <button type="button" role="tab" class="az-sync-tab @(view == SyncView.Migrate ? "selected" : null)"
+                        @onclick="() => Session.SetSyncView(SyncView.Migrate)">Migrate (App Settings → @env.Name)</button>
+            }
         </nav>
-        @if (view != SyncView.Draft && !active)
+        @if (view == SyncView.Migrate)
+        {
+            <MigrateView @key="@($"migrate:{env.Name}")" Session="Session" Binding="binding" Environment="env" />
+        }
+        else if (view != SyncView.Draft && !active)
         {
             <EmptyState Text="@hint" ActionText="@($"Make {env.Name} active")" OnAction="() => Activation.MakeActiveAsync(Session.ProjectId, env)" />
         }
