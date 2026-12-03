@@ -1,3 +1,4 @@
+using AzCfg.Core.Model;
 using AzCfg.Core.Sync;
 using Spectre.Console;
 
@@ -18,7 +19,7 @@ public static class PlanView
             {
                 var entry = (c.After ?? c.Before)!;
                 changes.AddRow(
-                    c.Kind.ToString(),
+                    KindText(c),
                     entry.Scope.ToString(),
                     Markup.Escape(entry.Key),
                     Markup.Escape(entry.Label ?? "(none)"),
@@ -38,6 +39,15 @@ public static class PlanView
         WarningsView.Render(console, plan.Warnings);
         RenderLocalOnly(console, plan);
     }
+
+    /// <summary>Human text of a change: new secrets and Key Vault references are named as such (ADR 0018).</summary>
+    private static string KindText(Change c) => c switch
+    {
+        { Kind: ChangeKind.CreateSecret } => "Add secret",
+        { Kind: ChangeKind.Add, After.Value: ConfigValue.KeyVaultRef } => "Add reference",
+        { Kind: ChangeKind.Update, After.Value: ConfigValue.KeyVaultRef } => "Update reference",
+        _ => c.Kind.ToString(),
+    };
 
     /// <summary>Unmanaged keys of a tracked <c>appsettings*.json</c> (ADR 0017 D3): listed, not pushed unless selected with <c>--key</c>.</summary>
     public static void RenderLocalOnly(IAnsiConsole console, SyncPlan plan)
