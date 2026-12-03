@@ -1,5 +1,6 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Model;
+using AzCfg.Core.Remotes;
 using AzCfg.Core.Sync;
 using AzCfg.Core.UseCases;
 using Spectre.Console;
@@ -10,9 +11,10 @@ namespace AzCfg.Cli.Commands;
 /// <summary>
 /// Compares two sides: no args = local and the active environment, <c>&lt;env&gt;</c> = local and that environment,
 /// <c>&lt;a&gt; &lt;b&gt;</c> = two environments (either may be <c>local</c>). <c>--missing --all</c> lists keys absent from some environments
-/// and exits 1 when there are any. Plain values are shown, secrets only as same/different, never their values.
+/// and exits 1 when there are any. A side may be <c>env@remote</c> (or <c>--remote</c> with one environment) for an App Service / Function App;
+/// <c>diff dev@app dev</c> (a remote and its own App Configuration environment) shows the migration classification (<see cref="IMigrationService"/>, <see cref="MigrationView"/>). Plain values are shown, secrets only as same/different, never their values.
 /// </summary>
-public sealed class DiffCommand(IProjectService projects, ISyncService sync, IConfigComparisonService comparison, IUserStateStore state, IEnvironmentResolver resolver, IAnsiConsole console)
+public sealed class DiffCommand(IProjectService projects, ISyncService sync, IConfigComparisonService comparison, IUserStateStore state, IEnvironmentResolver resolver, IMigrationService migration, IAnsiConsole console)
     : AsyncCommand<DiffSettings>
 {
     private const string LocalWord = "local";
@@ -31,11 +33,21 @@ public sealed class DiffCommand(IProjectService projects, ISyncService sync, ICo
 
     private async Task<int> CompareAsync(ProjectBinding binding, IReadOnlyList<ConfigEnvironment> environments, DiffSettings settings, CancellationToken ct)
     {
+        if (settings.Remote is not null && settings.Left is not null && settings.Right is not null)
+        {
+            throw new InvalidOperationException("--remote applies to one environment; name the remote per side instead (e.g. 'azcfg diff dev@app dev').");
+        }
+
+        if (MigrationSides(settings, environments) is { } sides)
+        {
+            return await MigrateAsync(binding, sides.Environment, sides.Remote, settings, ct);
+        }
+
         var (left, right) = (settings.Left, settings.Right) switch
         {
-            (null, _) => (Local(), Side(environments, settings.Env ?? binding.ActiveEnvironment ?? "dev")),
-            (var l, null) => (Local(), Side(environments, l)),
-            (var l, var r) => (Side(environments, l), Side(environments, r)),
+            (null, _) => (Local(), Side(binding, environments, settings.Env ?? binding.ActiveEnvironment ?? "dev", settings.Remote)),
+            (var l, null) => (Local(), Side(binding, environments, l, settings.Remote)),
+            (var l, var r) => (Side(binding, environments, l, null), Side(binding, environments, r, null)),
         };
 
         if (left is CompareSide.Local && right is CompareSide.Local)
@@ -81,11 +93,60 @@ public sealed class DiffCommand(IProjectService projects, ISyncService sync, ICo
 
     private static CompareSide Local() => new CompareSide.Local();
 
-    private static CompareSide Side(IReadOnlyList<ConfigEnvironment> environments, string name) =>
-        name.Equals(LocalWord, StringComparison.OrdinalIgnoreCase)
-            ? Local()
-            : new CompareSide.Environment(environments.FirstOrDefault(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidOperationException($"Environment '{name}' is not in the profile."));
+    private static CompareSide Side(ProjectBinding binding, IReadOnlyList<ConfigEnvironment> environments, string text, string? remoteOption)
+    {
+        var (name, remote) = RemoteResolver.SplitSide(text);
+        if (name.Equals(LocalWord, StringComparison.OrdinalIgnoreCase))
+        {
+            return Local();
+        }
 
-    private static string Name(CompareSide side) => side is CompareSide.Environment e ? e.Env.Name : LocalWord;
+        return new CompareSide.Environment(RemoteResolver.Resolve(Find(environments, name), binding, remote ?? remoteOption));
+    }
+
+    private static ConfigEnvironment Find(IReadOnlyList<ConfigEnvironment> environments, string name) =>
+        environments.FirstOrDefault(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Environment '{name}' is not in the profile.");
+
+    /// <summary>The plain environment and the remote name when the two arguments are <c>env@remote</c> and the same <c>env</c> (either order); else <c>null</c>.</summary>
+    private static (ConfigEnvironment Environment, string Remote)? MigrationSides(DiffSettings settings, IReadOnlyList<ConfigEnvironment> environments)
+    {
+        if (settings.Left is not { } l || settings.Right is not { } r)
+        {
+            return null;
+        }
+
+        var (left, right) = (RemoteResolver.SplitSide(l), RemoteResolver.SplitSide(r));
+        var (app, plain) = (left.Remote, right.Remote) switch
+        {
+            (not null, null) => (left, right),
+            (null, not null) => (right, left),
+            _ => default,
+        };
+        if (app.Remote is not { } remote || !string.Equals(app.Environment, plain.Environment, StringComparison.OrdinalIgnoreCase)
+            || app.Environment.Equals(LocalWord, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return (Find(environments, plain.Environment), remote);
+    }
+
+    private async Task<int> MigrateAsync(ProjectBinding binding, ConfigEnvironment env, string remote, DiffSettings settings, CancellationToken ct)
+    {
+        _ = RemoteResolver.Resolve(env, binding, remote); // an unbound remote or missing location is the normal command error naming the fix
+        var proposal = await migration.ProposeAsync([binding], env, ct);
+        if (settings.Json)
+        {
+            console.Profile.Out.Writer.WriteLine(CliJson.Serialize(proposal));
+        }
+        else
+        {
+            MigrationView.Render(console, $"{env.Name}@{remote}", proposal);
+        }
+
+        return 0;
+    }
+
+    private static string Name(CompareSide side) => side is CompareSide.Environment e ? e.Env.DisplayName : LocalWord;
 }

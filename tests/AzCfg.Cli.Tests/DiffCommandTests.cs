@@ -100,6 +100,7 @@ public sealed class DiffCommandTests
             .AddSingleton<IProjectService>(new StubProjects(s))
             .AddSingleton<ISyncService>(new StubSync(s))
             .AddSingleton<IConfigComparisonService>(new StubComparison(s))
+            .AddSingleton<IMigrationService, Commands.StubMigrationService>()
             .AddSingleton<IEnvironmentResolver, SeparateStoresResolver>();
         var app = new CommandApp(new TypeRegistrar(services));
         app.Configure(c =>

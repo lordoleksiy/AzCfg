@@ -411,4 +411,98 @@ public sealed class ProjectSettingsServiceTests
     [InlineData("mode", false)]
     public void Hint_ExistsForServiceAndTargets(string key, bool hasHint) =>
         Assert.Equal(hasHint, ProjectSettingKeys.Hint(key) is not null);
+
+    private const string AppDev = "/subscriptions/s1/resourceGroups/rg/providers/Microsoft.Web/sites/orders-dev";
+    private const string AppProd = "/subscriptions/s1/resourceGroups/rg/providers/Microsoft.Web/sites/orders-prod";
+
+    [Fact]
+    public async Task SetAsync_RemoteEnvironment_CreatesRemoteAndListsIt()
+    {
+        var (service, state) = Create(Bound());
+
+        var set = await service.SetAsync(Repo, "project.remote.App.DEV", AppDev + "@staging", Ct);
+
+        Assert.Equal(new("project.remote.app.dev", AppDev + "@staging"), set);
+        var remote = Assert.Single(state.Binding!.Remotes!);
+        Assert.Equal("app", remote.Name);
+        Assert.Equal(AzCfg.Core.Remotes.RemoteKind.AppServiceSettings, remote.Kind);
+        Assert.Equal(new AzCfg.Core.Remotes.RemoteLocation(AzCfg.Core.Remotes.RemoteKind.AppServiceSettings, AppDev, Slot: "staging"), remote.LocationByEnvironment["dev"]);
+
+        var list = await service.ListAsync(Repo, Ct);
+        Assert.Contains(new UserSetting("project.remote.app.dev", AppDev + "@staging"), list);
+        Assert.Contains(new UserSetting("project.remote.app.prod", null), list);
+        Assert.Contains(new UserSetting("project.remote.app.keep", null), list);
+        Assert.Equal(set, await service.GetAsync(Repo, "project.remote.app.dev", Ct));
+    }
+
+    [Fact]
+    public async Task SetAsync_RemoteEnvironment_EmptyUnsetsAndRemovesRemoteWhenNoEnvironmentsLeft()
+    {
+        var (service, state) = Create(Bound());
+        await service.SetAsync(Repo, "project.remote.app.dev", AppDev, Ct);
+        await service.SetAsync(Repo, "project.remote.app.prod", AppProd, Ct);
+
+        var first = await service.SetAsync(Repo, "project.remote.app.dev", "", Ct);
+        Assert.Equal(new("project.remote.app.dev", null), first);
+        Assert.Equal(["prod"], state.Binding!.Remotes!.Single().LocationByEnvironment.Keys);
+
+        await service.SetAsync(Repo, "project.remote.app.prod", "", Ct);
+
+        Assert.True(state.Binding.Remotes is null or { Count: 0 });
+        Assert.DoesNotContain(await service.ListAsync(Repo, Ct), s => s.Key.StartsWith("project.remote.", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("project.remote.a_p.dev")]
+    [InlineData("project.remote.appconfig.dev")]
+    [InlineData("project.remote.1app.dev")]
+    public async Task SetAsync_InvalidRemoteName_IsRejected(string key)
+    {
+        var (service, _) = Create(Bound());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Repo, key, AppDev, Ct));
+    }
+
+    [Theory]
+    [InlineData("not-a-resource-id")]
+    [InlineData("/subscriptions/s1/resourceGroups/rg/providers/Microsoft.KeyVault/vaults/kv")]
+    public async Task SetAsync_InvalidLocation_IsRejected(string value)
+    {
+        var (service, _) = Create(Bound());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Repo, "project.remote.app.dev", value, Ct));
+    }
+
+    [Fact]
+    public async Task SetAsync_RemoteUnknownEnvironment_IsRejected()
+    {
+        var (service, _) = Create(Bound());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Repo, "project.remote.app.qa", AppDev, Ct));
+    }
+
+    [Fact]
+    public async Task SetAsync_RemoteKeep_StoresPatternsAndEmptyClears()
+    {
+        var (service, state) = Create(Bound());
+        await service.SetAsync(Repo, "project.remote.app.dev", AppDev, Ct);
+
+        var set = await service.SetAsync(Repo, "project.remote.app.keep", " MyApp:Secret* , AzureWebJobsStorage ", Ct);
+
+        Assert.Equal(new("project.remote.app.keep", "MyApp:Secret*,AzureWebJobsStorage"), set);
+        Assert.Equal(["MyApp:Secret*", "AzureWebJobsStorage"], state.Binding!.Remotes!.Single().Keep);
+        Assert.Equal(set, await service.GetAsync(Repo, "project.remote.app.keep", Ct));
+
+        var cleared = await service.SetAsync(Repo, "project.remote.app.keep", "", Ct);
+        Assert.Equal(new("project.remote.app.keep", null), cleared);
+        Assert.Null(state.Binding.Remotes!.Single().Keep);
+    }
+
+    [Fact]
+    public async Task SetAsync_RemoteKeepOfUnboundRemote_IsRejected()
+    {
+        var (service, _) = Create(Bound());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Repo, "project.remote.app.keep", "A*", Ct));
+    }
 }

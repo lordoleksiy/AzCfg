@@ -1,6 +1,7 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Environments;
 using AzCfg.Core.Model;
+using AzCfg.Core.Remotes;
 using AzCfg.Core.UseCases;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -31,6 +32,14 @@ public sealed class UseCommand : PullCommandBase<UseSettings>
 
     public override async Task<int> ExecuteAsync(CommandContext context, UseSettings settings, CancellationToken ct)
     {
+        if (settings.Remote is not null || RemoteResolver.SplitSide(settings.Name).Remote is not null)
+        {
+            var name = RemoteResolver.SplitSide(settings.Name).Environment;
+            var at = settings.Remote ?? RemoteResolver.SplitSide(settings.Name).Remote;
+            throw new InvalidOperationException(
+                $"'use' activates an App Configuration environment and cannot take a remote. To pull from the remote use: azcfg pull --env {name} --remote {at}");
+        }
+
         var (binding, env) = await ResolveAsync(settings, ct);
 
         if (!settings.Force)

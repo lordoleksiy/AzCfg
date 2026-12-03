@@ -2,6 +2,7 @@ using AzCfg.Core.Abstractions;
 using AzCfg.Core.Environments;
 using AzCfg.Core.Health;
 using AzCfg.Core.Layers;
+using AzCfg.Core.Remotes;
 using AzCfg.Core.Security;
 using AzCfg.Core.UseCases;
 using AzCfg.Infrastructure.Azure;
@@ -50,6 +51,8 @@ public static class DependencyInjection
             return new HmacSecretFingerprinter(Task.Run(() => store.GetOrCreateFingerprintKeyAsync(CancellationToken.None)).GetAwaiter().GetResult());
         });
         services.AddSingleton<IProjectService, ProjectService>();
+        services.AddSingleton<IRemoteConfigProvider, AppServiceSettingsProvider>();
+        services.AddSingleton<IMigrationService, MigrationService>();
         services.AddSingleton<ISyncService, SyncService>();
         services.AddSingleton<IConfigComparisonService, ConfigComparisonService>();
         services.AddSingleton<IAzureAccountProbe, AzureAccountProbe>();
