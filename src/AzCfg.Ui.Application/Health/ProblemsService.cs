@@ -8,7 +8,7 @@ internal sealed class ProblemsService(IHealthService health) : IProblemsService
     {
         var report = await health.CheckAsync(repoPath, ct);
         return new([.. report.Findings
-            .Select(f => new ProblemRow(f.Severity, f.Kind, f.Message, f.Environment, f.Key, f.Fix))
+            .Select(f => new ProblemRow(f.Severity, f.Kind, f.Message, f.Environment, f.Key, f.Fix) { Remote = f.Remote })
             .OrderByDescending(r => r.Severity)]);
     }
 }

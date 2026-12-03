@@ -407,7 +407,10 @@ public sealed class HealthService(
                         HealthSeverity.Info,
                         $"{movable} setting(s) in the App Settings of '{remote.Name}' could move to App Configuration.",
                         env.Name,
-                        Fix: $"azcfg diff {env.Name}@{remote.Name} {env.Name}"));
+                        Fix: $"azcfg diff {env.Name}@{remote.Name} {env.Name}")
+                    {
+                        Remote = remote.Name,
+                    });
                 }
 
                 foreach (var item in proposal.Items.Where(i => i.Classification == MigrationClassification.Drift))
@@ -417,7 +420,11 @@ public sealed class HealthService(
                         HealthSeverity.Warning,
                         $"'{item.Key}' differs between App Configuration and the App Settings of '{remote.Name}' in '{env.Name}'.",
                         env.Name,
-                        item.Key));
+                        item.Key,
+                        $"azcfg diff {env.Name}@{remote.Name} {env.Name}")
+                    {
+                        Remote = remote.Name,
+                    });
                 }
             }
             catch (Exception ex) when (Handled(ex, ct, "app settings read"))
