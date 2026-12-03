@@ -318,7 +318,7 @@ public interface ITrackedSettingsReader  // git-tracked appsettings*.json: шл�
 }
 ```
 
-### Remotes (ADR 0014 amendment 2, CLI 0.10.0)
+### Remotes (ADR 0014 amendments 2–3, CLI 0.10.0, UI 1.0.0)
 - `ConfigEnvironment.Remote` (`BoundRemote`, `null` = the primary App Configuration remote) selects where an environment
   is read and written. `RemoteResolver.Resolve(env, binding, remote)` sets it; sync and comparison methods keep their
   signatures. Snapshots use `ConfigEnvironment.DisplayName` (`dev`, `dev@app`).
@@ -330,8 +330,15 @@ public interface ITrackedSettingsReader  // git-tracked appsettings*.json: шл�
 - `IAppSettingsStore` (Infrastructure, `Azure.ResourceManager.AppService`) lists and replaces the application settings of
   a web app or slot; `IResourceDiscovery.FindAppsAsync` finds apps through Resource Graph.
 - `MigrationPlanner` (static, pure) turns `MigrationInput` into a `MigrationProposal` (MoveToService, GlobalCandidate,
-  AlreadyThere, Drift, Keep). `IMigrationService` reads the data and plans step 2 (`PlanRemoveMigratedAsync`). Nothing is
-  removed without an explicit second step.
+  AlreadyThere, Drift, Keep). `IMigrationService` reads the data and plans both steps: step 1 `PlanCopyAsync` (settings App
+  Configuration does not hold yet, plain values as they are and Key Vault references as the same reference — no secret is
+  read or created; used by `promote env@remote env` and the UI) and step 2 `PlanRemoveMigratedAsync`. Nothing is removed
+  without an explicit second step.
+- UI (`AzCfg.Ui.Application/Remotes`): `IRemoteService` (remote picker options, `Resolve`, app discovery, `project.remote.*`
+  via `IProjectSettingsService`, "Mark Keep") and `IMigrationWorkflowService` (`MigrationView` rows — plain values and secret
+  names only — and the two step previews as `PushPreview` with `PushOrigin.Migration`, applied by `ISyncWorkflowService`).
+  `ProjectSession.SelectedRemote` picks the remote of a project tab; an environment on a remote is always remote-only and
+  read-only in Browse. Health findings name their remote (`HealthFinding.Remote`, `ProblemRow.Remote`).
 
 ### Use cases: «пропозиція → рішення»
 ```csharp
@@ -388,7 +395,7 @@ azcfg ui                                     локальний веб-UI (0.6.0
 `--json` — з першого дня (база для VS Code extension / UI). Користувацька довідка — `README.md`.
 
 ## Стан і подальша робота
-Випущено 0.1.0–0.7.2 (CLI етапи 1–10, UI як `azcfg ui`, маніфест `azcfg.json`) — історія в `CHANGELOG.md`, рішення — ADR.
-Поточна робота — `docs/development-plan.md` (S1–S4: 0.8.0 explorer і грід UI, 0.9.0 значення в `appsettings*.json`,
-шари і конвенції (ADR 0017), 0.10.0 App Service / Function App settings як ремоути і міграція (ADR 0014), 1.0.0 UI і
-фіналізація). Довідник UI — `docs/ui-mvp-plan.md`. Беклог після 1.0.0 — `docs/backlog.md` (маніфест v2, `KeyLayout`, ADR 0015).
+Випущено 0.1.0–1.0.0 (CLI, UI як `azcfg ui`, маніфест `azcfg.json`, значення в `appsettings*.json` і шари, App Service /
+Function App settings як ремоути і міграція в CLI та UI) — історія в `CHANGELOG.md`, рішення — ADR. Довідник UI —
+`docs/ui-mvp-plan.md`. Беклог після 1.0.0 — `docs/backlog.md` (маніфест v2, `KeyLayout`, ADR 0015); береться лише за рішенням
+власника.

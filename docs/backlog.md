@@ -1,15 +1,15 @@
 # Backlog (after 1.0.0, not in work)
 
-> Not in work. The active plan is `docs/development-plan.md` (S1–S4: 0.8.0 → 1.0.0, decided with the owner on
-> 2026-12-01); it took over stage 11 (App Service / Function App settings → S3/S4) and, from stage 12, MV4 (custom JSON
-> file) and MV5 (`LocalTargetNotLoaded`) → S2. What is left here is taken only on the owner's decision — then as a
-> separate orchestrator session that starts with the ADR task (MV0). Where a task here differs from an ADR, the ADR wins.
+> Not in work. 1.0.0 finished the plan of 2026-12-01 (S1–S4: workspace/grid UI, values in `appsettings*.json` and
+> layers, App Service / Function App remotes and migration in the CLI and the UI). What is left here is taken only on the
+> owner's decision — then as a separate orchestrator session that starts with the ADR task (MV0). Where a task here
+> differs from an ADR, the ADR wins.
 
 ## Why (analysis 2026-11-20, condensed)
 AzCfg can serve third-party .NET teams (App Service / Functions settings, no App Configuration, other key conventions)
 without re-architecture: ports, `ConfigState` + 3-way diff, plan → apply, `SecretString`, `status --check` and the command
 budget are already universal. Three additive generalisations are missing:
-1. **Remote as an abstraction** — ADR 0014 providers, App Service / Function App settings (now plan S3).
+1. **Remote as an abstraction** — ADR 0014 providers, App Service / Function App settings (done in 0.10.0 / 1.0.0).
 2. **Key layout** instead of the hard-wired `<service>:` / `global:` (ADR 0004 becomes the default of `KeyLayout`).
 3. **Team-level environments** — optional `environments` in `azcfg.json` v2; onboarding «clone → `az login` → `pull`».
 
