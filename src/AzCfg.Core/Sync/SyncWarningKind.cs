@@ -26,4 +26,7 @@ public enum SyncWarningKind
 
     /// <summary>A plain value under a secret-like key is written to a tracked <c>appsettings*.json</c> (ADR 0017 D2).</summary>
     SecretLikeKeyInTrackedFile,
+
+    /// <summary>Applying the plan writes App Settings of an App Service / Function App, which restarts the app (ADR 0014).</summary>
+    RestartsApp,
 }

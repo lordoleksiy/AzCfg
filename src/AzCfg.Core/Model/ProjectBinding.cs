@@ -6,7 +6,8 @@ namespace AzCfg.Core.Model;
 /// environment when a new secret is created. <see cref="ActiveEnvironment"/> is the environment
 /// currently reflected in the local targets; commands without an explicit environment use it.
 /// <see cref="Ignore"/> holds the developer's local ignore patterns (per user, never in the repo; see
-/// <c>Sync.IgnoreRules</c>, ADR 0008); <c>null</c> means none.
+/// <c>Sync.IgnoreRules</c>, ADR 0008); <c>null</c> means none. <see cref="Remotes"/> are per-project App Service /
+/// Function App remotes (ADR 0014, amendment 2); <c>null</c> = only the primary remote (App Configuration).
 /// </summary>
 public sealed record ProjectBinding(
     string RepoPath,
@@ -15,4 +16,5 @@ public sealed record ProjectBinding(
     LocalTargetBinding SecretsTarget,
     IReadOnlyDictionary<string, Uri> VaultByEnvironment,
     string? ActiveEnvironment = null,
-    IReadOnlyList<string>? Ignore = null);
+    IReadOnlyList<string>? Ignore = null,
+    IReadOnlyList<Remotes.RemoteBinding>? Remotes = null);

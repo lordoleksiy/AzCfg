@@ -174,3 +174,52 @@ Decided with the owner after reviewing the remaining scope (the CLI roadmap anal
 - **New key** `project.shared` — settable only to `true`: writes `azcfg.json` from the current binding. Reading it gives
   `true` (with the manifest path) or `false`. Unsharing = deleting the file.
 - The `local-settings` target name becomes accepted once `LocalSettingsTarget` ships (CLI 0.6.0), as planned above.
+
+## Amendment 2 (2026-12-03): App Service / Function App remotes and migration (CLI 0.10.0, plan S3)
+Stage 11 (RP0–RP6) is scheduled as plan session S3. ADR 0012 amendment 2 overrides «`project.*` never the manifest»:
+remotes are user state only (`projects.json`), never written to `azcfg.json` in 0.10.0.
+
+1. **Primary path unchanged.** `AppConfigurationProvider` is **not** built: App Configuration stays the primary remote
+   (`appconfig`) and `SyncService` keeps calling `IConfigStore` exactly as in 0.9.0. Only non-primary remotes go through
+   `IRemoteConfigProvider` (`Core/Remotes`), selected by `ConfigEnvironment.Remote` (`BoundRemote`, `null` = primary).
+   `SyncService` takes `IEnumerable<IRemoteConfigProvider>` as an extra constructor dependency. Acceptance: every
+   existing test passes unchanged.
+2. **One environment value carries the remote.** `ConfigEnvironment.Remote` is set by `RemoteResolver.Resolve(env,
+   binding, remote)`; every `ISyncService`/`IConfigComparisonService` method keeps its signature. Snapshots use
+   `ConfigEnvironment.DisplayName` (`dev` / `dev@app`). `ProjectBinding.ActiveEnvironment` stores the plain environment
+   name only; `use dev@app` is refused (pull from a remote is `pull --remote`).
+3. **`AppServiceSettingsProvider(IAppSettingsStore)`** (Core): `A__B` ↔ `A:B` (reads accept both, writes use `__`);
+   `@Microsoft.KeyVault(SecretUri=…)` ↔ `ConfigValue.KeyVaultRef` (other `@Microsoft.KeyVault(VaultName=…;SecretName=…)`
+   forms are read as KV refs built from the vault URI); every entry `ConfigScope.Service`, no labels, no ETag per entry.
+   `PlatformIgnore`: `WEBSITE_*`, `FUNCTIONS_*`, `AzureWebJobs*`, `APPLICATIONINSIGHTS_*`, `APPINSIGHTS_*`, `SCM_*`,
+   plus `BoundRemote.Keep` patterns — such keys are never read into sync, plans, promote or migration, and are preserved
+   unchanged by writes. Capabilities: `Delete | KeyVaultReferences | RestartsOnWrite`.
+4. **Capability rules** (Core, at planning): no `ServiceScopes` → global changes add `ApplyBlocker.GlobalNotSupportedByRemote`;
+   no `Labels` → labels ignored; no `PerKeyConcurrency` → apply re-reads, checks every changed key still equals its
+   `Before` (else that key fails as a conflict), then `ReplaceAsync` with the snapshot ETag; `RestartsOnWrite` → plan
+   warning `SyncWarningKind.RestartsApp`. Protected environments keep the typed confirmation. A new secret pushed to a
+   remote is created in Key Vault and written as a KV reference (never the value).
+5. **Binding and CLI surface** (no new top-level command): `ProjectBinding.Remotes` (`RemoteBinding(Name, Kind,
+   LocationByEnvironment, Keep)`), names by `RemoteResolver.IsValidName`. `config set project.remote.<name>.<env>
+   <resource-id>[@<slot>]` (`RemoteResolver.ParseLocation`; empty value unsets; a remote with no environments left is
+   removed), `config set project.remote.<name>.keep <p1,p2>`; `config list` shows them. `--remote <name>` on `pull`,
+   `status`, `diff`, `plan`, `push`, `edit`; environment arguments of `diff`/`promote` accept `env@remote`.
+6. **Migration** (`Core/Migration`, `MigrationPlanner` static and pure over `MigrationInput` → `MigrationProposal`;
+   `IMigrationService` reads the data). Per app setting: platform/Keep → `Keep`; App Configuration has the key in the
+   app's service scope (or global) with the same value → `AlreadyThere`, different → `Drift`; otherwise `GlobalCandidate`
+   when the key **and** value (secrets: the same KV reference) match in ≥ 2 apps of the input, else `MoveToService`.
+   Same name with different values is always per-service. Nothing is classified from names, `launchSettings.json` or
+   code. `MigrationProposal.Hints` always contains: "Functions trigger connections and the App Configuration endpoint must
+   stay in App Settings — mark them Keep". The CLI passes the current binding; the UI (S4) passes the workspace's.
+7. **Two-step, never automatic deletes.** Step 1 `promote dev@app dev [--key <p>] [--global]` copies into App
+   Configuration through the existing promote/push plan (`--global` marks the promoted keys `@global`, still needing the
+   global confirmation). Step 2 `promote dev@app dev --delete` = `IMigrationService.PlanRemoveMigratedAsync` (only
+   `AlreadyThere` keys, `RestartsApp`, protected → typed name), applied with `ISyncService.ApplyAsync`.
+8. **Diff and health.** `diff dev@app dev` shows the migration classification (`--json`: `MigrationProposal`).
+   `status --check` adds `MigrationCandidate` (Info, one finding per app with the count of `MoveToService` +
+   `GlobalCandidate`) and `RemoteDrift` (Warning, per key) for each bound remote of the active environment; the remote
+   read failing is reported like other access failures. Keys and names only, never values.
+9. **Infrastructure.** `IAppSettingsStore` over ARM (`WebSiteResource` / slots via `Azure.ResourceManager.AppService`,
+   list + update application settings; 412 → `ApplyResult.Failed`, access errors via `AzureErrors`);
+   `IResourceDiscovery.FindAppsAsync` (Resource Graph, `microsoft.web/sites`, kind web/functionapp); in-memory store and
+   apps for tests and `--demo`. RBAC: Website Contributor on the app (read needs `Microsoft.Web/sites/config/list/action`).
