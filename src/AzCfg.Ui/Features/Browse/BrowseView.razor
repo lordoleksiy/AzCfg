@@ -172,7 +172,7 @@
             var key = row.Key;
             var ignoredExactly = view?.Binding.Ignore?.Contains(key) == true;
             <div class="az-browse-menu-backdrop" @onclick="CloseMenu" @oncontextmenu="CloseMenu" @oncontextmenu:preventDefault="true"></div>
-            <div class="az-browse-menu" role="menu" aria-label="Key actions" style="left: @((int)menu.X)px; top: @((int)menu.Y)px">
+            <div class="az-browse-menu" role="menu" aria-label="Key actions" style="left: min(@((int)menu.X)px, calc(100vw - 240px)); top: min(@((int)menu.Y)px, calc(100vh - 330px))">
                 @if (!OnRemote)
                 {
                     <button type="button" role="menuitem" disabled="@(!Editable)" @onclick="() => RunMenuAsync(() => StartEditAsync(row))">Edit value</button>

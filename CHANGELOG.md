@@ -5,6 +5,8 @@ versions follow [SemVer](https://semver.org/). Update this file in the same PR a
 bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes are taken from the same entry.
 
 ## [Unreleased]
+n### Fixed
+- UI: the key row "⋯" menu no longer opens off-screen near the right/bottom edge of the window.
 
 ## [1.0.0]
 ### Added
