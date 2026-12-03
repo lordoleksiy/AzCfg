@@ -16,12 +16,12 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S2 | 0.9.0 | Local files: App Configuration values in `appsettings*.json`, layers, conventions | 2, 4 | done (PR #78–#82, #83) |
 | S3 | 0.10.0 | App Service / Function App settings as remotes + migration (Core, CLI) | 3 | done (PR #84–#87, #88) |
 | S4 | 1.0.0 | Remotes and migration in the UI, finalization | 3 (UI), finalization | done (release PR, see git) |
-| S5 | 1.1.0 | Secrets on push: new user-secrets keys → Key Vault, references to existing secrets, deleting global keys; local-edit defects D1–D4 | 6, 7, 8, review D1–D4 | not started |
+| S5 | 1.1.0 | Secrets on push: new user-secrets keys → Key Vault, references to existing secrets, deleting global keys; local-edit defects D1–D4 | 6, 7, 8, review D1–D4 | done (PR #97) |
 | S6 | 1.2.0 | Foundations: format-preserving patch for every local target, safe writes, one read per view | review §4, §3 | not started |
 | S7 | 1.3.0 | Key model in Browse, project file set, duplicate values across local files | review §1, §2, owner 1/6/7/8 | not started |
 | S8 | 1.4.0 | File lens (read-only real files) + Sync as review → apply basket | review §4–§5 | not started |
 
-**Next action:** S5. (The 1.0.x smoke stays with the owner; each release is smoked by the owner before the next session.
+**Next action:** S6. (The 1.0.x smoke stays with the owner; each release is smoked by the owner before the next session.
 When S8 is done and smoked, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
 
 **Order and dependencies:** S5 → S6 → S7 → S8, strictly sequential (each builds on the previous release's types); inside a
@@ -85,85 +85,10 @@ One session = one orchestrator run = one release. Use `/issue-orchestrator` with
 
 ---
 
-## S5. Secrets on push (1.1.0)
-
-Owner's remarks (2026-12-03):
-6. A new key that exists only in user-secrets (e.g. `GoogleDrive:ServiceAccountJsonContent`) is planned as a plain
-   **Add** to App Configuration. Cause: `SyncService.ToState` merges `Values` and `Secrets` into `StateValue.Plain`, and
-   `ThreeWayDiff.Normalize` makes a local key a secret only when base/remote already know it as a KV reference
-   (`docs/architecture.md`: "new secrets only via `@kv` in edit JSON"). A secret value would land in App Configuration
-   as plain text.
-7. Creating an App Configuration key that references an **existing** secret does not work: `{ "@kv": "name" }` without
-   `"value"` for a key unknown to the environment parses to `Secret(null, "")`, plans `CreateSecret` and is then
-   **silently dropped** in `PlanPushAsync` (`value is null → continue`). Same for a name known from another key.
-8. Deleting an unused key: service keys are covered (`push --delete`, edit JSON, UI Browse › Delete, App Service /
-   Function App remotes via `RemoteCapabilities.Delete`). **Global keys cannot be deleted**: `ThreeWayDiff.ToChange`
-   returns no change for a `LocalDeleted` item whose base scope is `Global`, without a warning (also in edit JSON).
-   Out of scope: detecting "unused" keys (code scanning is "Never").
-
-Defects from the UI architecture review (2026-12-04), folded into S5 because D4 lives in the same `SyncService.ToState`
-that S5a reworks (no separate fix session, no parallel edits of that code):
-- **D1** Browse › Edit local / Remove local / Mark as global on an `AppSettings` values target fail: `LocalValuesService`
-  always calls `WriteAsync`, which throws `NotSupportedException` for that target (ADR 0017 D4).
-- **D2** Mark as global on `local.settings.json` is a silent no-op (the target never writes markers; owner decision 9:
-  it never will) — the action must not be offered there.
-- **D3** Two secrecy rules: `SecretPolicy.IsSecret` (Browse) shows a key added only locally to a shared values/secrets
-  target (`local.settings.json`) in plain text, while `ConfigLayersService` masks secret-like keys there.
-- **D4** A key present in both the values and the secrets target crashes `DiffAsync` / `StatusAsync` / `PlanPushAsync`
-  (`ToState` → `ToDictionary` duplicate key, `ArgumentException`).
-
-### Read first
-ADR 0007, 0008, 0011, 0014 amendment 2; `docs/architecture.md` (sync, edit JSON); `ThreeWayDiff`, `SyncService.PlanPushAsync`,
-`JsonProjection.FromEditJson`, `ISecretStore`.
-
-### Step 0 — contract (orchestrator)
-ADR 0018 "Secrets on push" (amends 0007/0011):
-- **D1 (remark 6):** when `SecretsTarget != ValuesTarget`, a local key read only from the secrets target and unknown to
-  base/remote is a **new secret**: `CreateSecret` named by `KeyMapper.ToKeyVaultSecretName`, vault = bound vault, else
-  the most frequent one, else `RequiresVaultChoice`. A key known as plain remotely stays plain (no silent type change;
-  `SyncWarning` `SecretKeyStoredPlain` suggests moving it). One shared target (`local.settings.json`) — unchanged, plain.
-- **D2 (remark 7):** `{ "@kv": "<name>" }` without `"value"` for a key without a known secret = **reference to an existing
-  secret**: resolved in the env's vault (bound / most frequent; `"@kv"` may also be a full secret URI), existence checked
-  through `ISecretStore` (new `TryGetUriAsync(vault, name, ct)`, never reads the value), planned as `Add`/`Update` with
-  `KeyVaultRef` and no `CreateSecret`. Not found / no vault → plan error naming the key, never a silent skip.
-  App Service remotes write it as `@Microsoft.KeyVault(SecretUri=…)` (existing capability).
-- **D3 (remark 8):** deleting a global key is planned only when explicit: removed from `@global` in edit JSON, or
-  `push --delete` with a `global:` key selected (`--key global:<Key>`); it counts as a global change (global
-  confirmation). Otherwise the current behaviour stays, but adds `SyncWarning(DeleteSkipped)` instead of nothing.
-  Deleting a KV reference never deletes the secret.
-- **D4 (review D4, owner decision 10):** a key read from both the values and the secrets target never crashes: diff and
-  status carry one item for it (the secrets copy, so it is never treated as plain) plus a warning
-  `SyncWarningKind.DuplicateLocalKey` (key and file names, never values); a plan with such a key gets the same warning and
-  `ApplyGuard` returns the new `ApplyBlocker.DuplicateLocalKey` for it. Contract: additive enum values in existing arrays
-  only — no new fields, no changed exit codes (a refused apply exits as today's blockers do), every other scenario
-  byte-identical. Check the `--json` consumers (README, scenario tests, UI); document the value in README and
-  `docs/architecture.md`.
-- **Secrecy rule (review D3):** one Core rule `Core/Security/LocalSecrecy` for "is this local value shown masked": the
-  existing `SecretPolicy` cases + a secret-like key (`SecretLikeKey`) in a shared values/secrets target. `SecretPolicy`
-  and `ConfigLayersService` both delegate to it. Display masking only — it does not change how S5 D1 types values for sync.
-- Shared Core types: `ChangeKind` unchanged; new `SyncWarningKind` values (incl. `DuplicateLocalKey`);
-  `ApplyBlocker.DuplicateLocalKey`; `LocalSecrecy`; `ISecretStore.TryGetUriAsync` + fakes.
-
-### Agents
-| Agent | Area | Work |
-| --- | --- | --- |
-| S5a | Core + Infrastructure | D1 in `PlanPushAsync`/`ThreeWayDiff` (local items carry their source target), D2 in `FromEditJson` + `PlanPushAsync`, `KeyVaultSecretStore.TryGetUriAsync`, D3 in `ThreeWayDiff.ToChange`, D4 (duplicate local key: warning + blocker, in the same `ToState` rework), `LocalSecrecy` used by `ConfigLayersService`; TDD per decision |
-| S5b | CLI | `plan`/`push` output: kind `Add secret` / `Add reference`, the new warnings, `--json` as-is; README (edit JSON: referencing an existing secret, deleting global keys; the `duplicateLocalKey` warning/blocker); scenario test: user-secrets new key → KV + reference, `@kv` existing → reference, `@global` delete with confirmation; **JSON regression test** of `plan --json` / `push --json` / `status --json` with a duplicate local key (new value present, every other field and the exit code unchanged) |
-| S5c | UI | Sync › Push changes list: KV badge for `CreateSecret` and reference adds (the screenshot case shows Kind `Add` + "Key Vault"); Browse › Add key: "Key Vault reference" option (secret name input → existing secret); Browse › Delete on a global key with the global confirmation; review D1: `LocalValuesService` writes through `IPatchableLocalTarget.PatchAsync` when the target implements it (after `CheckPatchAsync`), `WriteAsync` otherwise; D2: Browse hides Mark as global / service for a `LocalSettings` source; D3: `SecretPolicy` delegates to `LocalSecrecy`; a duplicate local key shows a warning on its row and its reason in Sync (no resolution UI yet — S7) |
-
-### Done when
-- The screenshot case: a new key in user-secrets plans as a new Key Vault secret + reference, the value never reaches
-  App Configuration, plans, logs or `--json`.
-- `{ "@kv": "existing" }` adds a reference in App Configuration and in an App Service remote; a missing secret fails the plan with the key named.
-- A global key can be deleted explicitly with the global confirmation; an implicit one gives `DeleteSkipped`.
-- Review D1–D4: Edit/Remove local on an `appsettings.json` values target patches it (comments kept); no Mark as global on
-  `local.settings.json`; a secret-like key added only to `local.settings.json` is masked in Browse and Layers; a key in both
-  targets gives the `duplicateLocalKey` warning and blocks push of that key instead of crashing — JSON regression test green.
-- `dotnet build` + `dotnet test`, scenario test, `azcfg ui --demo` screens for S5c; release PR 1.1.0 (`CHANGELOG.md`, csproj).
-
----
-
 ## S6. Foundations: format-preserving writes, one read per view (1.2.0)
+
+Carried over from S5: the UI recognises a skipped global delete by the `DeleteSkipped` message text (pinned by a Core test); a
+structured flag would be cleaner if S6 touches `SyncWarning`.
 
 Why first: every structural operation of S7–S8 writes local files, and every view of S7–S8 joins several reads. Today
 (code, 2026-12-04) only `AppSettings` is patched in place and written atomically; `appsettings.local.json`, user-secrets
