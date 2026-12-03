@@ -88,7 +88,7 @@
                                             <input type="checkbox" class="az-sync-check" checked="@(row.AwaitsVault || _selected.Contains(row.Key))"
                                                    disabled="@(Busy || row.AwaitsVault)" @onchange="e => Toggle(row.Key, e)" />
                                         </td>
-                                        <td><span class="az-sync-kind @SyncText.KindClass(row.Kind)">@SyncText.Kind(row.Kind)</span></td>
+                                        <td><span class="az-sync-kind @SyncText.KindClass(row.Kind)">@SyncText.Kind(row)</span></td>
                                         <td class="az-mono">@row.Key</td>
                                         <td class="az-mono az-sync-value">
                                             @if (row.IsSecret)
@@ -113,6 +113,10 @@
                                             }
                                         </td>
                                         <td>
+                                            @if (row.IsKeyVault)
+                                            {
+                                                <span class="az-sync-badge keyvault">Key Vault</span>
+                                            }
                                             @if (row.Scope == ConfigScope.Global)
                                             {
                                                 <span class="az-sync-badge">global</span>
@@ -142,6 +146,24 @@
                         </ul>
                     </section>
                 }
+                @if (GlobalDeleteKeys is { Count: > 0 } globalDeletes)
+                {
+                    <section class="az-sync-group az-sync-globaldeletes" aria-label="Global deletions">
+                        <h4 class="az-sync-group-title">Global keys deleted locally (@globalDeletes.Count)</h4>
+                        <ul class="az-sync-warnings">
+                            @foreach (var key in globalDeletes)
+                            {
+                                <li data-global-delete="@key" title="Deleting a global key affects every service">
+                                    <label>
+                                        <input type="checkbox" class="az-sync-globaldelete-check" aria-label="@($"Delete global key {key}")" checked="@_deleteGlobal.Contains(key)"
+                                               disabled="@Busy" @onchange="e => ToggleGlobalDeleteAsync(key, e)" />
+                                        <span class="az-mono">@key</span>
+                                    </label>
+                                </li>
+                            }
+                        </ul>
+                    </section>
+                }
                 @if (_preview.Warnings.Count > 0)
                 {
                     <section class="az-sync-group">
@@ -157,9 +179,13 @@
             </div>
             @if (_preview.Changes.FirstOrDefault(c => c.Key == _selectedKey) is { } selected)
             {
-                <InspectorPane Title="@selected.Key" Subtitle="@SyncText.Kind(selected.Kind)">
+                <InspectorPane Title="@selected.Key" Subtitle="@SyncText.Kind(selected)">
                     <InspectorSection Title="Change">
-                        @if (selected.IsSecret)
+                        @if (selected.IsReference)
+                        {
+                            <p>Points at an existing Key Vault secret; no secret value is written.</p>
+                        }
+                        else if (selected.IsSecret)
                         {
                             <p>Secret value will be @(selected.Kind is ChangeKind.Update ? "changed" : "set").</p>
                             @if (selected.SecretName is not null)

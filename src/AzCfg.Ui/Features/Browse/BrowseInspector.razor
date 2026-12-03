@@ -70,8 +70,11 @@
                     {
                         <div class="az-bi-actions">
                             <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="() => StartLocalEdit(local)">Edit local</FluentButton>
-                            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small"
-                                          OnClick="() => Editor.SetLocalScopeAsync(Session, View, row.Key, local.Scope == ConfigScope.Global ? ConfigScope.Service : ConfigScope.Global)">@(local.Scope == ConfigScope.Global ? "Mark as service" : "Mark as global")</FluentButton>
+                            @if (BrowseRows.CanMarkScope(row))
+                            {
+                                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small"
+                                              OnClick="() => Editor.SetLocalScopeAsync(Session, View, row.Key, local.Scope == ConfigScope.Global ? ConfigScope.Service : ConfigScope.Global)">@(local.Scope == ConfigScope.Global ? "Mark as service" : "Mark as global")</FluentButton>
+                            }
                             <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="() => Editor.RemoveLocalAsync(Session, View, row.Key)">Remove local</FluentButton>
                         </div>
                     }

@@ -23,6 +23,8 @@ internal sealed class FakeDraftService : IDraftService
 
     public RemoteDraft SetSecretValue(RemoteDraft draft, DraftKey key, SecretString value) => throw new NotSupportedException();
 
+    public RemoteDraft SetSecretReference(RemoteDraft draft, DraftKey key, string secretName) => throw new NotSupportedException();
+
     public RemoteDraft MoveToKeyVault(RemoteDraft draft, DraftKey key) => throw new NotSupportedException();
 
     public RemoteDraft Remove(RemoteDraft draft, DraftKey key) => throw new NotSupportedException();

@@ -14,6 +14,15 @@ public static class SyncText
         _ => "Secret",
     };
 
+    /// <summary>Kind text of a row: "Add secret" for a new secret, "Add reference" / "Update reference" for a Key Vault reference (ADR 0018).</summary>
+    public static string Kind(ChangeRow row) => row switch
+    {
+        { Kind: ChangeKind.CreateSecret } => "Add secret",
+        { IsReference: true, Kind: ChangeKind.Add } => "Add reference",
+        { IsReference: true, Kind: ChangeKind.Update } => "Update reference",
+        _ => Kind(row.Kind),
+    };
+
     public static string KindClass(ChangeKind kind) => kind switch
     {
         ChangeKind.Add => "added",
@@ -35,6 +44,7 @@ public static class SyncText
         ApplyBlock.Conflicts => "Resolve the conflicts of the selected keys first",
         ApplyBlock.VaultChoiceRequired => "New secrets need a vault: Choose vault…",
         ApplyBlock.EnvironmentNotConfirmed => "Confirmation needed: type the environment name",
+        ApplyBlock.DuplicateLocalKey => "A selected key is in both local files; keep one copy before pushing it",
         _ => "Confirmation needed: global keys",
     };
 }

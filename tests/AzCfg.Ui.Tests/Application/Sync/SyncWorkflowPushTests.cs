@@ -61,6 +61,27 @@ public sealed class SyncWorkflowPushTests
     }
 
     [Fact]
+    public async Task PreviewPushAsync_DeleteGlobal_PassesGlobalPatternsAndTouchesGlobal()
+    {
+        var w = new SyncWorld("dev", false);
+        w.Seed("Db:Host", "h1");
+        w.SeedGlobal("Log:Level", "Info");
+        await w.PullAsync();
+        w.World.UserSecrets.RemoveLocal("Log:Level");
+
+        var skipped = await w.Workflow.PreviewPushAsync(w.Binding, w.Env, true, [], [], w.Ct);
+        var deleted = await w.Workflow.PreviewPushAsync(w.Binding, w.Env, true, [], ["Log:Level"], w.Ct);
+        var withoutDelete = await w.Workflow.PreviewPushAsync(w.Binding, w.Env, false, [], ["Log:Level"], w.Ct);
+
+        Assert.Empty(skipped.Changes);
+        Assert.Contains(skipped.Warnings, x => x.Kind == SyncWarningKind.DeleteSkipped && x.Key == "Log:Level");
+        var row = Assert.Single(deleted.Changes);
+        Assert.Equal((ChangeKind.Delete, ConfigScope.Global), (row.Kind, row.Scope));
+        Assert.True(deleted.Plan.TouchesGlobal);
+        Assert.Empty(withoutDelete.Changes);
+    }
+
+    [Fact]
     public async Task PreviewPushAsync_ChangedSecret_RowHasNoValuesAndKeepsSecretName()
     {
         var w = new SyncWorld();

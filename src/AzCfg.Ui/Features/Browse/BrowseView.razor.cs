@@ -45,6 +45,7 @@ public sealed partial class BrowseView : IDisposable
     private string _addKey = string.Empty;
     private string _addValue = string.Empty;
     private bool _addSecret;
+    private bool _addReference;
     private (double X, double Y, ConfigRow Row)? _menu;
     private InspectorRequest? _request;
     private bool _jsonLocal;
@@ -523,6 +524,14 @@ public sealed partial class BrowseView : IDisposable
         _addKey = string.Empty;
         _addValue = string.Empty;
         _addSecret = false;
+        _addReference = false;
+    }
+
+    private void ToggleReference(bool reference)
+    {
+        _addReference = reference;
+        _addSecret = false;
+        _addValue = string.Empty;
     }
 
     private async Task AddAsync(ConfigurationView view)
@@ -534,7 +543,9 @@ public sealed partial class BrowseView : IDisposable
         }
 
         var draftKey = new DraftKey(Session.Filter.Scope ?? ConfigScope.Service, key);
-        var added = _addSecret
+        var added = _addReference
+            ? _addValue.Trim().Length > 0 && await Editor.SetReferenceAsync(Session, view, draftKey, _addValue.Trim(), _cts.Token)
+            : _addSecret
             ? await Editor.SetSecretAsync(Session, view, draftKey, new SecretString(_addValue), _cts.Token)
             : await Editor.SetValueAsync(Session, view, draftKey, _addValue, _cts.Token);
         if (added)

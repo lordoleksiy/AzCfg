@@ -37,6 +37,11 @@ public sealed partial class DraftService(ISyncService sync, ISecretFingerprinter
         };
     }
 
+    public RemoteDraft SetSecretReference(RemoteDraft draft, DraftKey key, string secretName) =>
+        string.IsNullOrWhiteSpace(secretName)
+            ? throw new ArgumentException("A Key Vault secret name is required.", nameof(secretName))
+            : draft with { Json = EditJsonPatch.SetSecretReference(draft.Json, Scoped(key), secretName.Trim()), Secrets = Without(draft, key) };
+
     public RemoteDraft MoveToKeyVault(RemoteDraft draft, DraftKey key) =>
         EditJsonPatch.Get(draft.Json, Scoped(key)) is JsonValue node
             ? SetSecretValue(draft, key, new SecretString(node.GetValueKind() == JsonValueKind.String ? node.GetValue<string>() : node.ToJsonString()))

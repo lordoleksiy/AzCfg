@@ -25,6 +25,7 @@ public sealed partial class PushView : IDisposable
     private PushPreview? _selection;
     private bool _includeDeletes;
     private readonly SortedSet<string> _includeLocalOnly = new(StringComparer.Ordinal);
+    private readonly SortedSet<string> _deleteGlobal = new(StringComparer.Ordinal);
     private bool _busy;
     private string? _loadError;
     private string? _applyError;
@@ -119,7 +120,7 @@ public sealed partial class PushView : IDisposable
                 ? await Runner.RunAsync($"Review edits for {Environment.Name}", OperationKind.Read, ct => Workflow.PreviewDraftAsync(draft, ct), _cts.Token)
                 : null
             : await Runner.RunAsync($"Preview push to {Environment.Name}", OperationKind.Read,
-                ct => Workflow.PreviewPushAsync(CurrentBinding, Environment, _includeDeletes, [.. _includeLocalOnly], ct), _cts.Token);
+                ct => Workflow.PreviewPushAsync(CurrentBinding, Environment, _includeDeletes, [.. _includeLocalOnly], [.. _deleteGlobal], ct), _cts.Token);
         switch (result)
         {
             case OperationResult<PushPreview>.Success s:
@@ -167,6 +168,32 @@ public sealed partial class PushView : IDisposable
     /// </summary>
     private IReadOnlyList<string> LocalOnlyKeys =>
         _preview is null ? [] : [.. _preview.Plan.LocalOnly.Union(_includeLocalOnly, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// Global keys deleted locally (ADR 0018 D3): the <c>DeleteSkipped</c> warnings about a global key plus the ones already
+    /// checked (now planned as deletes), only while deletions are included.
+    /// </summary>
+    private IReadOnlyList<string> GlobalDeleteKeys =>
+        _preview is null || !_includeDeletes
+            ? []
+            : [.. _preview.Warnings.Where(IsGlobalDeleteSkipped).Select(w => w.Key).Union(_deleteGlobal, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+    private static bool IsGlobalDeleteSkipped(SyncWarning w) =>
+        w.Kind == SyncWarningKind.DeleteSkipped && w.Message.Contains("global key", StringComparison.Ordinal);
+
+    private async Task ToggleGlobalDeleteAsync(string key, ChangeEventArgs e)
+    {
+        if (e.Value is true)
+        {
+            _deleteGlobal.Add(key);
+        }
+        else
+        {
+            _deleteGlobal.Remove(key);
+        }
+
+        await LoadAsync();
+    }
 
     /// <summary>A checked local-only key enters the plan as an addition; the preview is planned again.</summary>
     private async Task ToggleLocalOnlyAsync(string key, ChangeEventArgs e)

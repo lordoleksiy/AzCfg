@@ -102,9 +102,18 @@
             <div class="az-browse-add" role="group" aria-label="Add key">
                 <input class="az-input" aria-label="New key" placeholder="Key path, e.g. Db:Host" value="@_addKey" @oninput="e => _addKey = e.Value as string ?? string.Empty"
                        @onkeydown:stopPropagation="true" />
-                <input class="az-input" aria-label="New value" placeholder="Value" type="@(_addSecret ? "password" : "text")" value="@_addValue"
-                       @oninput="e => _addValue = e.Value as string ?? string.Empty" @onkeydown:stopPropagation="true" />
-                <label class="az-browse-add-secret"><input type="checkbox" checked="@_addSecret" @onchange="e => _addSecret = e.Value is true" /> Key Vault secret</label>
+                @if (_addReference)
+                {
+                    <input class="az-input" aria-label="Secret name" placeholder="Existing secret name" value="@_addValue"
+                           @oninput="e => _addValue = e.Value as string ?? string.Empty" @onkeydown:stopPropagation="true" />
+                }
+                else
+                {
+                    <input class="az-input" aria-label="New value" placeholder="Value" type="@(_addSecret ? "password" : "text")" value="@_addValue"
+                           @oninput="e => _addValue = e.Value as string ?? string.Empty" @onkeydown:stopPropagation="true" />
+                }
+                <label class="az-browse-add-secret"><input type="checkbox" checked="@_addSecret" disabled="@_addReference" @onchange="e => _addSecret = e.Value is true" /> Key Vault secret</label>
+                <label class="az-browse-add-secret" title="Point the key at a secret that already exists in Key Vault"><input type="checkbox" aria-label="Key Vault reference" checked="@_addReference" @onchange="e => ToggleReference(e.Value is true)" /> Key Vault reference</label>
                 <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" OnClick="() => AddAsync(view)">Add</FluentButton>
                 <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="CancelAdd">Cancel</FluentButton>
             </div>
@@ -195,8 +204,11 @@
                 {
                     <button type="button" role="menuitem" disabled="@remoteOnly" @onclick="() => RunMenuAsync(() => Editor.IgnoreAsync(Session, view!, key))">Ignore locally</button>
                 }
-                <button type="button" role="menuitem" disabled="@(remoteOnly || row.Local is null)"
-                        @onclick="() => RunMenuAsync(() => Editor.SetLocalScopeAsync(Session, view!, key, row.Local?.Scope == ConfigScope.Global ? ConfigScope.Service : ConfigScope.Global))">@(row.Local?.Scope == ConfigScope.Global ? "Mark as service" : "Mark as global")</button>
+                @if (BrowseRows.CanMarkScope(row))
+                {
+                    <button type="button" role="menuitem" disabled="@(remoteOnly || row.Local is null)"
+                            @onclick="() => RunMenuAsync(() => Editor.SetLocalScopeAsync(Session, view!, key, row.Local?.Scope == ConfigScope.Global ? ConfigScope.Service : ConfigScope.Global))">@(row.Local?.Scope == ConfigScope.Global ? "Mark as service" : "Mark as global")</button>
+                }
                 <button type="button" role="menuitem" @onclick="() => RunMenuAsync(() => { CompareAcrossEnvironments(row); return Task.CompletedTask; })">Compare across environments</button>
             </div>
         }
@@ -326,6 +338,12 @@
                     @if (item.IsIgnored)
                     {
                         <span class="az-browse-ignored">ignored</span>
+                    }
+                    @if (BrowseRows.DuplicateWarning(Session.View?.Warnings ?? [], item.Key) is { } duplicate)
+                    {
+                        <span class="az-browse-duplicate" role="img" aria-label="Duplicate local key" title="@duplicate">
+                            <FluentIcon Value="@(new Icons.Regular.Size16.Warning())" />
+                        </span>
                     }
                     <DiffBadge Kind="@(item.IsIgnored ? null : item.Status)" HasDraft="HasDraftEdit(item)" />
                 </span>

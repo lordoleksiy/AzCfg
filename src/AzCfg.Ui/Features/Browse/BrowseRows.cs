@@ -29,6 +29,16 @@ public static class BrowseRows
     public static bool CanDelete(ConfigRow row, PendingEdit? pending) =>
         row.Remote is { IsSecret: true } or { Value: not null } || pending is { Removed: false };
 
+    /// <summary>
+    /// Mark as global / service is offered only for a key with a local value whose file can carry the marker; never for
+    /// <c>local.settings.json</c> (ADR 0018 D6: no markers there).
+    /// </summary>
+    public static bool CanMarkScope(ConfigRow row) => row.Local is { Source.Kind: not LocalTargetKind.LocalSettings };
+
+    /// <summary>The <see cref="SyncWarningKind.DuplicateLocalKey"/> message of the key (ADR 0018 D4), else null.</summary>
+    public static string? DuplicateWarning(IReadOnlyList<SyncWarning> warnings, string key) =>
+        warnings.FirstOrDefault(w => w.Kind == SyncWarningKind.DuplicateLocalKey && w.Key == key)?.Message;
+
     /// <summary>"vault-host/secret-name" of a Key Vault reference.</summary>
     public static string ReferenceText(RemoteCell cell) =>
         cell.VaultHost is { } host && cell.SecretName is { } name ? $"{host}/{name}" : cell.SecretName ?? "Key Vault secret";

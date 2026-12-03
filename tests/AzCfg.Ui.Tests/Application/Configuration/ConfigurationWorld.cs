@@ -54,7 +54,7 @@ internal sealed class ConfigurationWorld : IDisposable
 
     public ProjectBinding Binding { get; }
 
-    public string ValuesFile => Path.Combine(_folder, Values.Kind == LocalTargetKind.LocalSettings ? "local.settings.json" : "appsettings.local.json");
+    public string ValuesFile => Path.Combine(_folder, Values.Kind switch { LocalTargetKind.LocalSettings => "local.settings.json", LocalTargetKind.AppSettings => "appsettings.json", _ => "appsettings.local.json" });
 
     public ISyncService Sync => Provider.GetRequiredService<ISyncService>();
 
