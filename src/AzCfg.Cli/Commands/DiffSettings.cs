@@ -5,7 +5,7 @@ using Spectre.Console.Cli;
 namespace AzCfg.Cli.Commands;
 
 /// <summary>Settings of <c>diff</c>: up to two sides (an environment name or <c>local</c>) plus <c>--same</c>, <c>--missing</c> and <c>--all</c>.</summary>
-public sealed class DiffSettings : GlobalSettings
+public sealed class DiffSettings : GlobalSettings, IRemoteSettings
 {
     [CommandArgument(0, "[left]")]
     [Description("First side: an environment name or 'local'. Alone, it is compared with the local files; omit both to compare local with the active environment.")]
@@ -26,6 +26,10 @@ public sealed class DiffSettings : GlobalSettings
     [CommandOption("--all")]
     [Description("With --missing: check every configured environment. Exit code 1 when a key is missing.")]
     public bool All { get; init; }
+
+    [CommandOption("--remote <NAME>")]
+    [Description("Use this remote (App Service / Function App bound with 'config set project.remote.<name>.<env>') instead of App Configuration; same as ENV@NAME.")]
+    public string? Remote { get; init; }
 
     public override ValidationResult Validate()
     {

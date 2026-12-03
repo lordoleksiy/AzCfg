@@ -116,6 +116,7 @@ public sealed class PromoteCommandTests
             .AddSingleton<IProjectService>(new StubProjects())
             .AddSingleton<ISyncService>(new StubSync(s))
             .AddSingleton<IEditorLauncher>(new StubEditor(s))
+            .AddSingleton<IMigrationService, Commands.StubMigrationService>()
             .AddSingleton<IResourceDiscovery>(new StubDiscovery())
             .AddSingleton<IEnvironmentResolver, SeparateStoresResolver>();
         var app = new CommandApp(new TypeRegistrar(services));

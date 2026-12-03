@@ -13,6 +13,25 @@ public static class ProjectSettingKeys
     public const string Ignore = "project.ignore";
     public const string VaultPrefix = "project.vault.";
 
+    /// <summary><c>project.remote.&lt;name&gt;.&lt;env&gt;</c> = App Service / Function App resource id[@slot]; <c>project.remote.&lt;name&gt;.keep</c> = comma-separated patterns (ADR 0014 amendment 2).</summary>
+    public const string RemotePrefix = "project.remote.";
+
+    /// <summary>The last segment of <c>project.remote.&lt;name&gt;.keep</c>.</summary>
+    public const string RemoteKeep = "keep";
+
+    /// <summary>Splits <c>project.remote.&lt;name&gt;.&lt;last&gt;</c>; <c>null</c> when <paramref name="key"/> is not of that shape.</summary>
+    public static (string Name, string Last)? ParseRemoteKey(string key)
+    {
+        if (!key.StartsWith(RemotePrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var rest = key[RemotePrefix.Length..];
+        var dot = rest.IndexOf('.', StringComparison.Ordinal);
+        return dot <= 0 || dot == rest.Length - 1 ? null : (rest[..dot], rest[(dot + 1)..]);
+    }
+
     /// <summary>
     /// Whether the shared fields live in a git-tracked <c>azcfg.json</c> (ADR 0012 amendment 2): <c>true</c> (the setting's
     /// <see cref="UserSetting.Source"/> is the manifest path) or <c>false</c>. Settable only to <c>true</c>.

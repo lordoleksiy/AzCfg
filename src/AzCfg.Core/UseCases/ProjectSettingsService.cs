@@ -2,6 +2,7 @@ using AzCfg.Core.Abstractions;
 using AzCfg.Core.Manifest;
 using AzCfg.Core.Mapping;
 using AzCfg.Core.Model;
+using AzCfg.Core.Remotes;
 
 namespace AzCfg.Core.UseCases;
 
@@ -113,8 +114,93 @@ public sealed class ProjectSettingsService(
             return await SetVaultAsync(binding, profile, shared, key, value, ct);
         }
 
+        if (ProjectSettingKeys.ParseRemoteKey(key) is { } remoteKey)
+        {
+            return await SetRemoteAsync(binding, profile, shared, key, remoteKey.Name, remoteKey.Last, value, ct);
+        }
+
         throw UnknownKey(key, List(binding, profile, shared));
     }
+
+    /// <summary>
+    /// <c>project.remote.&lt;name&gt;.&lt;env&gt;</c> / <c>.keep</c>. Remotes are user state only (never the manifest). An empty environment value unsets it;
+    /// a remote left without environments is removed (with its <c>keep</c>). <c>keep</c> needs an existing remote.
+    /// </summary>
+    private async Task<UserSetting> SetRemoteAsync(
+        ProjectBinding binding, UserProfile? profile, ManifestLocation? shared, string key, string rawName, string last, string? value, CancellationToken ct)
+    {
+        var name = rawName.ToLowerInvariant();
+        if (!RemoteResolver.IsValidName(name))
+        {
+            throw Invalid(key, rawName, "a remote name of lowercase letters, digits and dashes starting with a letter (not 'appconfig')");
+        }
+
+        var remotes = (binding.Remotes ?? []).ToList();
+        var index = remotes.FindIndex(r => r.Name == name);
+        var current = index < 0 ? null : remotes[index];
+        UserSetting result;
+        RemoteBinding? updated;
+
+        if (last.Equals(ProjectSettingKeys.RemoteKeep, StringComparison.OrdinalIgnoreCase))
+        {
+            if (current is null)
+            {
+                throw new ArgumentException($"Remote '{name}' is not bound: set 'project.remote.{name}.<env>' first.");
+            }
+
+            var patterns = (value ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            updated = current with { Keep = patterns.Length == 0 ? null : patterns };
+            result = new($"{ProjectSettingKeys.RemotePrefix}{name}.{ProjectSettingKeys.RemoteKeep}", patterns.Length == 0 ? null : string.Join(",", patterns));
+        }
+        else
+        {
+            var env = (profile?.Environments.Select(e => e.Name) ?? []).Concat(current?.LocationByEnvironment.Keys ?? [])
+                .FirstOrDefault(n => n.Equals(last, StringComparison.OrdinalIgnoreCase))
+                ?? throw UnknownKey(key, List(binding, profile, shared));
+            var locations = new Dictionary<string, RemoteLocation>(current?.LocationByEnvironment ?? new Dictionary<string, RemoteLocation>());
+            RemoteLocation? location = null;
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                try
+                {
+                    location = RemoteResolver.ParseLocation(value);
+                }
+                catch (ArgumentException e)
+                {
+                    throw Invalid(key, value, e.Message.Split(" (Parameter", 2)[0]);
+                }
+            }
+
+            locations.Remove(env);
+            if (location is not null)
+            {
+                locations[env] = location;
+            }
+
+            updated = locations.Count == 0
+                ? null
+                : (current ?? new RemoteBinding(name, RemoteKind.AppServiceSettings, locations)) with { LocationByEnvironment = locations };
+            result = new($"{ProjectSettingKeys.RemotePrefix}{name}.{env}", location is null ? null : Describe(location));
+        }
+
+        if (updated is null)
+        {
+            remotes.RemoveAt(index);
+        }
+        else if (index < 0)
+        {
+            remotes.Add(updated);
+        }
+        else
+        {
+            remotes[index] = updated;
+        }
+
+        await state.SaveBindingAsync(binding with { Remotes = remotes.Count == 0 ? null : remotes }, ct);
+        return result;
+    }
+
+    private static string Describe(RemoteLocation location) => location.Slot is null ? location.Address : $"{location.Address}@{location.Slot}";
 
     /// <summary>
     /// <c>project.shared true</c>: with a manifest in effect, nothing is written (the binding may be older than the committed file);
@@ -335,7 +421,23 @@ public sealed class ProjectSettingsService(
             sharedSetting,
             new(ProjectSettingKeys.Active, binding.ActiveEnvironment),
             new(ProjectSettingKeys.Ignore, binding.Ignore is { Count: > 0 } ignore ? string.Join(",", ignore) : null),
+            .. RemoteSettings(binding, profile),
         ];
+    }
+
+    private static IEnumerable<UserSetting> RemoteSettings(ProjectBinding binding, UserProfile? profile)
+    {
+        foreach (var remote in binding.Remotes ?? [])
+        {
+            var envs = (profile?.Environments.Select(e => e.Name) ?? []).Concat(remote.LocationByEnvironment.Keys).Distinct(StringComparer.OrdinalIgnoreCase);
+            foreach (var env in envs)
+            {
+                var location = remote.LocationByEnvironment.FirstOrDefault(p => p.Key.Equals(env, StringComparison.OrdinalIgnoreCase)).Value;
+                yield return new($"{ProjectSettingKeys.RemotePrefix}{remote.Name}.{env}", location is null ? null : Describe(location));
+            }
+
+            yield return new($"{ProjectSettingKeys.RemotePrefix}{remote.Name}.{ProjectSettingKeys.RemoteKeep}", remote.Keep is { Count: > 0 } keep ? string.Join(",", keep) : null);
+        }
     }
 
     private static string Describe(LocalTargetBinding target) => ProjectSettingKeys.TargetValue(target);

@@ -1,5 +1,6 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Model;
+using AzCfg.Core.Remotes;
 using AzCfg.Core.UseCases;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -7,7 +8,7 @@ using Spectre.Console.Cli;
 namespace AzCfg.Cli.Commands;
 
 /// <summary>
-/// Resolves the project binding and target environment (<c>--env</c>, else the binding's active one, else <c>dev</c>).
+/// Resolves the project binding and target environment (<c>--env</c>, else the binding's active one, else <c>dev</c>); <c>--remote &lt;name&gt;</c> or <c>env@remote</c> selects an App Service / Function App remote (<see cref="RemoteResolver.Resolve"/>).
 /// Throws <see cref="InvalidOperationException"/> without a profile, without a binding (unless overridden) or for an environment outside the profile.
 /// When the shared <c>azcfg.json</c> switched the service during resolution, the human output says so (<see cref="ManifestNoticeView"/>).
 /// </summary>
@@ -32,8 +33,15 @@ public abstract class EnvironmentCommandBase<TSettings>(IProjectService projects
         var resolution = await Projects.ResolveAsync(repo, ct);
         ManifestNoticeView.Render(Console, resolution, settings.Json);
         var binding = await GetBindingAsync(repo, resolution, settings, ct);
-        var name = RequestedEnv(settings) ?? binding.ActiveEnvironment ?? "dev";
-        return (binding, Find(profile, name));
+        var requested = RequestedEnv(settings) ?? binding.ActiveEnvironment ?? "dev";
+        var (name, side) = RemoteResolver.SplitSide(requested);
+        var option = (settings as IRemoteSettings)?.Remote;
+        if (side is not null && option is not null && !string.Equals(side, option, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"'{requested}' and --remote {option} name different remotes; use one of them.");
+        }
+
+        return (binding, RemoteResolver.Resolve(Find(profile, name), binding, side ?? option));
     }
 
     protected async Task<ConfigEnvironment> FindEnvironmentAsync(string name, CancellationToken ct) =>

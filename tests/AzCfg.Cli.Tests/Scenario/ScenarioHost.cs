@@ -2,6 +2,7 @@ using AzCfg.Core.Abstractions;
 using AzCfg.Core.Environments;
 using AzCfg.Core.Health;
 using AzCfg.Core.Model;
+using AzCfg.Core.Remotes;
 using AzCfg.Core.Security;
 using AzCfg.Core.UseCases;
 using AzCfg.Infrastructure.Azure;
@@ -61,6 +62,12 @@ public sealed class ScenarioHost
 
     public FixedResourceDiscovery Discovery { get; }
 
+    /// <summary>App Settings of the apps added with <c>Discovery.AddApp</c> (App Service / Function App remotes, ADR 0014 amendment 2).</summary>
+    public InMemoryAppSettingsStore RemoteSettings { get; } = new();
+
+    /// <summary>Further local targets (e.g. the real <c>LocalSettingsTarget</c> on a temp directory), registered next to <see cref="Files"/>.</summary>
+    public List<ILocalTarget> ExtraTargets { get; } = [];
+
     /// <summary>The project's tracked <c>appsettings.json</c> (ADR 0017); registered as a local target only when set.</summary>
     public InMemoryAppSettingsTarget? AppSettings { get; set; }
 
@@ -117,7 +124,16 @@ public sealed class ScenarioHost
             .AddSingleton<IAccessErrorClassifier, AzureAccessErrorClassifier>()
             .AddSingleton<ITrackedSettingsReader>(new FixedTrackedSettingsReader())
             .AddSingleton<IProjectManifestStore>(Manifests)
-            .AddSingleton<IHealthService, HealthService>();
+            .AddSingleton<IHealthService, HealthService>()
+            .AddSingleton<IAppSettingsStore>(RemoteSettings)
+            .AddSingleton<IRemoteConfigProvider, AppServiceSettingsProvider>()
+            .AddSingleton<IMigrationService, MigrationService>()
+            .AddSingleton<IConfigComparisonService, ConfigComparisonService>();
+        foreach (var target in ExtraTargets)
+        {
+            services.AddSingleton(target);
+        }
+
         if ((AppSettingsTarget ?? AppSettings) is { } appSettings)
         {
             services.AddSingleton<ILocalTarget>(appSettings);
