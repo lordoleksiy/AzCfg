@@ -1,0 +1,139 @@
+@using AzCfg.Core.Model
+@using AzCfg.Core.Sync
+@using AzCfg.Ui.Application.Configuration
+@using AzCfg.Ui.Application.State
+@using AzCfg.Ui.Application.Sync
+@inject BrowseEditor Editor
+@inject IFileOpener Opener
+@inject INotificationService Notifications
+
+@* ADR 0020 D1: the Sync and Files sections of the key inspector, built from the ConfigRow additions. Values are masked; never a secret in markup. *@
+@if (!View.IsRemoteOnly && Row.Status == DiffKind.Conflict && !Row.IsIgnored)
+{
+    <InspectorSection Title="Sync">
+        <div class="az-bi-line"><FluentIcon Value="@(new Icons.Regular.Size16.Warning())" /> Local and Azure both changed since the last sync.</div>
+        @if (_own)
+        {
+            <div class="az-bi-edit">
+                <input class="az-input" aria-label="Own value" type="@(Row.IsSecret ? "password" : "text")" autocomplete="off" value="@_text"
+                       @oninput="e => _text = e.Value as string ?? string.Empty" @onkeydown:stopPropagation="true" />
+                <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" OnClick="SaveOwnAsync">Save</FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="CancelOwn">Cancel</FluentButton>
+            </div>
+        }
+        else
+        {
+            <div class="az-bi-actions">
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@Busy" OnClick="() => Editor.ResolveConflictAsync(Session, View, Row.Key, ConflictChoice.KeepLocal)">Keep local</FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@Busy" OnClick="() => Editor.ResolveConflictAsync(Session, View, Row.Key, ConflictChoice.KeepRemote)">Keep remote</FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@Busy" OnClick="StartOwn">Own value</FluentButton>
+            </div>
+        }
+    </InspectorSection>
+}
+@if (HasFileInfo)
+{
+    <InspectorSection Title="Files">
+        @if (Row.IsUnmanaged)
+        {
+            <div class="az-bi-line az-bi-muted">Not managed by azcfg: a key of a tracked file that is not bound to Azure.</div>
+        }
+        @if (Row.OverriddenBy is { } overriddenBy)
+        {
+            <div class="az-bi-line"><span class="az-browse-overridden" aria-hidden="true">⧉</span> Overridden at runtime by <span class="az-mono">@overriddenBy</span></div>
+        }
+        @if (Row.CaseMismatch is { } other)
+        {
+            <div class="az-bi-warning"><FluentIcon Value="@(new Icons.Regular.Size16.Warning())" /> Differs only in case from <span class="az-mono">@other</span></div>
+        }
+        @if (Row.HasProblem)
+        {
+            <div class="az-bi-warning"><FluentIcon Value="@(new Icons.Regular.Size16.Warning())" /> A health problem names this key; see Problems.</div>
+        }
+        @if (Row.Copies is { } copies)
+        {
+            <div class="az-bi-line">In @copies.Copies.Count files of one layer; keep one copy before pushing.</div>
+            @foreach (var copy in copies.Copies)
+            {
+                var name = BrowseRows.SourceName(copy.Target);
+                var canOpen = BrowseRows.FilePathOf(copy.Target) is not null;
+                <div class="az-bi-copy" data-file="@name">
+                    <div class="az-bi-line">
+                        <span class="az-mono">@name</span>@(copy.Line is { } line ? $" · line {line}" : null)
+                        <span class="az-mono az-bi-copyvalue">@BrowseRows.CopyText(copy)</span>
+                    </div>
+                    <div class="az-bi-actions">
+                        <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!canOpen)"
+                                      Title="@(canOpen ? null : "user-secrets lives outside the project")"
+                                      OnClick="() => OpenAsync(copy.Target)">Open in IDE</FluentButton>
+                        <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@Busy"
+                                      OnClick="() => Editor.ResolveDuplicateAsync(Session, View, Row.Key, copy.Target, copy.Target)">Keep this copy</FluentButton>
+                        @foreach (var destination in copies.Copies.Where(c => c != copy))
+                        {
+                            var destinationName = BrowseRows.SourceName(destination.Target);
+                            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@Busy"
+                                          OnClick="() => Editor.ResolveDuplicateAsync(Session, View, Row.Key, copy.Target, destination.Target)">Move to ‹@destinationName›</FluentButton>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    </InspectorSection>
+}
+
+@code {
+    private bool _own;
+    private string _text = string.Empty;
+    private string? _key;
+
+    [Parameter, EditorRequired] public ProjectSession Session { get; set; } = default!;
+
+    [Parameter, EditorRequired] public ConfigurationView View { get; set; } = default!;
+
+    [Parameter, EditorRequired] public ConfigRow Row { get; set; } = default!;
+
+    /// <summary>Resolving writes local files; true while another write runs.</summary>
+    [Parameter] public bool Busy { get; set; }
+
+    private bool HasFileInfo => Row.IsUnmanaged || Row.OverriddenBy is not null || Row.CaseMismatch is not null || Row.HasProblem || Row.Copies is not null;
+
+    protected override void OnParametersSet()
+    {
+        if (Row.Key != _key)
+        {
+            _key = Row.Key;
+            CancelOwn();
+        }
+    }
+
+    private void StartOwn()
+    {
+        _own = true;
+        _text = string.Empty;
+    }
+
+    private void CancelOwn()
+    {
+        _own = false;
+        _text = string.Empty;
+    }
+
+    private async Task SaveOwnAsync()
+    {
+        var text = _text;
+        CancelOwn();
+        await Editor.SetOwnValueAsync(Session, View, Row, text);
+    }
+
+    private async Task OpenAsync(LocalTargetBinding target)
+    {
+        if (BrowseRows.FilePathOf(target) is not { } path || !Opener.Open(path))
+        {
+            await Notifications.ShowToastAsync(o =>
+            {
+                o.Title = $"Could not open {BrowseRows.SourceName(target)}";
+                o.Intent = ToastIntent.Warning;
+            });
+        }
+    }
+}

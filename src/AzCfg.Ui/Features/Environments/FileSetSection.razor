@@ -1,0 +1,123 @@
+@using AzCfg.Ui.Application.Configuration
+@inject IProjectFileSetService FileSets
+@inject WorkspaceState Workspace
+@inject ProjectSessions Sessions
+@inject IOperationRunner Runner
+@inject INotificationService Notifications
+
+@* ADR 0020 D2: the files azcfg sees for the project and their roles; the include toggle is a per-user override (ProjectBinding.FileSet). *@
+<div class="az-fileset" aria-label="Project files">
+    <header class="az-fileset-head">
+        <h4>Files</h4>
+        <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" Disabled="@(_set is null or { IsDefault: true } || _busy)" OnClick="ResetAsync">Reset to default</FluentButton>
+    </header>
+    @if (_error is not null)
+    {
+        <ErrorBar Message="@_error" OnRetry="LoadAsync" />
+    }
+    else if (_set is null)
+    {
+        <FluentProgressBar />
+    }
+    else
+    {
+        <table class="az-fileset-table">
+            <tbody>
+                @foreach (var file in _set.Files)
+                {
+                    var name = LocalSources.Of(file.Target);
+                    var bound = file.Role is ProjectFileRole.ValuesTarget or ProjectFileRole.SecretsTarget;
+                    <tr data-file="@name">
+                        <th scope="row" class="az-mono">@name</th>
+                        <td>@RoleText(file.Role)@(file.Exists ? null : " · missing")</td>
+                        <td>
+                            @if (!bound)
+                            {
+                                <label class="az-settings-check">
+                                    <input type="checkbox" aria-label="@($"Include {name}")" checked="@(file.Role == ProjectFileRole.Included)" disabled="@(_busy || !file.Exists)"
+                                           @onchange="e => SetIncludedAsync(name, e.Value is true)" />
+                                    <span>Include</span>
+                                </label>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private ProjectFileSet? _set;
+    private ProjectBinding? _loadedFor;
+    private string? _error;
+    private bool _busy;
+
+    [Parameter, EditorRequired] public string ProjectId { get; set; } = default!;
+
+    [Parameter, EditorRequired] public ProjectBinding Binding { get; set; } = default!;
+
+    private static string RoleText(ProjectFileRole role) => role switch
+    {
+        ProjectFileRole.ValuesTarget => "values target (synced)",
+        ProjectFileRole.SecretsTarget => "secrets target (synced)",
+        ProjectFileRole.Included => "included (shown, never synced)",
+        _ => "excluded",
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!ReferenceEquals(_loadedFor, Binding))
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadedFor = Binding;
+        _error = null;
+        var binding = Binding;
+        switch (await Runner.RunAsync("Read project files", OperationKind.Read, ct => FileSets.GetAsync(binding, ct), CancellationToken.None))
+        {
+            case OperationResult<ProjectFileSet>.Success success:
+                _set = success.Value;
+                break;
+            case OperationResult<ProjectFileSet>.Failed failed:
+                _error = failed.Message;
+                break;
+        }
+    }
+
+    private Task SetIncludedAsync(string fileName, bool included) =>
+        ChangeAsync($"{(included ? "Include" : "Exclude")} {fileName}", ct => FileSets.SetIncludedAsync(Binding, fileName, included, ct));
+
+    private Task ResetAsync() => ChangeAsync("Reset project files", ct => FileSets.ResetAsync(Binding, ct));
+
+    private async Task ChangeAsync(string title, Func<CancellationToken, Task<ProjectBinding>> work)
+    {
+        _busy = true;
+        try
+        {
+            switch (await Runner.RunAsync(title, OperationKind.Write, work, CancellationToken.None))
+            {
+                case OperationResult<ProjectBinding>.Success success:
+                    Workspace.UpdateBinding(ProjectId, success.Value);
+                    if (Sessions.TryGet(ProjectId, out var session))
+                    {
+                        session.Invalidate(InvalidationCause.Binding);
+                    }
+
+                    _loadedFor = null;
+                    break;
+                case OperationResult<ProjectBinding>.Failed failed:
+                    await Notifications.ToastAsync($"{title} failed: {failed.Message}", ToastIntent.Error);
+                    break;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

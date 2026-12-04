@@ -18,6 +18,7 @@ public static class BrowseFeature
         services.TryAddSingleton<IConfigLayersService, ConfigLayersService>();
         services.TryAddScoped<ProjectCommandTargets>();
         services.TryAddScoped<ActiveProjectSession>();
+        services.TryAddSingleton<IFileOpener, ProcessFileOpener>();
         return services
             .AddScoped<BrowseEditor>()
             .AddProjectMode(ProjectMode.Browse, typeof(BrowseView))

@@ -35,6 +35,21 @@ public static class BrowseRows
     /// </summary>
     public static bool CanMarkScope(ConfigRow row) => row.Local is { Source.Kind: not LocalTargetKind.LocalSettings };
 
+    /// <summary>The file on disk of a target for "Open in IDE"; null for user-secrets (its file lives outside the project).</summary>
+    public static string? FilePathOf(LocalTargetBinding target)
+    {
+        if (target.Kind == LocalTargetKind.UserSecrets)
+        {
+            return null;
+        }
+
+        var directory = Path.HasExtension(target.ProjectPath) ? Path.GetDirectoryName(target.ProjectPath) : target.ProjectPath;
+        return Path.Combine(directory ?? string.Empty, target.ResolvedFileName);
+    }
+
+    /// <summary>A copy's value as shown: masked for a secret (ADR 0020), else the plain text.</summary>
+    public static string CopyText(AzCfg.Core.Duplicates.LocalCopy copy) => copy.IsSecret ? Ui.Application.Security.SecretPolicy.Mask : copy.Value.Value;
+
     /// <summary>The <see cref="SyncWarningKind.DuplicateLocalKey"/> message of the key (ADR 0018 D4), else null.</summary>
     public static string? DuplicateWarning(IReadOnlyList<SyncWarning> warnings, string key) =>
         warnings.FirstOrDefault(w => w.Kind == SyncWarningKind.DuplicateLocalKey && w.Key == key)?.Message;

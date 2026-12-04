@@ -257,6 +257,13 @@ public sealed partial class PushView : IDisposable
         await LoadAsync();
     }
 
+    /// <summary>Opens the key in Browse, where its copies can be resolved (ADR 0020 D3).</summary>
+    private void ResolveDuplicate(string key)
+    {
+        Session.Select(key);
+        Session.SetMode(ProjectMode.Browse);
+    }
+
     private async Task SetVaultAsync(AzureResource vault)
     {
         var updated = false;

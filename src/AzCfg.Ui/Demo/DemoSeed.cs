@@ -58,6 +58,7 @@ public sealed class DemoSeed(InMemoryWorld world, DemoLocation location, DemoVar
         await world.State.SaveBindingAsync(binding, ct);
         await services.GetRequiredService<ISyncService>().PullAsync(binding, dev, null, false, ct);
         await EditLocalValuesAsync(values, ct);
+        await PatchAsync(secrets, new LocalPatch([new("Cache:Ttl", "demo-30")], []), ct); // ADR 0020: a key in both local files = a duplicate
         var store = DemoAzure.StoreUri("dev").ToString();
         world.AppConfig.Set(store, "orders:Payments:Timeout", "45");
         world.AppConfig.Set(store, "orders:Orders:MaxItemsPerOrder", "150");
@@ -81,6 +82,7 @@ public sealed class DemoSeed(InMemoryWorld world, DemoLocation location, DemoVar
         };
         await world.State.SaveBindingAsync(binding, ct);
         await services.GetRequiredService<ISyncService>().PullAsync(binding, dev, null, false, ct);
+        await PatchAsync(values, new LocalPatch([new("Storefront:PageSize", "24")], []), ct); // overridden by appsettings.Development.json (ADR 0020 D1)
     }
 
     /// <summary>A Function App bound by convention: values and secrets in <c>local.settings.json</c> (ADR 0017 D7).</summary>
@@ -100,10 +102,10 @@ public sealed class DemoSeed(InMemoryWorld world, DemoLocation location, DemoVar
     private static RemoteBinding Remote(string name, string resourceId, IReadOnlyList<string>? keep = null) =>
         new(name, RemoteKind.AppServiceSettings, new Dictionary<string, RemoteLocation> { ["dev"] = RemoteResolver.ParseLocation(resourceId) }, keep);
 
-    private async Task EditLocalValuesAsync(LocalTargetBinding values, CancellationToken ct)
-    {
-        var target = (IPatchableLocalTarget)services.GetServices<ILocalTarget>().First(t => t.Kind == values.Kind);
-        await target.PatchAsync(values, new LocalPatch(
+    private Task EditLocalValuesAsync(LocalTargetBinding values, CancellationToken ct) =>
+        PatchAsync(values, new LocalPatch(
             [new("Cache:Ttl", "60"), new("Orders:MaxItemsPerOrder", "250"), new("Features:LocalOnly:Enabled", "true")], []), ct);
-    }
+
+    private Task PatchAsync(LocalTargetBinding binding, LocalPatch patch, CancellationToken ct) =>
+        DemoLocalPatch.ApplyAsync(services.GetServices<ILocalTarget>().First(t => t.Kind == binding.Kind), binding, patch, ct);
 }

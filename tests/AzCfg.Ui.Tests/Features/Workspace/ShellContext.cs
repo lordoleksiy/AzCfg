@@ -1,5 +1,6 @@
 using AzCfg.Core.Environments;
 using AzCfg.Core.UseCases;
+using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Environments;
 using AzCfg.Ui.Application.Layout;
 using AzCfg.Ui.Application.Operations;
@@ -40,6 +41,7 @@ public abstract class ShellContext : UiTestContext
         Services.AddSingleton<IEnvironmentService>(EnvService);
         Services.AddSingleton<IProjectSettingsService>(ProjectSettings);
         Services.AddSingleton<ISyncWorkflowService>(Sync);
+        Services.AddSingleton<IProjectFileSetService>(FileSets);
         Services.AddSingleton<IActivationFlow>(Activation);
         Services.AddSingleton<IRemoteService>(Remotes);
         Services.AddSingleton<ILayoutStore>(LayoutStore);
@@ -73,6 +75,8 @@ public abstract class ShellContext : UiTestContext
     internal FakeProjectSettingsService ProjectSettings { get; } = new();
 
     internal FakeSyncWorkflowService Sync { get; } = new();
+
+    internal Environments.Fakes.FakeProjectFileSetService FileSets { get; } = new();
 
     internal FakeActivationFlow Activation { get; } = new();
 
