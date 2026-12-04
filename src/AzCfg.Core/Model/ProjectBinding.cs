@@ -8,6 +8,7 @@ namespace AzCfg.Core.Model;
 /// <see cref="Ignore"/> holds the developer's local ignore patterns (per user, never in the repo; see
 /// <c>Sync.IgnoreRules</c>, ADR 0008); <c>null</c> means none. <see cref="Remotes"/> are per-project App Service /
 /// Function App remotes (ADR 0014, amendment 2); <c>null</c> = only the primary remote (App Configuration).
+/// <see cref="FileSet"/> is the per-user include/exclude override of the project file set (ADR 0020 D2); <c>null</c> = the default.
 /// </summary>
 public sealed record ProjectBinding(
     string RepoPath,
@@ -17,4 +18,5 @@ public sealed record ProjectBinding(
     IReadOnlyDictionary<string, Uri> VaultByEnvironment,
     string? ActiveEnvironment = null,
     IReadOnlyList<string>? Ignore = null,
-    IReadOnlyList<Remotes.RemoteBinding>? Remotes = null);
+    IReadOnlyList<Remotes.RemoteBinding>? Remotes = null,
+    IReadOnlyList<ProjectFileChoice>? FileSet = null);

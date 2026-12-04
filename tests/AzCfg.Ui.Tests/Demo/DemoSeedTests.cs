@@ -125,7 +125,7 @@ public sealed class DemoSeedTests
         Assert.Contains("PageSize", local);
         var binding = await demo.BindingAsync();
         var secrets = (await demo.World.UserSecrets.ReadAsync(binding.SecretsTarget, CancellationToken.None)).ToDictionary(v => v.Key, v => v.Value);
-        Assert.Equal(6, secrets.Count);
+        Assert.Equal(7, secrets.Count); // 6 pulled + the duplicate Cache:Ttl of ADR 0020
         Assert.All(secrets.Values, v => Assert.StartsWith("demo-", v, StringComparison.Ordinal));
         foreach (var file in Directory.EnumerateFiles(demo.Location.Root, "*", SearchOption.AllDirectories))
         {

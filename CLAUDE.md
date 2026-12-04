@@ -93,7 +93,8 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
   target conventions,
   0018 secrets on push: new user-secrets keys → Key Vault, `@kv` references to existing secrets, explicit global deletes,
   duplicate local keys, one local secrecy rule,
-  0019 format-preserving patch for every local target, file stamps, one remote read per view)
+  0019 format-preserving patch for every local target, file stamps, one remote read per view,
+  0020 key-centric model as a projection, project file set, same-layer local duplicates)
 
 ## Skills
 - `/feature` — one task → branch from `origin/master` → tests → code → PR into `master`

@@ -42,6 +42,17 @@
     min-width: 120px;
 }
 
+.az-bi-copy {
+    margin: 6px 0;
+    padding-top: 6px;
+    border-top: 1px solid var(--colorNeutralStroke2);
+}
+
+.az-bi-copyvalue {
+    margin-left: 6px;
+    color: var(--colorNeutralForeground2);
+}
+
 .az-bi-before {
     color: var(--colorNeutralForeground3);
 }

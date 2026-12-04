@@ -43,6 +43,9 @@ public abstract class BrowseContext : UiTestContext
         Services.AddScoped<RemoteBindingFlow>();
         Services.AddSingleton<IDraftService>(Drafts);
         Services.AddSingleton<ILocalValuesService>(LocalValues);
+        Services.AddSingleton<ISyncWorkflowService>(Workflow);
+        Services.AddSingleton<IDuplicateService>(Duplicates);
+        Services.AddSingleton<IFileOpener>(Opener);
         Services.AddSingleton<ISecretRevealService>(Reveal);
         Services.AddSingleton<ISecretNameCatalog>(SecretNames);
         Services.AddSingleton<IWorkspaceService>(WorkspaceService);
@@ -78,6 +81,12 @@ public abstract class BrowseContext : UiTestContext
     internal FakeSyncService Sync { get; }
 
     internal RecordingLocalValues LocalValues { get; } = new();
+
+    internal Features.Sync.Fakes.FakeSyncWorkflowService Workflow { get; } = new();
+
+    internal RecordingDuplicateService Duplicates { get; } = new();
+
+    internal FakeFileOpener Opener { get; } = new();
 
     internal FakeSecretReveal Reveal { get; } = new();
 

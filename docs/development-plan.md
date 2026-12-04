@@ -18,10 +18,10 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S4 | 1.0.0 | Remotes and migration in the UI, finalization | 3 (UI), finalization | done (release PR, see git) |
 | S5 | 1.1.0 | Secrets on push: new user-secrets keys → Key Vault, references to existing secrets, deleting global keys; local-edit defects D1–D4 | 6, 7, 8, review D1–D4 | done (PR #97) |
 | S6 | 1.2.0 | Foundations: format-preserving patch for every local target, safe writes, one read per view | review §4, §3 | done (release PR, see git) |
-| S7 | 1.3.0 | Key model in Browse, project file set, duplicate values across local files | review §1, §2, owner 1/6/7/8 | not started |
+| S7 | 1.3.0 | Key model in Browse, project file set, duplicate values across local files | review §1, §2, owner 1/6/7/8 | done (release PR, see git) |
 | S8 | 1.4.0 | File lens (read-only real files) + Sync as review → apply basket | review §4–§5 | not started |
 
-**Next action:** S7. (The 1.0.x smoke stays with the owner; each release is smoked by the owner before the next session.
+**Next action:** S8. (The 1.0.x smoke stays with the owner; each release is smoked by the owner before the next session.
 When S8 is done and smoked, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
 
 **Order and dependencies:** S5 → S6 → S7 → S8, strictly sequential (each builds on the previous release's types); inside a
@@ -100,58 +100,16 @@ in the same "Key Vault reference" option of Browse › Add key. Names only: no s
   error without a crash; `azcfg ui --demo` screen for the picker; release PR 1.1.1 (`CHANGELOG.md`, csproj).
 ---
 
-## S7. Key model in Browse, project file set, duplicates (1.3.0)
-
-Carried over from S6: the UI recognises a skipped global delete by the `DeleteSkipped` message text (pinned by a Core test) —
-a structured flag would be cleaner if S7 touches `SyncWarning`. After a local edit Browse recomputes diff and summary from the
-cached remote configuration (`InspectAsync` with a prefetched remote: no App Configuration read, Key Vault references are
-fingerprinted again). `InMemoryLocalTarget` / `FakeLocalTarget` are not patchable (no patch parity in the test fakes).
-
-### Read first
-ADR 0017 (D1, D3, D6), 0019; review notes in this section; `ConfigurationService`, `BrowseRows`, `BrowseInspector`,
-`LayersSection`, `ConfigLayersService`, `IWorkspaceScanner`, `JsonUserStateStore` (`projects.json`).
-
-### Step 0 — contract (orchestrator)
-ADR 0020 "Key-centric configuration model, project file set, local duplicates" (owner decisions 1, 6, 7, 8):
-- **Key model:** no stored aggregate. The Browse row/inspector is a projection, at render time, of independent
-  sub-models joined by key: Sync (`ConfigDiff`, incl. `LocalOnly` = unmanaged, ignored), Placement (remote scope/label/KV
-  reference; local files and their role), Runtime (`ConfigLayers`), Draft, Problems (`ProblemRow.Key`), Migration class.
-  Each keeps its own source, cache and invalidation (ADR 0019). The row key is ordinal (as sync); Runtime joins ignoring
-  case; keys differing only in case get a per-key warning (decision 7, not a health finding).
-- **Sync state vs runtime:** sync state is relative to the bound targets; a key overridden by another layer (e.g.
-  `appsettings.{Env}.json`) is marked "overridden by ‹file›", never a sync state and never a blocker.
-- **Project file set (decision 6):** every supported file of the project (`appsettings.json`, `appsettings.{Name}.json`,
-  `appsettings.local.json`/custom, user-secrets, `local.settings.json`) has a role — values target, secrets target,
-  included, excluded. Default from `TargetConventions` and the scan; stored per user in `projects.json` (optional,
-  additive field; the CLI ignores it — no CLI contract change). Included files are shown and read, never synced with Azure.
-- **Duplicates (decisions 1, 8):** `LocalCopies(Key, Copies)` — copies of one key in files of **one runtime layer**
-  (values ↔ secrets target; `appsettings.json` ↔ `appsettings.local.json`/custom; never across environment layers). Pure
-  Core `DuplicatePlanner`: Keep this copy (others removed) / Move to ‹file› (set there, removed elsewhere) → one
-  `LocalPatch` per file. Invariants: a secret copy (by `LocalSecrecy`) never moves into a tracked file; secret values move
-  server-side as `SecretString`, shown only as masks/fingerprints; all stamps checked before the first write; destination
-  written first, removals after (every intermediate state is a valid, re-resolvable state). The S5 blocker
-  `DuplicateLocalKey` is extended to every same-layer duplicate.
-- Shared types merged first: `LocalCopies`, `LocalCopy`, `DuplicateResolution`, `ProjectFileRole`, `ProjectFileSet`,
-  the `IDuplicateService` / file-set service signatures in Ui.Application, the `ConfigRow` additions the UI agent needs.
-
-### Agents
-| Agent | Area | Work |
-| --- | --- | --- |
-| S7a | Core + Infrastructure + Ui.Application services | `DuplicatePlanner` (TDD), duplicate detection over the file set, blocker extension; file-set scan + `projects.json` field (old files read as the default); `IDuplicateService` (stamps → patches through ADR 0019 writes); `ConfigurationService` fills unmanaged, overridden, case-mismatch, copies, problem keys |
-| S7b | UI | Browse Tree: unmanaged (muted), overridden ⧉, case warning, problem and duplicate badges; inspector sections Sync / Files (every copy, file:line, Open in IDE) / Runtime / Azure; inline conflict actions Keep local / Keep remote / own value (= local set + `KeepLocal`); Copies section with Keep this / Move to; Sync shows "Resolve duplicate" on the blocked key; project settings: file set with roles and "reset to default" |
-
-### Done when
-- Scenario (in-memory + real files in tests): a key in `appsettings.json` and `appsettings.local.json` → Browse shows both
-  copies → Keep this → both files patched, comments kept → push unblocked; values ↔ secrets duplicate resolved without the
-  secret value reaching markup, logs or a tracked file.
-- `appsettings.Development.json` overriding a bound key shows "overridden", push not blocked.
-- Unmanaged keys of `appsettings.json` are visible and pushable only when selected (ADR 0017 D3 unchanged).
-- An own value resolves a conflict and is then pushed; `dotnet build` + `dotnet test`; `azcfg ui --demo` screens (Tree with
-  markers, inspector Copies, file-set settings); release PR 1.3.0.
-
----
-
 ## S8. File lens and Sync as review → apply (1.4.0)
+
+### Carried over from S7
+- Sync and the CLI read an extra `appsettings.json` / `appsettings.local.json` only when `ProjectBinding.FileSet` explicitly includes it;
+  the UI shows duplicates of default-included files, but push is blocked only after the user toggles the file (one line in
+  `SyncService.ReadIncludedAsync` makes the blocker cover the default set — owner decision).
+- `ConfigRow.HasProblem` is not filled by `ConfigurationService` (health check is a separate slow call); Browse can set it from `ProblemsReport`.
+- `OverriddenBy` is computed for the `Development` runtime environment only; the UI has no runtime-environment picker for it yet.
+- The UI `IFileOpener` opens a file with the shell's default handler (no IDE choice); disabled for user-secrets.
+- `DeleteSkipped` is still recognised by message text (structured flag not done).
 
 ### Read first
 ADR 0011 (AD-6), 0019, 0020; `docs/ui-components.md`; `CodeEditor`, `BrowseView`, `PushView`, `PullView`, `SyncMode`,

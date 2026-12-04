@@ -171,7 +171,14 @@
                         <ul class="az-sync-warnings">
                             @foreach (var warning in _preview.Warnings)
                             {
-                                <li><span class="az-sync-badge">@warning.Kind</span> <span class="az-mono">@warning.Key</span> @warning.Message</li>
+                                <li>
+                                    <span class="az-sync-badge">@warning.Kind</span> <span class="az-mono">@warning.Key</span> @warning.Message
+                                    @if (warning.Kind == SyncWarningKind.DuplicateLocalKey)
+                                    {
+                                        <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Title="Open the key in Browse to keep one copy"
+                                                      OnClick="() => ResolveDuplicate(warning.Key)">Resolve duplicate</FluentButton>
+                                    }
+                                </li>
                             }
                         </ul>
                     </section>

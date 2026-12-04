@@ -14,6 +14,8 @@ public static class ConfigurationServices
             .AddSingleton<IConfigurationService, ConfigurationService>()
             .AddSingleton<ICompareService, CompareService>()
             .AddSingleton<ILocalValuesService, LocalValuesService>()
+            .AddSingleton<IProjectFileSetService, ProjectFileSetService>()
+            .AddSingleton<IDuplicateService, DuplicateService>()
             .AddSingleton<ISecretRevealService, SecretRevealService>()
             .AddSingleton<ISecretNameCatalog, SecretNameCatalog>();
     }

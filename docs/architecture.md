@@ -408,3 +408,11 @@ azcfg ui                                     локальний веб-UI (0.6.0
 Function App settings як ремоути і міграція в CLI та UI) — історія в `CHANGELOG.md`, рішення — ADR. Довідник UI —
 `docs/ui-mvp-plan.md`. Беклог після 1.0.0 — `docs/backlog.md` (маніфест v2, `KeyLayout`, ADR 0015); береться лише за рішенням
 власника.
+
+## Key-centric model, file set, local duplicates (ADR 0020, 1.3.0)
+A Browse row is a render-time projection of independent sub-models joined by key (sync diff, placement, runtime layers, draft,
+problems); there is no stored aggregate. `ConfigRow` carries `IsUnmanaged`, `OverriddenBy`, `CaseMismatch`, `Copies`, `HasProblem`.
+The project file set (`ProjectFileSet`, roles `ValuesTarget`/`SecretsTarget`/`Included`/`Excluded`) defaults from the bound
+targets and the scan; the per-user override is `ProjectBinding.FileSet` in `projects.json`. `DuplicateDetector` finds same-layer
+copies, `DuplicatePlanner` turns a `DuplicateResolution` into ordered `LocalPatch`es (destination first), `IDuplicateService`
+applies them with stamp checks (ADR 0019). Sync and the CLI read an extra file only when it is explicitly included.

@@ -2,6 +2,7 @@ using AzCfg.Core.Abstractions;
 using AzCfg.Core.Layers;
 using AzCfg.Infrastructure.InMemory;
 using AzCfg.Infrastructure.State;
+using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Workspace;
 using AzCfg.Ui.Hosting;
 using AzCfg.Ui.Shared;
@@ -45,6 +46,11 @@ public static class DemoServiceCollectionExtensions
         services.AddSingleton<IConfigLayersService, DemoConfigLayersService>();
         services.RemoveAll<IProjectSourceProbe>();
         services.AddSingleton<IProjectSourceProbe, DemoProjectSourceProbe>();
+        // ADR 0020: demo duplicates and file set; RemoveAll keeps the demo winning over the real services of AddAzCfgUiApplication.
+        services.RemoveAll<IDuplicateService>();
+        services.AddSingleton<IDuplicateService, DemoDuplicateService>();
+        services.RemoveAll<IProjectFileSetService>();
+        services.AddSingleton<IProjectFileSetService, DemoProjectFileSetService>();
         return services.AddAzCfgInMemory(world);
     }
 }

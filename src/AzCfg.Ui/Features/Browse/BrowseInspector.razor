@@ -39,6 +39,7 @@
         </InspectorSection>
         @if (!View.IsRemoteOnly)
         {
+            <RowSections Session="Session" View="View" Row="row" />
             <InspectorSection Title="Local">
                 @if (row.Local is not { } local)
                 {

@@ -6,6 +6,23 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+## [1.3.0]
+
+### Added
+- UI Browse: a key-centric view (ADR 0020). Each key shows its sync state, every local copy with file and line, and
+  "overridden by <file>" when another layer wins (never a blocker). Unmanaged keys of tracked `appsettings.json` are
+  visible (muted); a case-only difference between keys is a per-key warning, problem and duplicate badges.
+- UI: duplicate keys within one runtime layer (values / secrets target, `appsettings.json` / `appsettings.local.json`)
+  are resolved in place - Keep this copy or Move to a file - with format-preserving patches, a stamp check before any
+  write, and secrets never moved into a tracked file. Sync shows "Resolve duplicate" on a blocked key.
+- UI: conflicts resolve inline - Keep local, Keep remote or Own value. Project settings show the project file set with
+  a role per file, include/exclude for non-bound files and "Reset to default" (stored per user in `projects.json`).
+- UI: "Open in IDE" for a file copy (not for user-secrets).
+
+### Changed
+- Push is blocked for a key duplicated in a file the user explicitly included in the project file set, as it already was
+  between the values and secrets targets (`duplicateLocalKey`, additive; existing `--json` fields and exit codes unchanged).
+
 ## [1.2.0]
 
 ### Changed
