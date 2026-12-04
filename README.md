@@ -147,6 +147,8 @@ Writes use etags, so a key changed remotely since your last pull is reported ins
   Without the explicit `global:` key it is only reported (`deleteSkipped`).
 - **Duplicate keys.** A key in both the values and the secrets target is reported (`duplicateLocalKey`); pushing that key is
   refused (exit 1) until one copy is removed. Other keys, or `--key` for another key, push normally.
+  The same holds for a key in two files of one runtime layer (`appsettings.json` / `appsettings.local.json`) that the project file set
+  includes (UI › project settings). The UI resolves it in place (Keep this copy / Move to); `appsettings.{Env}.json` overrides are normal.
 
 ### 4. Edit an environment as JSON
 
