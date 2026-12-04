@@ -49,7 +49,7 @@ public sealed class ProjectSessionTests
         session.SetView(View());
         session.SetComparison(new CompareSide.Local(), new CompareSide.Environment(Dev), Comparison());
         session.SetDraft("dev", Draft(), 1);
-        session.Invalidate();
+        session.Invalidate(InvalidationCause.Refresh);
         Assert.Null(session.View);
         Assert.Null(session.Comparison);
         Assert.Equal(1, session.TotalPending);
@@ -72,7 +72,7 @@ public sealed class ProjectSessionTests
     {
         var session = new ProjectSession("p");
         session.SetSummary(new SyncSummary("dev", true, 1, 2, [], [], [], 0));
-        session.Invalidate();
+        session.Invalidate(InvalidationCause.Refresh);
         Assert.Null(session.Summary);
     }
 
@@ -134,7 +134,7 @@ public sealed class ProjectSessionTests
         session.SetSourceFilter("user-secrets");
         session.SetMode(ProjectMode.Compare);
         session.SetEnvironment("dev");
-        session.Invalidate();
+        session.Invalidate(InvalidationCause.Refresh);
         Assert.Equal("user-secrets", session.SourceFilter);
         Assert.True(changed >= 1);
         session.SetSourceFilter(null);

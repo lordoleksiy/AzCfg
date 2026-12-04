@@ -16,7 +16,7 @@ namespace AzCfg.Ui.Features.Project;
 /// <summary>
 /// Header of a project tab (§2.4, FR-S7): project and service, environment pills (● = active, highlighted = selected), the mode
 /// switch with the pending count of Sync, the summary of the selected environment when it is active (from
-/// <see cref="ISyncService.StatusAsync"/>, cached in <see cref="ProjectSession.Summary"/>, reloaded after <see cref="ProjectSession.Invalidate"/>), Refresh, the lock button of a
+/// the loaded Browse view, cached in <see cref="ProjectSession.Summary"/>; in other modes <see cref="ISyncService.StatusAsync"/> when it is missing), Refresh, the lock button of a
 /// protected environment and the overflow menu (Binding settings, Add App Service / Function App, Make active). With bound remotes a picker
 /// selects what the views read (<see cref="ProjectSession.SelectedRemote"/>, ADR 0014 amendment 3); an environment without the selected remote falls back to App Configuration.
 /// </summary>
@@ -97,6 +97,12 @@ public sealed partial class ProjectHeader : IDisposable
             return;
         }
 
+        // ADR 0019: in Browse the summary comes with the loaded view (one remote read), so the header never reads it itself there.
+        if (Session.Mode == ProjectMode.Browse && !force)
+        {
+            return;
+        }
+
         if (!force && Session.Summary is { } cached && string.Equals(cached.Environment, environment.Name, StringComparison.OrdinalIgnoreCase))
         {
             return;
@@ -116,7 +122,6 @@ public sealed partial class ProjectHeader : IDisposable
 
     private async Task RefreshAsync()
     {
-        Session.SetSummary(null);
         await Commands.ExecuteAsync(CommandIds.ProjectRefresh);
     }
 

@@ -1,3 +1,4 @@
+using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Operations;
 
 namespace AzCfg.Ui.Tests.Features.Browse.Fakes;
@@ -31,7 +32,7 @@ internal sealed class FakeOperationRunner : IOperationRunner
         }
         catch (Exception e)
         {
-            return new OperationResult<T>.Failed(e.GetType().Name, OperationErrorKind.Other);
+            return new OperationResult<T>.Failed(e is LocalFileChangedException ? e.Message : e.GetType().Name, e is LocalFileChangedException ? OperationErrorKind.LocalFileChanged : OperationErrorKind.Other);
         }
         finally
         {

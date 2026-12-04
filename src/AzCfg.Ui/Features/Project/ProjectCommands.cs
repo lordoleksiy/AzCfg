@@ -46,7 +46,7 @@ public sealed class ProjectCommands(ActiveProjectSession active, ProjectCommandT
             return target.Execute();
         }
 
-        session.Invalidate();
+        session.Invalidate(InvalidationCause.Refresh);
         return Task.CompletedTask;
     }
 

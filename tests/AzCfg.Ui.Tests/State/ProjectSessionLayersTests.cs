@@ -46,7 +46,7 @@ public sealed class ProjectSessionLayersTests
         session.SetRuntimeEnvironment("Staging");
         Assert.Equal(start + 1, session.LayersVersion);
 
-        session.Invalidate();
+        session.Invalidate(InvalidationCause.Refresh);
         Assert.Equal(start + 2, session.LayersVersion);
     }
 
@@ -75,7 +75,7 @@ public sealed class ProjectSessionLayersTests
         var session = new ProjectSession("p");
         session.SetLayers(Layers());
 
-        session.Invalidate();
+        session.Invalidate(InvalidationCause.Refresh);
 
         Assert.Null(session.Layers);
     }

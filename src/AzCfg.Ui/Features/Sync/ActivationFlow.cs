@@ -90,7 +90,7 @@ public sealed class ActivationFlow(
                     workspace.UpdateBinding(projectId, binding with { ActiveEnvironment = env.Name });
                     if (sessions.TryGet(projectId, out var session))
                     {
-                        session.Invalidate();
+                        session.Invalidate(InvalidationCause.Binding);
                     }
 
                     var written = $"{pulled.ValuesWritten} values, {pulled.SecretsWritten} secrets written";

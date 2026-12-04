@@ -53,7 +53,7 @@ public sealed class BindingFlow(
             workspace.UpdateBinding(projectId, fromManifest);
             if (sessions.TryGet(projectId, out var boundSession))
             {
-                boundSession.Invalidate();
+                boundSession.Invalidate(InvalidationCause.Binding);
             }
 
             await notifications.ToastAsync($"{node.Project.Project.Name} is bound to ‘{fromManifest.Service}’ from {manifest}", ToastIntent.Success);
@@ -81,7 +81,7 @@ public sealed class BindingFlow(
                 workspace.UpdateBinding(projectId, success.Value);
                 if (sessions.TryGet(projectId, out var session))
                 {
-                    session.Invalidate();
+                    session.Invalidate(InvalidationCause.Binding);
                 }
 
                 var shared = setup.Resolution.ManifestPath is not null && node.Binding is { } old

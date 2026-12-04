@@ -128,6 +128,15 @@
                 }
             </div>
         }
+        @if (Session.ExternalChange is { } externalChange)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Warning" Layout="MessageBarLayout.SingleLine" AllowDismiss="false">
+                <ChildContent>File changed outside azcfg · @externalChange Nothing was written.</ChildContent>
+                <ActionsTemplate>
+                    <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="ReloadLocalAsync">Reload</FluentButton>
+                </ActionsTemplate>
+            </FluentMessageBar>
+        }
         @if (_error is { } error)
         {
             <ErrorBar Message="@($"Could not load {env.Name}: {error.Message}")" Details="@($"{error.Kind}: {error.Message}")" OnRetry="RetryAsync" />

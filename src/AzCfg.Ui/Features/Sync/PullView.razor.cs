@@ -124,7 +124,7 @@ public sealed partial class PullView : IDisposable
             break;
         }
 
-        Session.Invalidate();
+        Session.Invalidate(InvalidationCause.Refresh);
         switch (result)
         {
             case OperationResult<PullResult>.Success { Value.Blocked: true, Value.BlockReason: not (PullBlockReason.EnvironmentNotConfirmed or PullBlockReason.TargetNotPatchable) } blocked:
@@ -156,7 +156,7 @@ public sealed partial class PullView : IDisposable
         OperationResult<bool>? result = null;
         await RunBusyAsync(async () => result = await Runner.RunAsync($"Resolve conflict of {key}", OperationKind.Write,
             ct => Workflow.ResolveConflictAsync(CurrentBinding, Environment, key, choice, ct), CancellationToken.None));
-        Session.Invalidate();
+        Session.Invalidate(InvalidationCause.Refresh);
         if (result is OperationResult<bool>.Failed f)
         {
             await Notifications.ToastAsync(f.Message, ToastIntent.Error);

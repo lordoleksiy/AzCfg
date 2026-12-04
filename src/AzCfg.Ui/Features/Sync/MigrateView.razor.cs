@@ -310,7 +310,7 @@ public sealed partial class MigrateView : IDisposable
                 applied = await Runner.RunAsync($"Apply {count} {(count == 1 ? "change" : "changes")} to {Environment.Name}", OperationKind.Write,
                     ct => Workflow.ApplyAsync(preview, confirmation, ct), CancellationToken.None);
             });
-            Session.Invalidate();
+            Session.Invalidate(InvalidationCause.RemoteWrite);
             switch (applied)
             {
                 case OperationResult<ApplyResult>.Success { Value.Failed.Count: 0 } ok:

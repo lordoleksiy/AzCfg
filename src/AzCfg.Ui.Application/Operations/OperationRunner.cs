@@ -1,4 +1,5 @@
 using AzCfg.Infrastructure.Azure;
+using AzCfg.Ui.Application.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -62,7 +63,7 @@ public sealed class OperationRunner(IHostApplicationLifetime lifetime, ILogger<O
             var message = AzureErrors.Describe(ex);
             logger.LogWarning("Operation '{Title}' failed: {ExceptionType}", title, ex.GetType().Name);
             Finish(info, false, message);
-            return new OperationResult<T>.Failed(message, Map(AzureErrors.Classify(ex)));
+            return new OperationResult<T>.Failed(message, ex is LocalFileChangedException ? OperationErrorKind.LocalFileChanged : Map(AzureErrors.Classify(ex)));
         }
     }
 

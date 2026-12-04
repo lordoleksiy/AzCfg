@@ -32,10 +32,12 @@ internal sealed class ConfigurationWorld : IDisposable
         Secrets = new(LocalTargetKind.UserSecrets, CsprojPath, LocalFileFormat.NestedJson);
         Binding = new(_folder, "crm", Values, Secrets, new Dictionary<string, Uri>(), active, ignore);
         SecretStore = new(World.Secrets);
+        ConfigStore = new(World.AppConfig);
         Provider = new ServiceCollection()
             .AddAzCfg()
             .AddAzCfgInMemory(World)
             .Replace(ServiceDescriptor.Singleton<ISecretStore>(SecretStore))
+            .Replace(ServiceDescriptor.Singleton<IConfigStore>(ConfigStore))
             .AddConfigurationServices()
             .BuildServiceProvider();
     }
@@ -43,6 +45,9 @@ internal sealed class ConfigurationWorld : IDisposable
     public InMemoryWorld World { get; } = new();
 
     public CountingSecretStore SecretStore { get; }
+
+    /// <summary>Counts the App Configuration reads (ADR 0019: one per opened view).</summary>
+    public CountingConfigStore ConfigStore { get; }
 
     public ServiceProvider Provider { get; }
 
