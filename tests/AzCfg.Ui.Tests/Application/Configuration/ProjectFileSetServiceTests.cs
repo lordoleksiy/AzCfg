@@ -54,7 +54,8 @@ public sealed class ProjectFileSetServiceTests
         Assert.Equal(["appsettings.Development.json"], Names(set, ProjectFileRole.Excluded));
 
         var back = await Service(world).SetIncludedAsync(updated, "appsettings.Development.json", true, default);
-        Assert.Null(back.FileSet);
+        Assert.Equal([new ProjectFileChoice("appsettings.Development.json", true)], back.FileSet);
+        Assert.Equal(["appsettings.Development.json"], Names(await Service(world).GetAsync(back, default), ProjectFileRole.Included).Intersect(["appsettings.Development.json"]));
 
         var reset = await Service(world).ResetAsync(updated, default);
         Assert.Null(reset.FileSet);

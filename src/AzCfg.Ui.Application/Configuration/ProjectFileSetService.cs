@@ -39,15 +39,11 @@ internal sealed class ProjectFileSetService(IWorkspaceScanner scanner, LocalTarg
             throw new InvalidOperationException($"{fileName} is a bound target of the project and cannot be excluded.");
         }
 
-        // Included is the default of every non-bound file, so only an exclusion is stored.
+        // Both choices are stored: an explicit inclusion also makes sync (push duplicate blocker) read the file, the default does not.
         var name = entry.Target.ResolvedFileName;
         List<ProjectFileChoice> choices = [.. (binding.FileSet ?? []).Where(c => !string.Equals(c.FileName, name, StringComparison.OrdinalIgnoreCase))];
-        if (!included)
-        {
-            choices.Add(new(name, false));
-        }
-
-        return await SaveAsync(binding with { FileSet = choices.Count == 0 ? null : choices }, ct);
+        choices.Add(new(name, included));
+        return await SaveAsync(binding with { FileSet = choices }, ct);
     }
 
     public Task<ProjectBinding> ResetAsync(ProjectBinding binding, CancellationToken ct)

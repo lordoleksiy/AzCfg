@@ -1,4 +1,5 @@
 using AzCfg.Core.Abstractions;
+using AzCfg.Core.Duplicates;
 using AzCfg.Core.Mapping;
 using AzCfg.Core.Model;
 using AzCfg.Core.Remotes;
@@ -821,14 +822,53 @@ public sealed class SyncService(
     private async Task<LocalRead> ReadLocalAsync(ProjectBinding binding, IReadOnlySet<string> managed, IReadOnlySet<string> secretKeys, CancellationToken ct)
     {
         var (values, secrets) = await ReadTargetsAsync(binding, ct);
+        var included = await ReadIncludedAsync(binding, ct);
         if (!TrackedFile.IsTracked(binding.ValuesTarget))
         {
-            return new(values, secrets, [], [], values);
+            return new(values, secrets, [], [], values) { Included = included };
         }
 
         var split = TrackedFile.Split(values, managed, secretKeys);
-        return new(split.Managed, secrets, split.LocalOnly, split.Warnings, values);
+        return new(split.Managed, secrets, split.LocalOnly, split.Warnings, values) { Included = included };
     }
+
+    /// <summary>
+    /// The files of the runtime layer that the user explicitly included in <see cref="ProjectBinding.FileSet"/> (ADR 0020 D3):
+    /// <c>appsettings.json</c> and <c>appsettings.local.json</c> that exist and are not a bound target. Nothing is read without an override,
+    /// so a project that never touched its file set behaves as before; <c>appsettings.{Env}.json</c> is another layer and is never read here.
+    /// </summary>
+    private async Task<IReadOnlyList<DuplicateFile>> ReadIncludedAsync(ProjectBinding binding, CancellationToken ct)
+    {
+        if (binding.FileSet is not { Count: > 0 } choices)
+        {
+            return [];
+        }
+
+        var project = binding.ValuesTarget.ProjectPath;
+        List<DuplicateFile> files = [];
+        foreach (var name in choices.Where(c => c.Included).Select(c => c.FileName).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            LocalTargetBinding? target = name.ToLowerInvariant() switch
+            {
+                "appsettings.json" => new(LocalTargetKind.AppSettings, project, LocalFileFormat.NestedJson),
+                "appsettings.local.json" => new(LocalTargetKind.AppSettingsLocal, project, LocalFileFormat.NestedJson),
+                _ => null,
+            };
+            if (target is null || IsBoundFile(binding, target) || targets.FirstOrDefault(t => t.Kind == target.Kind) is not { } local
+                || !(await local.InspectAsync(target, ct)).Exists)
+            {
+                continue;
+            }
+
+            files.Add(new(target, await local.ReadAsync(target, ct)));
+        }
+
+        return files;
+    }
+
+    private static bool IsBoundFile(ProjectBinding binding, LocalTargetBinding target) =>
+        new[] { binding.ValuesTarget, binding.SecretsTarget }.Any(b =>
+            b.Kind != LocalTargetKind.UserSecrets && string.Equals(b.ResolvedFileName, target.ResolvedFileName, StringComparison.OrdinalIgnoreCase));
 
     private Task<LocalRead> ReadLocalAsync(ProjectBinding binding, (HashSet<string> Managed, HashSet<string> SecretKeys) known, CancellationToken ct) =>
         ReadLocalAsync(binding, known.Managed, known.SecretKeys, ct);
@@ -917,7 +957,33 @@ public sealed class SyncService(
             items[value.Key] = new(value.Key, value.Scope, new StateValue.Plain(value.Value));
         }
 
+        duplicates.AddRange(IncludedDuplicates(binding, local));
         return (new(items), duplicates.Count == 0 ? Array.Empty<SyncWarning>() : duplicates);
+    }
+
+    /// <summary>
+    /// ADR 0020 D3: a key that an included file of the project file set shares with another file of its runtime layer adds
+    /// <see cref="SyncWarningKind.DuplicateLocalKey"/> (file names only, never values), so <see cref="ApplyGuard"/> blocks a change of it.
+    /// </summary>
+    private static IEnumerable<SyncWarning> IncludedDuplicates(ProjectBinding binding, LocalRead local)
+    {
+        if (local.Included.Count == 0)
+        {
+            return [];
+        }
+
+        List<DuplicateFile> files = [new(binding.ValuesTarget, local.File)];
+        if (binding.SecretsTarget != binding.ValuesTarget)
+        {
+            files.Add(new(binding.SecretsTarget, local.Secrets));
+        }
+
+        var included = local.Included.Select(f => f.Target).ToHashSet();
+        files.AddRange(local.Included);
+        return DuplicateDetector.Find(binding, files)
+            .Where(d => d.Copies.Any(c => included.Contains(c.Target)))
+            .Select(d => new SyncWarning(SyncWarningKind.DuplicateLocalKey, d.Key,
+                $"'{d.Key}' is in {string.Join(" and ", d.Copies.Select(c => c.Target.ResolvedFileName))}; the later layer wins. Keep one copy before pushing it."));
     }
 
     /// <summary>
