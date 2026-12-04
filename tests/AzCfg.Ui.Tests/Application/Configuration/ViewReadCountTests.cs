@@ -1,4 +1,5 @@
 using AzCfg.Core.Model;
+using AzCfg.Core.Sync;
 using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.State;
 
@@ -27,7 +28,7 @@ public sealed class ViewReadCountTests
     }
 
     [Fact]
-    public async Task ALocalEdit_ReloadsTheViewWithoutAnyAppConfigurationOrKeyVaultRead()
+    public async Task ALocalEdit_ReloadsTheViewWithoutAnyAppConfigurationRead()
     {
         using var world = new ConfigurationWorld();
         world.SeedRemoteSecret(ConfigurationWorld.Dev);
@@ -44,7 +45,9 @@ public sealed class ViewReadCountTests
         var reloaded = await world.Configuration.LoadAsync(world.Binding, ConfigurationWorld.Dev, session.Remote, default);
 
         Assert.Equal(0, world.ConfigStore.Reads);
-        Assert.Equal(secretReads, world.SecretStore.Gets);
+        // Key Vault references are fingerprinted again (one read per reference) so the diff reflects the edit.
+        Assert.Equal(secretReads + 1, world.SecretStore.Gets);
+        Assert.Equal(DiffKind.Conflict, reloaded.Snapshot!.Diff!.Items.Single(i => i.Key == "Db:Host").Kind);
         Assert.Equal("edited", reloaded.Rows.Single(r => r.Key == "Db:Host").Local!.Value);
         Assert.Equal("h", reloaded.Rows.Single(r => r.Key == "Db:Host").Remote!.Value);
     }

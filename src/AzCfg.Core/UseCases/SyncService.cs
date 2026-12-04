@@ -178,6 +178,16 @@ public sealed class SyncService(
         return ToRemoteConfig(env, raw, warnings);
     }
 
+    /// <summary>See <see cref="ISyncService.InspectAsync(ProjectBinding, ConfigEnvironment, RemoteConfig, CancellationToken)"/>.</summary>
+    public async Task<SyncInspection> InspectAsync(ProjectBinding binding, ConfigEnvironment env, RemoteConfig prefetched, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(prefetched);
+        var read = await ToRemoteReadAsync(binding, env, [.. prefetched.Entries, .. prefetched.Shadowed], prefetched.Warnings, ct);
+        var diff = await DiffFromAsync(binding, env, read.Base, read.Remote, ct);
+        var summary = await StatusFromAsync(binding, env, read.Base, read.Remote, read.Warnings, ct);
+        return new(prefetched, diff, summary);
+    }
+
     private static RemoteConfig ToRemoteConfig(ConfigEnvironment env, IReadOnlyList<ConfigEntry> raw, IReadOnlyList<SyncWarning> warnings)
     {
         var entries = ScopeMerger.Merge(raw);
@@ -979,6 +989,11 @@ public sealed class SyncService(
     private async Task<(ConfigState Base, ConfigState Remote, IReadOnlyList<ConfigEntry> Raw, IReadOnlyList<SyncWarning> Warnings)> ReadRemoteAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
     {
         var (raw, warnings) = await ReadEntriesAsync(env, binding.Service, ct);
+        return await ToRemoteReadAsync(binding, env, raw, warnings, ct);
+    }
+
+    private async Task<(ConfigState Base, ConfigState Remote, IReadOnlyList<ConfigEntry> Raw, IReadOnlyList<SyncWarning> Warnings)> ToRemoteReadAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyList<ConfigEntry> raw, IReadOnlyList<SyncWarning> warnings, CancellationToken ct)
+    {
         var items = new Dictionary<string, StateItem>(StringComparer.Ordinal);
         foreach (var entry in ScopeMerger.Merge(raw))
         {

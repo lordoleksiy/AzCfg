@@ -93,4 +93,13 @@ public interface ISyncService
     /// </summary>
     async Task<SyncInspection> InspectAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) =>
         new(await ReadRemoteConfigAsync(binding, env, ct), await DiffAsync(binding, env, ct), await StatusAsync(binding, env, ct));
+
+    /// <summary>
+    /// <see cref="InspectAsync(ProjectBinding, ConfigEnvironment, CancellationToken)"/> for a remote configuration already read
+    /// (ADR 0019, after a local write): no App Configuration read, only the local files are read again; Key Vault references are
+    /// fingerprinted again. <see cref="SyncInspection.Remote"/> is <paramref name="prefetched"/>. The default implementation
+    /// composes <see cref="DiffAsync"/> and <see cref="StatusAsync"/> (for test doubles).
+    /// </summary>
+    async Task<SyncInspection> InspectAsync(ProjectBinding binding, ConfigEnvironment env, RemoteConfig prefetched, CancellationToken ct) =>
+        new(prefetched, await DiffAsync(binding, env, ct), await StatusAsync(binding, env, ct));
 }

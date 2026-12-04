@@ -19,10 +19,12 @@ internal sealed class ConfigurationService(ISyncService sync, LocalTargetAccess 
     public async Task<ConfigurationView> LoadAsync(ProjectBinding binding, ConfigEnvironment env, RemoteSnapshot? reuse, CancellationToken ct)
     {
         var active = env.Remote is null && string.Equals(binding.ActiveEnvironment, env.Name, StringComparison.OrdinalIgnoreCase);
-        var snapshot = reuse is not null && string.Equals(reuse.Config.Environment.DisplayName, env.DisplayName, StringComparison.OrdinalIgnoreCase)
-            && (reuse.Diff is not null) == active
-            ? reuse
-            : await ReadSnapshotAsync(binding, env, active, ct);
+        var reusable = reuse is not null && string.Equals(reuse.Config.Environment.DisplayName, env.DisplayName, StringComparison.OrdinalIgnoreCase)
+            && (reuse.Diff is not null) == active;
+        // ADR 0019: after a local write the remote configuration is reused, but the diff and summary are recomputed from the new local files.
+        var snapshot = !reusable ? await ReadSnapshotAsync(binding, env, active, ct)
+            : !active ? reuse!
+            : await Recompute(binding, env, reuse!, ct);
         var remote = snapshot.Config;
         var diff = snapshot.Diff is { } d ? d.Items.ToDictionary(i => i.Key, StringComparer.Ordinal) : [];
         var locals = active ? LocalTargetAccess.ByKey(await local.ReadAllAsync(binding, ct)) : [];
@@ -34,6 +36,12 @@ internal sealed class ConfigurationService(ISyncService sync, LocalTargetAccess 
             .Select(key => Row(binding, key, diff.GetValueOrDefault(key), entries.GetValueOrDefault(key), shadowed.GetValueOrDefault(key), locals.GetValueOrDefault(key)))
             .ToList();
         return new(binding, env, !active, rows, remote.Warnings, time.GetUtcNow()) { Snapshot = snapshot };
+    }
+
+    private async Task<RemoteSnapshot> Recompute(ProjectBinding binding, ConfigEnvironment env, RemoteSnapshot reuse, CancellationToken ct)
+    {
+        var inspection = await sync.InspectAsync(binding, env, reuse.Config, ct);
+        return new(inspection.Remote, inspection.Diff, inspection.Summary);
     }
 
     private async Task<RemoteSnapshot> ReadSnapshotAsync(ProjectBinding binding, ConfigEnvironment env, bool active, CancellationToken ct)

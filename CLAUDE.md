@@ -70,7 +70,7 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
 - Model: sealed records, immutable; async methods take a `CancellationToken`.
 
 ## Documentation
-- **Active plan: `docs/development-plan.md`** — S1–S5 done (0.8.0–1.1.0); next S6 1.2.0 format-preserving writes + one read per view, S7 1.3.0 key model + project file set + duplicates,
+- **Active plan: `docs/development-plan.md`** — S1–S6 done (0.8.0–1.2.0); next S7 1.3.0 key model + project file set + duplicates,
   S8 1.4.0 File lens + Sync basket (owner decisions 2026-12-04 in the plan); its *State* table names the next session
   and *How to run a session* is the protocol. Released history: `CHANGELOG.md`.
   Where a plan differs from an ADR, the ADR wins.
@@ -92,7 +92,8 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
   0017 values in tracked `appsettings*.json` (values-only `AppSettings` target, managed keys, in-place patch), layers,
   target conventions,
   0018 secrets on push: new user-secrets keys → Key Vault, `@kv` references to existing secrets, explicit global deletes,
-  duplicate local keys, one local secrecy rule)
+  duplicate local keys, one local secrecy rule,
+  0019 format-preserving patch for every local target, file stamps, one remote read per view)
 
 ## Skills
 - `/feature` — one task → branch from `origin/master` → tests → code → PR into `master`

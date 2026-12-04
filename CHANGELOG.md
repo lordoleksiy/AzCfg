@@ -6,6 +6,22 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+## [1.2.0]
+
+### Changed
+- Pull, `pull --key` and conflict resolution now patch every local file in place (`appsettings.local.json`, user-secrets,
+  `local.settings.json` › `Values`) instead of rewriting it: comments, key order, trailing commas, BOM and other
+  sections stay byte-identical, flat `"A:B"` and nested keys are both found, and new keys follow the file's form
+  (ADR 0019). Writes go through a temp file, so a failure never leaves a half-written file. A file that cannot be
+  patched safely blocks the pull with the reason and is never written. `local.settings.json` gets no `//@global` markers.
+- UI: a view is built from one App Configuration read and one Key Vault pass (was three and two); a local edit does not
+  read App Configuration again.
+
+### Added
+- UI: a local edit of a file that changed outside azcfg since it was read is refused with "File changed outside azcfg ·
+  Reload" instead of overwriting it; Reload shows the new content, drafts are kept.
+- Core: `ISyncService.InspectAsync` (remote configuration, diff and summary from one read), `LocalFileStamp`.
+
 ## [1.1.1]
 
 ### Added

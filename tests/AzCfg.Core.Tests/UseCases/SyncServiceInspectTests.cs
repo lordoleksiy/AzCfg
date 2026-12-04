@@ -79,4 +79,21 @@ public sealed class SyncServiceInspectTests
 
         Assert.False(inspection.Summary.IsActive);
     }
+
+    [Fact]
+    public async Task InspectAsync_WithPrefetchedRemote_ReadsNoAppConfigurationAndSeesNewLocalFiles()
+    {
+        var store = new FakeConfigStore([], new() { ["dev"] = Entries });
+        var target = new FakeLocalTarget(LocalTargetKind.AppSettingsLocal) { Contents = [new LocalValue("A", "2")] };
+        var service = new SyncService(store, new CountingSecretStore(), new FakeUserStateStore(), new HmacSecretFingerprinter(new byte[32]), [target]);
+        var first = await service.InspectAsync(Binding, Env, Ct);
+        var reads = store.ReadCount;
+
+        target.Contents = [new LocalValue("A", "1")];
+        var second = await service.InspectAsync(Binding, Env, first.Remote, Ct);
+
+        Assert.Equal(reads, store.ReadCount);
+        Assert.Same(first.Remote, second.Remote);
+        Assert.NotEqual(first.Diff.Items.Single(i => i.Key == "A").Kind, second.Diff.Items.Single(i => i.Key == "A").Kind);
+    }
 }

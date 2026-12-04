@@ -294,7 +294,8 @@ key between scopes:
 ```
 
 `dotnet user-secrets set` rewrites the file without comments, so the markers are lost there (the keys become
-service keys).
+service keys). azcfg itself patches `appsettings.local.json`, user-secrets and `local.settings.json` in place: comments,
+key order and other sections are kept, and a file it cannot patch safely is reported and never written.
 
 ## Values in `appsettings.json`
 

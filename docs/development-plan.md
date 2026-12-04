@@ -17,11 +17,11 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S3 | 0.10.0 | App Service / Function App settings as remotes + migration (Core, CLI) | 3 | done (PR #84–#87, #88) |
 | S4 | 1.0.0 | Remotes and migration in the UI, finalization | 3 (UI), finalization | done (release PR, see git) |
 | S5 | 1.1.0 | Secrets on push: new user-secrets keys → Key Vault, references to existing secrets, deleting global keys; local-edit defects D1–D4 | 6, 7, 8, review D1–D4 | done (PR #97) |
-| S6 | 1.2.0 | Foundations: format-preserving patch for every local target, safe writes, one read per view | review §4, §3 | not started |
+| S6 | 1.2.0 | Foundations: format-preserving patch for every local target, safe writes, one read per view | review §4, §3 | done (release PR, see git) |
 | S7 | 1.3.0 | Key model in Browse, project file set, duplicate values across local files | review §1, §2, owner 1/6/7/8 | not started |
 | S8 | 1.4.0 | File lens (read-only real files) + Sync as review → apply basket | review §4–§5 | not started |
 
-**Next action:** S6. (The 1.0.x smoke stays with the owner; each release is smoked by the owner before the next session.
+**Next action:** S7. (The 1.0.x smoke stays with the owner; each release is smoked by the owner before the next session.
 When S8 is done and smoked, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
 
 **Order and dependencies:** S5 → S6 → S7 → S8, strictly sequential (each builds on the previous release's types); inside a
@@ -100,63 +100,12 @@ in the same "Key Vault reference" option of Browse › Add key. Names only: no s
   error without a crash; `azcfg ui --demo` screen for the picker; release PR 1.1.1 (`CHANGELOG.md`, csproj).
 ---
 
-## S6. Foundations: format-preserving writes, one read per view (1.2.0)
-
-Carried over from S5: the UI recognises a skipped global delete by the `DeleteSkipped` message text (pinned by a Core test); a
-structured flag would be cleaner if S6 touches `SyncWarning`.
-
-Why first: every structural operation of S7–S8 writes local files, and every view of S7–S8 joins several reads. Today
-(code, 2026-12-04) only `AppSettings` is patched in place and written atomically; `appsettings.local.json`, user-secrets
-(`JsonFileTarget.WriteAsync`) and `local.settings.json` (`JsonNode`) are fully rewritten — comments and key order are lost,
-`Values` are re-sorted, writes are not atomic. `JsonPatcher` addresses only nested keys from the root: a flat `"A:B"`
-property (as `dotnet user-secrets set` writes it) or the `Values` section of `local.settings.json` are not found.
-Opening the active environment in Browse reads App Configuration at least 3 times and every Key Vault reference twice
-(`ReadRemoteConfigAsync` + `DiffAsync` + `StatusAsync`), and any local edit repeats all of it.
-
-### Read first
-ADR 0007, 0009, 0011, 0017 (D3, D4); `JsonPatcher`, `JsonSyntaxParser`, `AppSettingsTarget`, `JsonFileTarget`,
-`LocalSettingsTarget`, `UserSecretsTarget`; `SyncService` (`DiffAsync`, `StatusAsync`, pull write path);
-`ConfigurationService`, `ProjectSession`, `ProjectHeader`, `ProblemsState`.
-
-### Step 0 — contract (orchestrator)
-ADR 0019 "Format-preserving local writes and view reads" (amends 0009, 0017 D4; owner decisions 2, 3, 9):
-- **Every** JSON local target implements `IPatchableLocalTarget`; Core and the UI write existing files only by
-  `PatchAsync` (after `CheckPatchAsync`); `WriteAsync` stays only to create a missing file. A file that cannot be
-  round-tripped blocks the write before anything is written (ADR 0017 D4 rule, now for every target). Writes go through a
-  temp file in the same folder moved over the target.
-- Patch addressing: a section (`null` = root, `Values` for `local.settings.json`) and the key's form found in the file —
-  nested, flat `"A:B"`, or mixed; a new key follows the file's form (`Values` and user-secrets with flat keys: flat).
-  `local.settings.json` never gets `//@global` markers (decision 9).
-- Hash/mtime guard: a local read returns a `LocalFileStamp` per file; a UI write passes the stamp it read and is refused
-  (`InvalidOperationException`, file name only) when the file changed since — no watcher.
-- **Core read:** `ISyncService.InspectAsync(binding, env, ct) → SyncInspection(RemoteConfig Remote, ConfigDiff Diff,
-  SyncSummary Summary)` — one App Configuration read, one Key Vault pass; additive, default implementation composed of the
-  existing methods (for test doubles); `DiffAsync`/`StatusAsync`/CLI unchanged.
-- **UI caches (owner decision 3):** not merged. `ProjectSession` keeps one cache per sub-model (view, comparison, layers;
-  summary now comes with the view) and `Invalidate(InvalidationCause)` — `LocalWrite` (local + diff + layers; the remote
-  config is reused), `RemoteWrite` (all but layers), `Binding`/`Refresh` (all); the `LayersVersion` pattern generalised to
-  every cache so a late result never restores stale data. Drafts survive every cause (unchanged).
-- Shared types merged first: `IPatchableLocalTarget` addressing members, `LocalFileStamp`, `SyncInspection`,
-  `InvalidationCause`, `InspectAsync` (Core, TDD — it only composes existing private reads).
-
-### Agents
-| Agent | Area | Work |
-| --- | --- | --- |
-| S6a | Infrastructure + Core write path | Patcher addressing (section, flat/nested/mixed), `IPatchableLocalTarget` for `AppSettingsLocal`, `UserSecrets` (incl. `user-secrets init` for a missing file), `LocalSettings` (`Values` only, other sections byte-identical); atomic writes; stamps; `SyncService` pull / `PullSelectedAsync` / `ResolveConflictAsync(KeepRemote)` write through patches; in-memory target parity |
-| S6b | Ui.Application + UI | `ConfigurationService` on `InspectAsync`; `ProjectHeader` summary from the loaded view (no own `StatusAsync` when the view is active); `Invalidate(cause)` at every call site (BrowseEditor, Pull/Push/Migrate views, flows); `LocalValuesService` passes stamps; "File changed outside azcfg · Reload" bar |
-
-### Done when
-- Round-trip tests per target kind: comments, key order, trailing commas, BOM, flat and nested keys, `Values` and other
-  `local.settings.json` sections stay byte-identical outside the changed keys; an unpatchable file is never written.
-- A local write after an external change of the file is refused with the file named; Reload shows the new content.
-- An in-memory call-counting test: opening the active environment = 1 App Configuration read + 1 read per Key Vault
-  reference; a local edit = 0 App Configuration reads.
-- CLI: same results, only formatting now preserved (CHANGELOG); `dotnet build` + `dotnet test`; scenario test (pull →
-  edit file with comments → pull/push keeps them); `azcfg ui --demo` smoke; release PR 1.2.0.
-
----
-
 ## S7. Key model in Browse, project file set, duplicates (1.3.0)
+
+Carried over from S6: the UI recognises a skipped global delete by the `DeleteSkipped` message text (pinned by a Core test) —
+a structured flag would be cleaner if S7 touches `SyncWarning`. After a local edit Browse recomputes diff and summary from the
+cached remote configuration (`InspectAsync` with a prefetched remote: no App Configuration read, Key Vault references are
+fingerprinted again). `InMemoryLocalTarget` / `FakeLocalTarget` are not patchable (no patch parity in the test fakes).
 
 ### Read first
 ADR 0017 (D1, D3, D6), 0019; review notes in this section; `ConfigurationService`, `BrowseRows`, `BrowseInspector`,

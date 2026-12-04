@@ -82,7 +82,13 @@ internal sealed class ConfigurationWorld : IDisposable
     public void SeedRemote(ConfigEnvironment env, string key, string value, string? label = null) =>
         World.AppConfig.Set(env.StoreEndpoint.ToString(), key, value, label);
 
-    public Task WriteValuesAsync(params LocalValue[] values) => Provider.GetServices<ILocalTarget>().First(t => t.Kind == Values.Kind).WriteAsync(Values, values, default);
+    /// <summary>Replaces the values file content with <paramref name="values"/> through a patch (ADR 0019: existing files are never rewritten).</summary>
+    public async Task WriteValuesAsync(params LocalValue[] values)
+    {
+        var target = (IPatchableLocalTarget)Provider.GetServices<ILocalTarget>().First(t => t.Kind == Values.Kind);
+        var existing = await target.ReadAsync(Values, default);
+        await target.PatchAsync(Values, new LocalPatch(values, [.. existing.Select(v => v.Key).Except(values.Select(v => v.Key))]), default);
+    }
 
     public Task WriteSecretsAsync(params LocalValue[] values) => World.UserSecrets.WriteAsync(Secrets, values, default);
 
