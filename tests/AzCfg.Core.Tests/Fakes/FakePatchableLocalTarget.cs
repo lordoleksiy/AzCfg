@@ -44,6 +44,8 @@ internal sealed class FakePatchableLocalTarget(bool canHandle = true) : IPatchab
     public Task WriteAsync(LocalTargetBinding target, IReadOnlyList<LocalValue> values, CancellationToken ct) =>
         throw new NotSupportedException("A tracked appsettings file is patched, never rewritten.");
 
+    public Task<LocalFileStamp> StampAsync(LocalTargetBinding target, CancellationToken ct) => Task.FromResult(new LocalFileStamp(target.ResolvedFileName, null));
+
     public Task<PatchCheck> CheckPatchAsync(LocalTargetBinding target, CancellationToken ct) =>
         Task.FromResult(BlockReason is null ? PatchCheck.Ok : PatchCheck.Blocked(BlockReason));
 

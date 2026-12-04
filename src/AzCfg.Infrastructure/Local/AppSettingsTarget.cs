@@ -70,12 +70,20 @@ public sealed class AppSettingsTarget : JsonFileTarget, IPatchableLocalTarget
         return check.CanPatch ? check : PatchCheck.Blocked($"{Path.GetFileName(path)} cannot be patched in place: {check.Reason}.");
     }
 
+    public Task<LocalFileStamp> StampAsync(LocalTargetBinding target, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+
+        return LocalFileStamps.ReadAsync(GetFilePath(target), ct);
+    }
+
     public async Task PatchAsync(LocalTargetBinding target, LocalPatch patch, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(patch);
 
         var path = GetFilePath(target);
+        await LocalFileStamps.VerifyAsync(path, patch.ExpectedStamp, ct);
         if (!File.Exists(path))
         {
             if (patch.Set.Count == 0)

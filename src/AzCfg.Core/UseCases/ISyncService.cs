@@ -85,4 +85,12 @@ public interface ISyncService
     /// </summary>
     Task<SecretNameList> ListSecretNamesAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) =>
         Task.FromResult(new SecretNameList(null, []));
+
+    /// <summary>
+    /// One App Configuration read and one Key Vault pass for a view (ADR 0019): <see cref="ReadRemoteConfigAsync"/>,
+    /// <see cref="DiffAsync"/> and <see cref="StatusAsync"/> results from the same read. The default implementation composes the three
+    /// calls (for test doubles); <c>SyncService</c> reads once.
+    /// </summary>
+    async Task<SyncInspection> InspectAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) =>
+        new(await ReadRemoteConfigAsync(binding, env, ct), await DiffAsync(binding, env, ct), await StatusAsync(binding, env, ct));
 }

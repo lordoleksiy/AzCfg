@@ -11,16 +11,20 @@ internal sealed class FakeConfigStore(
     List<string>? calls = null) : IConfigStore
 {
     public IReadOnlyList<Change>? Applied { get; private set; }
+    public int ReadCount { get; private set; }
     public string[] FailKeys { get; set; } = [];
     public string[] Labels { get; set; } = [];
     public HashSet<string> Unreachable { get; } = [];
 
     public Task<IReadOnlyList<string>> ListLabelsAsync(Uri storeEndpoint, CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>(Labels);
 
-    public IAsyncEnumerable<ConfigEntry> ReadAsync(ConfigEnvironment env, string service, CancellationToken ct) =>
-        Unreachable.Contains(env.Name)
+    public IAsyncEnumerable<ConfigEntry> ReadAsync(ConfigEnvironment env, string service, CancellationToken ct)
+    {
+        ReadCount++;
+        return Unreachable.Contains(env.Name)
             ? throw new UnauthorizedAccessException("denied, value=CANARY")
             : entriesByEnvironment![env.Name].ToAsyncEnumerable();
+    }
 
     public async IAsyncEnumerable<string> ListServicePrefixesAsync(ConfigEnvironment env, [EnumeratorCancellation] CancellationToken ct)
     {

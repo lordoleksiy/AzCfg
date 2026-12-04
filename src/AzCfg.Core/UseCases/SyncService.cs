@@ -165,9 +165,23 @@ public sealed class SyncService(
     public async Task<RemoteConfig> ReadRemoteConfigAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
     {
         var (raw, warnings) = await ReadEntriesAsync(env, binding.Service, ct);
+        return ToRemoteConfig(env, raw, warnings);
+    }
+
+    private static RemoteConfig ToRemoteConfig(ConfigEnvironment env, IReadOnlyList<ConfigEntry> raw, IReadOnlyList<SyncWarning> warnings)
+    {
         var entries = ScopeMerger.Merge(raw);
         var overridden = entries.Where(e => e.Scope == ConfigScope.Service).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
         return new(env, entries, [.. raw.Where(e => e.Scope == ConfigScope.Global && overridden.Contains(e.Key)).OrderBy(e => e.Key, StringComparer.Ordinal)]) { Warnings = warnings };
+    }
+
+    /// <summary>ADR 0019: one App Configuration read and one Key Vault pass; <see cref="ReadRemoteConfigAsync"/>, <see cref="DiffAsync"/> and <see cref="StatusAsync"/> share it.</summary>
+    public async Task<SyncInspection> InspectAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
+    {
+        var read = await ReadRemoteAsync(binding, env, ct);
+        var diff = await DiffFromAsync(binding, env, read.Base, read.Remote, ct);
+        var summary = await StatusFromAsync(binding, env, read.Base, read.Remote, read.Warnings, ct);
+        return new(ToRemoteConfig(env, read.Raw, read.Warnings), diff, summary);
     }
 
     /// <summary>
@@ -335,6 +349,11 @@ public sealed class SyncService(
     public async Task<ConfigDiff> DiffAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
     {
         var (@base, remote, _, _) = await ReadRemoteAsync(binding, env, ct);
+        return await DiffFromAsync(binding, env, @base, remote, ct);
+    }
+
+    private async Task<ConfigDiff> DiffFromAsync(ProjectBinding binding, ConfigEnvironment env, ConfigState @base, ConfigState remote, CancellationToken ct)
+    {
         var active = binding.ActiveEnvironment is { } name ? await state.LoadSnapshotAsync(binding.RepoPath, name, ct) : null;
         var local = await ReadLocalAsync(binding, Known(remote, @base, active), ct);
         var diff = WithoutIgnored(TurnedSecrets(ThreeWayDiff.Compute(@base, LocalState(binding, local).State, remote, fingerprinter), binding, local), binding);
@@ -367,6 +386,16 @@ public sealed class SyncService(
         }
 
         var (@base, remote, _, warnings) = await ReadRemoteAsync(binding, env, ct);
+        return await StatusFromAsync(binding, env, @base, remote, warnings, ct);
+    }
+
+    private async Task<SyncSummary> StatusFromAsync(ProjectBinding binding, ConfigEnvironment env, ConfigState @base, ConfigState remote, IReadOnlyList<SyncWarning> warnings, CancellationToken ct)
+    {
+        if (!string.Equals(binding.ActiveEnvironment, env.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            return new(env.Name, false, 0, 0, [], [], [], 0);
+        }
+
         var local = await ReadLocalAsync(binding, Known(remote, @base), ct);
         var (localState, duplicates) = LocalState(binding, local);
         var full = TurnedSecrets(ThreeWayDiff.Compute(@base, localState, remote, fingerprinter), binding, local);
