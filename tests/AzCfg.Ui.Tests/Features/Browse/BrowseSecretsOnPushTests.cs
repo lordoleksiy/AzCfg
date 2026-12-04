@@ -2,6 +2,7 @@ using AzCfg.Core.Model;
 using AzCfg.Core.Sync;
 using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Sync;
+using AzCfg.Ui.Tests.Features.Browse.Fakes;
 using Bunit;
 using static AzCfg.Ui.Tests.Features.Browse.BrowseFixtures;
 
@@ -56,6 +57,37 @@ public sealed class BrowseSecretsOnPushTests : BrowseContext
         Assert.Contains("@kv", session.DraftFor("dev")!.Json);
         Assert.DoesNotContain("\"value\"", session.DraftFor("dev")!.Json);
         Assert.Empty(session.DraftFor("dev")!.Secrets);
+    }
+
+    [Fact]
+    public void AddKey_KeyVaultReference_OffersEnabledSecretNamesOfTheVault()
+    {
+        SecretNames.Names.AddRange([new("shared--api-key", true), new("shared--old", false), new("orders--db", true)]);
+        var cut = RenderBrowse(Seed([Plain("Db:Host", "h1", "h1")]));
+        Button(cut, "+ Add key").Click();
+        cut.Find("input[aria-label=\"Key Vault reference\"]").Change(true);
+
+        cut.WaitForAssertion(() => Assert.Equal(["shared--api-key", "orders--db"], cut.FindAll("datalist#az-secret-names option").Select(o => o.GetAttribute("value") ?? string.Empty).ToArray()));
+        Assert.Equal("az-secret-names", cut.Find("input[aria-label=\"Secret name\"]").GetAttribute("list"));
+        Assert.Equal(1, SecretNames.Calls);
+    }
+
+    [Fact]
+    public void AddKey_KeyVaultReference_ListingFailure_ShowsErrorAndKeepsTypedFallback()
+    {
+        SecretNames.Failure = new UnauthorizedAccessException("no permission");
+        var session = Seed([Plain("Db:Host", "h1", "h1")]);
+        var cut = RenderBrowse(session);
+        Button(cut, "+ Add key").Click();
+        cut.Find("input[aria-label=\"New key\"]").Input("Api:Key");
+        cut.Find("input[aria-label=\"Key Vault reference\"]").Change(true);
+
+        cut.WaitForAssertion(() => Assert.Contains("Could not list secrets", cut.Find(".az-browse-add-error").TextContent));
+        Assert.Empty(cut.FindAll("datalist#az-secret-names option"));
+        cut.Find("input[aria-label=\"Secret name\"]").Input("typed--name");
+        Button(cut, "Add").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("SetSecretReference Service:Api:Key=typed--name", Drafts.Calls));
     }
 
     [Fact]

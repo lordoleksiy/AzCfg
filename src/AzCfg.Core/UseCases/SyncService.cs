@@ -929,6 +929,18 @@ public sealed class SyncService(
 
     private static ConfigState Service(ConfigState state) => new(state.Items.Where(i => i.Value.Scope == ConfigScope.Service).ToDictionary(i => i.Key, i => i.Value, StringComparer.Ordinal));
 
+    public async Task<SecretNameList> ListSecretNamesAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
+    {
+        var vault = binding.VaultByEnvironment.GetValueOrDefault(env.Name) is { } bound ? Vault(bound) : null;
+        if (vault is null)
+        {
+            var (raw, _) = await ReadEntriesAsync(env, binding.Service, ct);
+            vault = MostFrequentVault(raw, ConfigScope.Service) ?? MostFrequentVault(raw, ConfigScope.Global);
+        }
+
+        return vault is null ? new(null, []) : new(vault, await secretStore.ListNamesAsync(vault, ct));
+    }
+
     private static Uri Vault(Uri uri) => new(uri.GetLeftPart(UriPartial.Authority));
 
     private static Uri? MostFrequentVault(IEnumerable<ConfigEntry> raw, ConfigScope scope) => raw.Where(e => e.Scope == scope)

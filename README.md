@@ -158,7 +158,9 @@ azcfg edit --global --set Logging:Level=Info                                    
 
 Secret values are never accepted on the command line; `--secret` only points a key at an existing Key Vault secret.
 In the edited JSON, `{ "@kv": "name" }` (or a secret URI) without `"value"` references an existing secret (`Add reference` in the
-plan); a name that does not exist fails with an error naming the key.
+plan); a name that does not exist fails with an error naming the key. In the UI (Browse › Add key › Key Vault reference) the
+name field suggests the secrets of the environment's vault as you type (names only — values are never listed or read);
+a name that is not in the list can still be typed and is checked before the plan.
 
 ### 5. Promote keys between environments
 

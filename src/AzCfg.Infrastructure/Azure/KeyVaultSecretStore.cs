@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using AzCfg.Core.Abstractions;
+using AzCfg.Core.Model;
 using Azure;
 using Azure.Security.KeyVault.Secrets;
 
@@ -53,6 +54,18 @@ public sealed class KeyVaultSecretStore(Func<Uri, SecretClient> clientFactory) :
         {
             return false;
         }
+    }
+
+    /// <summary>Lists secret <em>properties</em> only (<c>GetPropertiesOfSecretsAsync</c>, every page): the name and the enabled flag, never a value.</summary>
+    public async Task<IReadOnlyList<SecretNameInfo>> ListNamesAsync(Uri vaultUri, CancellationToken ct)
+    {
+        List<SecretNameInfo> names = [];
+        await foreach (var properties in Client(vaultUri).GetPropertiesOfSecretsAsync(ct))
+        {
+            names.Add(new(properties.Name, properties.Enabled != false));
+        }
+
+        return [.. names.OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
     private SecretClient Client(Uri vaultUri) => _clients.GetOrAdd(vaultUri, clientFactory);

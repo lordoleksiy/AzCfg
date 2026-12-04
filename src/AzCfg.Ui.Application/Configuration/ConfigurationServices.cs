@@ -13,6 +13,7 @@ public static class ConfigurationServices
             .AddSingleton<IConfigurationService, ConfigurationService>()
             .AddSingleton<ICompareService, CompareService>()
             .AddSingleton<ILocalValuesService, LocalValuesService>()
-            .AddSingleton<ISecretRevealService, SecretRevealService>();
+            .AddSingleton<ISecretRevealService, SecretRevealService>()
+            .AddSingleton<ISecretNameCatalog, SecretNameCatalog>();
     }
 }

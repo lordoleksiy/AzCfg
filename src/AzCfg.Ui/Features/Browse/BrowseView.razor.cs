@@ -46,6 +46,8 @@ public sealed partial class BrowseView : IDisposable
     private string _addValue = string.Empty;
     private bool _addSecret;
     private bool _addReference;
+    private IReadOnlyList<string> _secretNames = [];
+    private string? _secretNamesError;
     private (double X, double Y, ConfigRow Row)? _menu;
     private InspectorRequest? _request;
     private bool _jsonLocal;
@@ -76,6 +78,8 @@ public sealed partial class BrowseView : IDisposable
     [Inject] private IDraftService Drafts { get; set; } = default!;
 
     [Inject] private BrowseEditor Editor { get; set; } = default!;
+
+    [Inject] private ISecretNameCatalog SecretNames { get; set; } = default!;
 
     [Inject] private IOperationRunner Runner { get; set; } = default!;
 
@@ -527,11 +531,42 @@ public sealed partial class BrowseView : IDisposable
         _addReference = false;
     }
 
-    private void ToggleReference(bool reference)
+    private async Task ToggleReferenceAsync(bool reference)
     {
         _addReference = reference;
         _addSecret = false;
         _addValue = string.Empty;
+        if (reference)
+        {
+            await LoadSecretNamesAsync();
+        }
+    }
+
+    /// <summary>Loads the names of the vault's secrets for the picker (cached per session); a failure shows the message and leaves the field free text.</summary>
+    private async Task LoadSecretNamesAsync()
+    {
+        _secretNamesError = null;
+        if (Binding is not { } binding || Environment is not { } env)
+        {
+            return;
+        }
+
+        var result = await Runner.RunAsync($"List secret names of {env.DisplayName}", OperationKind.Read, ct => SecretNames.GetAsync(binding, env, false, ct), _cts.Token);
+        if (_disposed)
+        {
+            return;
+        }
+
+        switch (result)
+        {
+            case OperationResult<SecretNameList>.Success { Value: var list }:
+                _secretNames = [.. list.Names.Where(n => n.Enabled).Select(n => n.Name)];
+                break;
+            case OperationResult<SecretNameList>.Failed failed:
+                _secretNames = [];
+                _secretNamesError = failed.Message;
+                break;
+        }
     }
 
     private async Task AddAsync(ConfigurationView view)

@@ -83,6 +83,11 @@
     color: var(--colorNeutralForeground2);
 }
 
+.az-browse-add-error {
+    color: var(--colorPaletteRedForeground1);
+    font-size: var(--fontSizeBase200);
+}
+
 .az-browse-body {
     position: relative;
     display: flex;

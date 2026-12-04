@@ -1,4 +1,5 @@
 using AzCfg.Core.Abstractions;
+using AzCfg.Core.Model;
 
 namespace AzCfg.Ui.Tests.Application.Configuration;
 
@@ -16,4 +17,6 @@ internal sealed class CountingSecretStore(ISecretStore inner) : ISecretStore
     public Task<Uri> SetAsync(Uri vaultUri, string name, string value, CancellationToken ct) => inner.SetAsync(vaultUri, name, value, ct);
 
     public Task<bool> ExistsAsync(Uri secretUri, CancellationToken ct) => inner.ExistsAsync(secretUri, ct);
+
+    public Task<IReadOnlyList<SecretNameInfo>> ListNamesAsync(Uri vaultUri, CancellationToken ct) => inner.ListNamesAsync(vaultUri, ct);
 }

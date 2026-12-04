@@ -280,6 +280,7 @@ public interface ISecretStore
     Task<string> GetAsync(Uri secretUri, CancellationToken ct);
     Task<Uri> SetAsync(Uri vaultUri, string name, string value, CancellationToken ct);
     Task<bool> ExistsAsync(Uri secretUri, CancellationToken ct);   // лише властивості секрету, ніколи значення; 404 → false
+    Task<IReadOnlyList<SecretNameInfo>> ListNamesAsync(Uri vaultUri, CancellationToken ct);   // 1.1.1: імена + enabled, усі сторінки; ніколи значення чи версії
 }
 public interface IAzureAccountProbe
 {

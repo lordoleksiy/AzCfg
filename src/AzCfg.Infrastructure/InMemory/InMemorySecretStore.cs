@@ -1,4 +1,5 @@
 using AzCfg.Core.Abstractions;
+using AzCfg.Core.Model;
 
 namespace AzCfg.Infrastructure.InMemory;
 
@@ -34,6 +35,9 @@ public sealed class InMemorySecretStore : ISecretStore
     public bool Remove(Uri secretUri) => _secrets.Remove(Parse(secretUri));
 
     public Task<bool> ExistsAsync(Uri secretUri, CancellationToken ct) => Task.FromResult(_secrets.ContainsKey(Parse(secretUri)));
+
+    public Task<IReadOnlyList<SecretNameInfo>> ListNamesAsync(Uri vaultUri, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<SecretNameInfo>>([.. _secrets.Keys.Where(k => k.Vault == Authority(vaultUri)).Select(k => new SecretNameInfo(k.Name, true)).OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase)]);
 
     private static (string Vault, string Name) Parse(Uri secretUri) =>
         (Authority(secretUri), secretUri.Segments.SkipWhile(s => s != "secrets/").Skip(1).First().TrimEnd('/'));

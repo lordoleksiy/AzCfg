@@ -104,8 +104,14 @@
                        @onkeydown:stopPropagation="true" />
                 @if (_addReference)
                 {
-                    <input class="az-input" aria-label="Secret name" placeholder="Existing secret name" value="@_addValue"
+                    <input class="az-input" aria-label="Secret name" placeholder="Search or type a secret name" list="az-secret-names" autocomplete="off" value="@_addValue"
                            @oninput="e => _addValue = e.Value as string ?? string.Empty" @onkeydown:stopPropagation="true" />
+                    <datalist id="az-secret-names">
+                        @foreach (var name in _secretNames)
+                        {
+                            <option value="@name"></option>
+                        }
+                    </datalist>
                 }
                 else
                 {
@@ -113,9 +119,13 @@
                            @oninput="e => _addValue = e.Value as string ?? string.Empty" @onkeydown:stopPropagation="true" />
                 }
                 <label class="az-browse-add-secret"><input type="checkbox" checked="@_addSecret" disabled="@_addReference" @onchange="e => _addSecret = e.Value is true" /> Key Vault secret</label>
-                <label class="az-browse-add-secret" title="Point the key at a secret that already exists in Key Vault"><input type="checkbox" aria-label="Key Vault reference" checked="@_addReference" @onchange="e => ToggleReference(e.Value is true)" /> Key Vault reference</label>
+                <label class="az-browse-add-secret" title="Point the key at a secret that already exists in Key Vault"><input type="checkbox" aria-label="Key Vault reference" checked="@_addReference" @onchange="e => ToggleReferenceAsync(e.Value is true)" /> Key Vault reference</label>
                 <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" OnClick="() => AddAsync(view)">Add</FluentButton>
                 <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="CancelAdd">Cancel</FluentButton>
+                @if (_addReference && _secretNamesError is { } namesError)
+                {
+                    <span class="az-browse-add-error" role="alert">Could not list secrets: @namesError. You can still type a name.</span>
+                }
             </div>
         }
         @if (_error is { } error)

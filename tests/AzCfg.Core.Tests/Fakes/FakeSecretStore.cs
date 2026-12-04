@@ -1,4 +1,5 @@
 using AzCfg.Core.Abstractions;
+using AzCfg.Core.Model;
 
 namespace AzCfg.Core.Tests.Fakes;
 
@@ -8,6 +9,18 @@ internal sealed class FakeSecretStore(Dictionary<Uri, string> values, List<strin
     public List<Uri> ExistsCalls { get; } = [];
     public HashSet<Uri> ExistsThrows { get; } = [];
     public HashSet<Uri> Missing { get; } = [];
+
+    public List<Uri> ListCalls { get; } = [];
+    public List<SecretNameInfo> Names { get; } = [];
+    public bool ListThrows { get; set; }
+
+    public Task<IReadOnlyList<SecretNameInfo>> ListNamesAsync(Uri vaultUri, CancellationToken ct)
+    {
+        ListCalls.Add(vaultUri);
+        return ListThrows
+            ? throw new UnauthorizedAccessException("no access, value=CANARY")
+            : Task.FromResult<IReadOnlyList<SecretNameInfo>>([.. Names]);
+    }
 
     public Task<string> GetAsync(Uri secretUri, CancellationToken ct) => Task.FromResult(values[secretUri]);
 
