@@ -113,7 +113,7 @@ public sealed class LocalSettingsTargetTests : IDisposable
     }
 
     [Fact]
-    public async Task WriteAsync_ExistingFile_ReplacesValuesAndKeepsOtherSections()
+    public async Task PatchAsync_ExistingFile_ReplacesValuesAndKeepsOtherSections()
     {
         await File.WriteAllTextAsync(FilePath(), """
             {
@@ -124,7 +124,7 @@ public sealed class LocalSettingsTargetTests : IDisposable
             }
             """);
 
-        await _target.WriteAsync(Binding(), [new("New", "2")], CancellationToken.None);
+        await _target.PatchAsync(Binding(), new LocalPatch([new("New", "2")], ["Old"]), CancellationToken.None);
 
         var root = JsonNode.Parse(await File.ReadAllTextAsync(FilePath()))!.AsObject();
         Assert.Equal(["IsEncrypted", "Values", "Host", "ConnectionStrings"], root.Select(p => p.Key));
