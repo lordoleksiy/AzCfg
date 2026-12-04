@@ -1,0 +1,23 @@
+.az-fileset-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.az-fileset-head h4 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.az-fileset table {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+.az-fileset th,
+.az-fileset td {
+    padding: 2px 8px 2px 0;
+    text-align: left;
+    font-weight: normal;
+}

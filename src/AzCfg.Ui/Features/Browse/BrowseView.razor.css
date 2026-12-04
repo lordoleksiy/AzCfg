@@ -243,3 +243,25 @@
     display: inline-flex;
     color: var(--colorPaletteDarkOrangeForeground1);
 }
+
+.az-browse-unmanaged {
+    color: var(--colorNeutralForeground4);
+    font-style: italic;
+}
+
+.az-browse-overridden,
+.az-browse-casewarn,
+.az-browse-problem {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    color: var(--colorNeutralForeground3);
+}
+
+.az-browse-casewarn {
+    color: var(--colorPaletteDarkOrangeForeground1);
+}
+
+.az-browse-problem {
+    color: var(--colorPaletteRedForeground1);
+}

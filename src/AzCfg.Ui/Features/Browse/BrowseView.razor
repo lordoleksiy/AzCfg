@@ -259,7 +259,7 @@
         @<text>
             @if (row.Item is { Local: { } local } item)
             {
-                <span class="az-browse-cell" @oncontextmenu="e => OpenMenu(e, item)" @oncontextmenu:preventDefault="true">
+                <span class="az-browse-cell @(item.IsUnmanaged ? "az-browse-unmanaged" : null)" title="@(item.IsUnmanaged ? "Not managed by azcfg" : null)" @oncontextmenu="e => OpenMenu(e, item)" @oncontextmenu:preventDefault="true">
                     <span class="az-browse-source" title="@BrowseRows.SourceName(local.Source)">
                         <FluentIcon Value="@(new Icons.Regular.Size16.Document())" />
                     </span>
@@ -358,7 +358,27 @@
                     {
                         <span class="az-browse-ignored">ignored</span>
                     }
-                    @if (BrowseRows.DuplicateWarning(Session.View?.Warnings ?? [], item.Key) is { } duplicate)
+                    @if (item.OverriddenBy is { } overriddenBy)
+                    {
+                        <span class="az-browse-overridden" role="img" aria-label="Overridden" title="@($"Overridden at runtime by {overriddenBy}")">⧉</span>
+                    }
+                    @if (item.CaseMismatch is { } caseMismatch)
+                    {
+                        <span class="az-browse-casewarn" role="img" aria-label="Case differs" title="@($"Differs only in case from {caseMismatch}")">Aa</span>
+                    }
+                    @if (item.HasProblem)
+                    {
+                        <span class="az-browse-problem" role="img" aria-label="Problem" title="A health problem names this key">
+                            <FluentIcon Value="@(new Icons.Regular.Size16.Info())" />
+                        </span>
+                    }
+                    @if (item.Copies is { } copies)
+                    {
+                        <span class="az-browse-duplicate" role="img" aria-label="Duplicate local key" title="@($"In {copies.Copies.Count} files: {string.Join(", ", copies.Copies.Select(c => BrowseRows.SourceName(c.Target)))}")">
+                            <FluentIcon Value="@(new Icons.Regular.Size16.Copy())" /> @copies.Copies.Count
+                        </span>
+                    }
+                    else if (BrowseRows.DuplicateWarning(Session.View?.Warnings ?? [], item.Key) is { } duplicate)
                     {
                         <span class="az-browse-duplicate" role="img" aria-label="Duplicate local key" title="@duplicate">
                             <FluentIcon Value="@(new Icons.Regular.Size16.Warning())" />

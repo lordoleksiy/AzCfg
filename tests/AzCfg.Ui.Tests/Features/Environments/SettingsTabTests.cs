@@ -267,6 +267,52 @@ public sealed class SettingsTabTests : ShellContext
         Assert.Contains("Orders.Api", cut.Find(".az-settings-section[aria-label='Project settings'] h3").TextContent);
     }
 
+    private IRenderedComponent<SettingsTab> RenderWithFiles(params string[] files)
+    {
+        SeedTree(Tree([Solution("Shop", Node("Orders.Api", Binding("Orders.Api")))]));
+        SeedEnvironments();
+        Workspace.SelectProject(Orders);
+        FileSets.Files = files;
+        return RenderTab();
+    }
+
+    [Fact]
+    public void FileSet_ShowsTheRoleOfEveryFileAndToggleOnlyForNonBoundFiles()
+    {
+        var cut = RenderWithFiles("appsettings.json", "appsettings.Development.json");
+
+        var rows = cut.FindAll(".az-fileset-table tr");
+        Assert.Equal(["appsettings.local.json", "user-secrets", "appsettings.json", "appsettings.Development.json"], rows.Select(r => r.GetAttribute("data-file")));
+        Assert.Contains("values target", rows[0].TextContent);
+        Assert.Contains("secrets target", rows[1].TextContent);
+        Assert.Contains("included", rows[2].TextContent);
+        Assert.Empty(rows[0].QuerySelectorAll("input[type=checkbox]"));
+        Assert.Empty(rows[1].QuerySelectorAll("input[type=checkbox]"));
+        Assert.NotNull(rows[2].QuerySelector("input[type=checkbox]"));
+        Assert.True(cut.FindAll("fluent-button").First(b => b.TextContent.Trim() == "Reset to default").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void FileSet_ExcludeThenReset_StoresTheOverrideAndClearsIt()
+    {
+        var cut = RenderWithFiles("appsettings.json");
+
+        cut.Find("input[aria-label='Include appsettings.json']").Change(false);
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("SetIncluded appsettings.json False", FileSets.Calls);
+            Assert.Contains("excluded", cut.Find(".az-fileset-table tr[data-file='appsettings.json']").TextContent);
+        });
+        cut.FindAll("fluent-button").First(b => b.TextContent.Trim() == "Reset to default").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Reset", FileSets.Calls);
+            Assert.Contains("included", cut.Find(".az-fileset-table tr[data-file='appsettings.json']").TextContent);
+        });
+    }
+
     [Fact]
     public void ProjectSettings_BoundApps_AreListedWithRemoveAndAddButtons()
     {

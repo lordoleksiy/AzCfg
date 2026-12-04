@@ -1,3 +1,4 @@
+using AzCfg.Core.Duplicates;
 using AzCfg.Core.Model;
 using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Operations;
@@ -19,6 +20,8 @@ namespace AzCfg.Ui.Features.Browse;
 public sealed class BrowseEditor(
     IDraftService drafts,
     ILocalValuesService local,
+    ISyncWorkflowService workflow,
+    IDuplicateService duplicates,
     ISecretRevealService reveal,
     IWorkspaceService workspaceService,
     WorkspaceState workspace,
@@ -75,6 +78,30 @@ public sealed class BrowseEditor(
 
     public Task<bool> SetLocalScopeAsync(ProjectSession session, ConfigurationView view, string key, ConfigScope scope) =>
         WriteLocalAsync(session, $"Mark {key} as {(scope == ConfigScope.Global ? "global" : "service")}", ct => local.SetScopeAsync(view.Binding, key, scope, ct));
+
+    /// <summary>Resolves a conflict of the key (Keep local / Keep remote); the whole view is read again.</summary>
+    public Task<bool> ResolveConflictAsync(ProjectSession session, ConfigurationView view, string key, ConflictChoice choice) =>
+        WriteLocalAsync(session, $"Resolve conflict of {key}", ct => workflow.ResolveConflictAsync(view.Binding, view.Environment, key, choice, ct), InvalidationCause.Refresh);
+
+    /// <summary>"Own value" of a conflict (ADR 0020): the value becomes the local one, then KeepLocal records it as the base.</summary>
+    public Task<bool> SetOwnValueAsync(ProjectSession session, ConfigurationView view, ConfigRow row, string value) =>
+        WriteLocalAsync(session, $"Set own value of {row.Key}", async ct =>
+        {
+            if (row.IsSecret)
+            {
+                await local.SetSecretAsync(view.Binding, row.Key, new SecretString(value), ct);
+            }
+            else
+            {
+                await local.SetPlainAsync(view.Binding, row.Key, value, ct);
+            }
+
+            await workflow.ResolveConflictAsync(view.Binding, view.Environment, row.Key, ConflictChoice.KeepLocal, ct);
+        }, InvalidationCause.Refresh);
+
+    /// <summary>"Keep this copy" (source = destination) or "Move to" (ADR 0020 D3); the view is read again from the files.</summary>
+    public Task<bool> ResolveDuplicateAsync(ProjectSession session, ConfigurationView view, string key, LocalTargetBinding source, LocalTargetBinding destination) =>
+        WriteLocalAsync(session, $"Resolve duplicate {key}", ct => duplicates.ResolveAsync(view.Binding, new DuplicateResolution(key, source, destination), ct));
 
     /// <summary>Adds the key (exact path) to the project's local ignore rules.</summary>
     public Task<bool> IgnoreAsync(ProjectSession session, ConfigurationView view, string key) =>
@@ -152,7 +179,7 @@ public sealed class BrowseEditor(
         session.SetDraft(environment, pending == 0 ? null : draft, pending);
     }
 
-    private async Task<bool> WriteLocalAsync(ProjectSession session, string title, Func<CancellationToken, Task> work)
+    private async Task<bool> WriteLocalAsync(ProjectSession session, string title, Func<CancellationToken, Task> work, InvalidationCause cause = InvalidationCause.LocalWrite)
     {
         var result = await runner.RunAsync(title, OperationKind.Write, work, CancellationToken.None);
         if (result is OperationResult<bool>.Failed { Kind: OperationErrorKind.LocalFileChanged } changed)
@@ -167,7 +194,7 @@ public sealed class BrowseEditor(
             return false;
         }
 
-        session.Invalidate(InvalidationCause.LocalWrite);
+        session.Invalidate(cause);
         return result is OperationResult<bool>.Success;
     }
 

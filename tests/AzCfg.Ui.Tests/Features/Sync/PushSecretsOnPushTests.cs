@@ -69,6 +69,34 @@ public sealed class PushSecretsOnPushTests : SyncContext
     }
 
     [Fact]
+    public void DuplicateLocalKey_ResolveDuplicate_OpensTheKeyInBrowse()
+    {
+        Workflow.PushPlan = (b, e) => Plan(b, e, [Add("A", "1")]) with
+        {
+            Warnings = [new SyncWarning(SyncWarningKind.DuplicateLocalKey, "A", "'A' is in both local files.")],
+        };
+        var session = Seed(Binding());
+        var cut = RenderSync(session);
+
+        cut.FindAll("fluent-button").First(b => b.TextContent.Trim() == "Resolve duplicate").Click();
+
+        Assert.Equal("A", session.SelectedKey);
+        Assert.Equal(AzCfg.Ui.Application.State.ProjectMode.Browse, session.Mode);
+    }
+
+    [Fact]
+    public void OtherWarnings_HaveNoResolveDuplicateAction()
+    {
+        Workflow.PushPlan = (b, e) => Plan(b, e) with
+        {
+            Warnings = [new SyncWarning(SyncWarningKind.SecretKeyStoredPlain, "Db:Password", "Stored as plain text.")],
+        };
+        var cut = RenderSync(Seed(Binding()));
+
+        Assert.DoesNotContain(cut.FindAll("fluent-button"), b => b.TextContent.Trim() == "Resolve duplicate");
+    }
+
+    [Fact]
     public void GlobalDelete_Checked_PlansAgainWithTheGlobalKey()
     {
         var skipped = new SyncWarning(SyncWarningKind.DeleteSkipped, "Log:Level", "'Log:Level' is a global key; it is deleted only when selected explicitly (--delete --key global:Log:Level).");
