@@ -247,7 +247,7 @@ public sealed partial class PushView : IDisposable
             {
                 var result = await Runner.RunAsync($"Resolve conflict of {key}", OperationKind.Write,
                     ct => Workflow.ResolveConflictAsync(CurrentBinding, Environment, key, choice, ct), CancellationToken.None);
-                Session.Invalidate();
+                Session.Invalidate(InvalidationCause.Refresh);
                 if (result is OperationResult<bool>.Failed f)
                 {
                     await Notifications.ToastAsync(f.Message, ToastIntent.Error);
@@ -324,7 +324,7 @@ public sealed partial class PushView : IDisposable
             result = await Runner.RunAsync($"Apply {count} {(count == 1 ? "change" : "changes")} to {Environment.Name}", OperationKind.Write,
                 ct => Workflow.ApplyAsync(selection, confirmation, ct), CancellationToken.None);
         });
-        Session.Invalidate();
+        Session.Invalidate(InvalidationCause.RemoteWrite);
         switch (result)
         {
             case OperationResult<ApplyResult>.Success { Value.Failed.Count: 0 } ok:

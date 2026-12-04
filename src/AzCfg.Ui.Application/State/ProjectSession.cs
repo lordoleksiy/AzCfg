@@ -60,9 +60,25 @@ public sealed class ProjectSession(string projectId)
 
     public bool JsonView { get; private set; }
 
+    /// <summary>Cached Browse view (rows incl. local cells); dropped by every <see cref="Invalidate"/> cause.</summary>
     public ConfigurationView? View { get; private set; }
 
-    /// <summary>Cached <see cref="ISyncService.StatusAsync"/> result of the active environment; null until loaded or after <see cref="Invalidate"/>.</summary>
+    /// <summary>
+    /// Cached remote read (configuration, diff, summary) behind <see cref="View"/> (ADR 0019): kept by
+    /// <see cref="InvalidationCause.LocalWrite"/> so a local edit does not read App Configuration again; null until a view loaded.
+    /// </summary>
+    public RemoteSnapshot? Remote { get; private set; }
+
+    /// <summary>Bumped whenever <see cref="View"/> is dropped; see <see cref="TrySetView"/>.</summary>
+    public int ViewVersion { get; private set; }
+
+    /// <summary>Bumped whenever <see cref="Comparison"/> is dropped; see <see cref="TrySetComparison"/>.</summary>
+    public int ComparisonVersion { get; private set; }
+
+    /// <summary>The message of the last refused local write because a file changed outside azcfg ("File changed outside azcfg · Reload" bar); null = none.</summary>
+    public string? ExternalChange { get; private set; }
+
+    /// <summary>Sync summary of the active environment, from the loaded view (<see cref="ConfigurationView.Snapshot"/>); null until loaded or after a remote-side <see cref="Invalidate"/>.</summary>
     public SyncSummary? Summary { get; private set; }
 
     public CompareSide? CompareLeft { get; private set; }
@@ -82,8 +98,9 @@ public sealed class ProjectSession(string projectId)
     {
         if (!string.Equals(EnvironmentName, name, StringComparison.OrdinalIgnoreCase))
         {
-            View = null;
-            Comparison = null;
+            DropView();
+            Remote = null;
+            DropComparison();
         }
 
         EnvironmentName = name;
@@ -95,8 +112,9 @@ public sealed class ProjectSession(string projectId)
     {
         if (!string.Equals(SelectedRemote, remote, StringComparison.OrdinalIgnoreCase))
         {
-            View = null;
-            Comparison = null;
+            DropView();
+            Remote = null;
+            DropComparison();
             Summary = null;
         }
 
@@ -149,12 +167,85 @@ public sealed class ProjectSession(string projectId)
 
     public void SetJsonView(bool on) => Update(() => JsonView = on);
 
-    public void SetView(ConfigurationView? view) => Update(() => View = view);
+    public void SetView(ConfigurationView? view) => Update(() => StoreView(view));
+
+    /// <summary>Stores <paramref name="view"/> (and its remote snapshot and summary) only when <see cref="ViewVersion"/> still equals <paramref name="version"/>; a late result never restores stale data.</summary>
+    public bool TrySetView(ConfigurationView view, int version)
+    {
+        if (version != ViewVersion)
+        {
+            return false;
+        }
+
+        Update(() => StoreView(view));
+        return true;
+    }
+
+    /// <summary>As <see cref="SetLayers"/>, only when <see cref="LayersVersion"/> still equals <paramref name="version"/>.</summary>
+    public bool TrySetLayers(ConfigLayers layers, int version)
+    {
+        if (version != LayersVersion)
+        {
+            return false;
+        }
+
+        Update(() => Layers = layers);
+        return true;
+    }
+
+    /// <summary>As <see cref="SetComparison"/>, only when <see cref="ComparisonVersion"/> still equals <paramref name="version"/>.</summary>
+    public bool TrySetComparison(CompareSide left, CompareSide right, ComparisonView view, int version)
+    {
+        if (version != ComparisonVersion)
+        {
+            return false;
+        }
+
+        Update(() =>
+        {
+            CompareLeft = left;
+            CompareRight = right;
+            Comparison = view;
+        });
+        return true;
+    }
+
+    /// <summary>Sets or clears the "file changed outside azcfg" message.</summary>
+    public void SetExternalChange(string? message) => Update(() => ExternalChange = message);
+
+    private void StoreView(ConfigurationView? view)
+    {
+        View = view;
+        if (view?.Snapshot is { } snapshot)
+        {
+            Remote = snapshot;
+            Summary = snapshot.Summary ?? Summary;
+        }
+    }
+
+    private void DropView()
+    {
+        View = null;
+        ViewVersion++;
+    }
+
+    private void DropComparison()
+    {
+        Comparison = null;
+        ComparisonVersion++;
+    }
+
+    private void DropLayers()
+    {
+        Layers = null;
+        LayersVersion++;
+    }
 
     public void SetSummary(SyncSummary? summary) => Update(() => Summary = summary);
 
     public void SetComparison(CompareSide left, CompareSide right, ComparisonView? view) => Update(() =>
     {
+        ComparisonVersion++;
         CompareLeft = left;
         CompareRight = right;
         Comparison = view;
@@ -178,14 +269,27 @@ public sealed class ProjectSession(string projectId)
 
     public int PendingCount(string environment) => _pending.GetValueOrDefault(environment);
 
-    /// <summary><see cref="View"/> = <see cref="Comparison"/> = <see cref="Summary"/> = <see cref="Layers"/> = null; drafts are kept.</summary>
-    public void Invalidate() => Update(() =>
+    /// <summary>
+    /// Drops cached view data by <paramref name="cause"/> (ADR 0019): <see cref="InvalidationCause.LocalWrite"/> = view, comparison
+    /// and layers (the <see cref="Remote"/> snapshot is reused); <see cref="InvalidationCause.RemoteWrite"/> = everything but layers;
+    /// <see cref="InvalidationCause.Binding"/> and <see cref="InvalidationCause.Refresh"/> = everything. Every dropped cache bumps
+    /// its version, so a read in flight never brings stale data back. Drafts are kept.
+    /// </summary>
+    public void Invalidate(InvalidationCause cause) => Update(() =>
     {
-        View = null;
-        Layers = null;
-        LayersVersion++;
-        Summary = null;
-        Comparison = null;
+        DropView();
+        DropComparison();
+        ExternalChange = null;
+        if (cause != InvalidationCause.RemoteWrite)
+        {
+            DropLayers();
+        }
+
+        if (cause != InvalidationCause.LocalWrite)
+        {
+            Remote = null;
+            Summary = null;
+        }
     });
 
     private void Update(Action change)

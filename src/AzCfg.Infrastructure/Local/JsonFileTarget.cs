@@ -1,4 +1,4 @@
-using System.Text.Json;
+using System.Text;
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Mapping;
 using AzCfg.Core.Model;
@@ -12,11 +12,11 @@ namespace AzCfg.Infrastructure.Local;
 /// Reading uses <c>Microsoft.Extensions.Configuration.Json</c>, which already flattens nested objects into
 /// colon-separated keys; a key whose leaf is marked <c>//@global</c> (<see cref="JsonProjection.ReadGlobalMarkers"/>, ignoring
 /// case) reads with <see cref="ConfigScope.Global"/> (ADR 0009). Writing uses <see cref="JsonProjection.ToNestedJsonText"/>
-/// (indented, global values marked) and fully overwrites the file. A missing file reads as an empty list.
+/// (indented, global values marked) for a new file; an existing file is edited in place by <see cref="PatchAsync"/> (ADR 0019). A missing file reads as an empty list.
 /// <see cref="CanHandle"/> and <see cref="InspectAsync"/> are left to derived classes, since they differ per target kind
 /// (file location, project applicability, secret safety).
 /// </summary>
-public abstract class JsonFileTarget : ILocalTarget
+public abstract class JsonFileTarget : IPatchableLocalTarget
 {
     public abstract LocalTargetKind Kind { get; }
 
@@ -50,23 +50,54 @@ public abstract class JsonFileTarget : ILocalTarget
         return Task.FromResult(values);
     }
 
+    /// <summary>
+    /// Creates a missing file (indented nested JSON, global values marked); an existing file is changed only by
+    /// <see cref="PatchAsync"/> (ADR 0019 D1), so this throws <see cref="InvalidOperationException"/> for it.
+    /// </summary>
     public virtual async Task WriteAsync(LocalTargetBinding target, IReadOnlyList<LocalValue> values, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(values);
         ct.ThrowIfCancellationRequested();
 
-        var json = JsonProjection.ToNestedJsonText(values);
-        var path = GetFilePath(target);
-
-        var directory = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(directory))
+        if (GetReadFilePath(target) is { } existing && File.Exists(existing))
         {
-            Directory.CreateDirectory(directory);
+            throw new InvalidOperationException($"{Path.GetFileName(existing)} exists; it is patched in place, never rewritten.");
         }
 
-        await File.WriteAllTextAsync(path, json, ct);
+        await PatchableJsonFile.CreateAsync(GetFilePath(target), Create(values), ct);
     }
+
+    public Task<PatchCheck> CheckPatchAsync(LocalTargetBinding target, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+
+        return PatchableJsonFile.CheckAsync(GetReadFilePath(target), Section, ct);
+    }
+
+    public Task<LocalFileStamp> StampAsync(LocalTargetBinding target, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+
+        return LocalFileStamps.ReadAsync(StampPath(target), ct);
+    }
+
+    public Task PatchAsync(LocalTargetBinding target, LocalPatch patch, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(patch);
+
+        return PatchableJsonFile.PatchAsync(GetReadFilePath(target), StampPath(target), () => GetFilePath(target), patch, Section, Create, ct);
+    }
+
+    /// <summary>The object that holds the keys (<c>null</c> = the document root); other parts of the file are never touched.</summary>
+    protected virtual string? Section => null;
+
+    /// <summary>The path stamped and verified; <see cref="GetFilePath"/> unless that has side effects.</summary>
+    protected virtual string StampPath(LocalTargetBinding target) => GetReadFilePath(target) ?? GetFilePath(target);
+
+    /// <summary>The content of a new file holding <paramref name="values"/>.</summary>
+    protected virtual byte[] Create(IReadOnlyList<LocalValue> values) => Encoding.UTF8.GetBytes(JsonProjection.ToNestedJsonText(values));
 
     /// <summary>File to read, or <c>null</c> when there is none yet. Defaults to <see cref="GetFilePath"/>.</summary>
     protected virtual string? GetReadFilePath(LocalTargetBinding target) => GetFilePath(target);

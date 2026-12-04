@@ -21,6 +21,8 @@ internal sealed class BlockedPatchableTarget(string reason) : IPatchableLocalTar
 
     public Task EnsureGitIgnoredAsync(LocalTargetBinding target, CancellationToken ct) => Task.CompletedTask;
 
+    public Task<LocalFileStamp> StampAsync(LocalTargetBinding target, CancellationToken ct) => Task.FromResult(new LocalFileStamp(target.ResolvedFileName, null));
+
     public Task<PatchCheck> CheckPatchAsync(LocalTargetBinding target, CancellationToken ct) => Task.FromResult(PatchCheck.Blocked(reason));
 
     public Task PatchAsync(LocalTargetBinding target, LocalPatch patch, CancellationToken ct)

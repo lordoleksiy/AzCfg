@@ -8,7 +8,7 @@ namespace AzCfg.Infrastructure.Local;
 /// Parses JSON with comments and trailing commas (as <c>Microsoft.Extensions.Configuration.Json</c> accepts it) into
 /// <see cref="JsonSyntaxNode"/>s with byte spans, for in-place patching. Throws <see cref="InvalidDataException"/> with a
 /// value-free reason for a file the patcher cannot round-trip: invalid UTF-8 or JSON, a root that is not an object,
-/// duplicate keys (ignoring case, as configuration does) and property names containing <c>:</c> (ambiguous configuration path).
+/// duplicate keys (ignoring case, as configuration does, also when one is flat <c>A:B</c> and the other nested).
 /// </summary>
 internal static class JsonSyntaxParser
 {
@@ -43,6 +43,7 @@ internal static class JsonSyntaxParser
                 // Validates that nothing but trivia follows the root.
             }
 
+            EnsureUniqueKeys(root);
             return root;
         }
         catch (JsonException ex)
@@ -50,6 +51,33 @@ internal static class JsonSyntaxParser
             throw new InvalidDataException(ex.LineNumber is { } line
                 ? string.Create(CultureInfo.InvariantCulture, $"it is not valid JSON (line {line + 1})")
                 : "it is not valid JSON");
+        }
+    }
+
+    /// <summary>
+    /// A flat <c>"A:B"</c> property and a nested <c>"A": { "B": .. }</c> may both exist (ADR 0019 D2), but the same configuration
+    /// key must not be written twice, whichever form it takes.
+    /// </summary>
+    private static void EnsureUniqueKeys(JsonSyntaxNode root)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Walk(root, "");
+
+        void Walk(JsonSyntaxNode node, string path)
+        {
+            for (var i = 0; i < node.Items.Count; i++)
+            {
+                var item = node.Items[i];
+                var key = path.Length == 0 ? item.Name ?? i.ToString(CultureInfo.InvariantCulture) : path + ":" + (item.Name ?? i.ToString(CultureInfo.InvariantCulture));
+                if (item.Value.IsContainer)
+                {
+                    Walk(item.Value, key);
+                }
+                else if (!keys.Add(key))
+                {
+                    throw new InvalidDataException($"the key '{key}' appears more than once");
+                }
+            }
         }
     }
 
@@ -67,11 +95,6 @@ internal static class JsonSyntaxParser
                         var itemStart = (int)reader.TokenStartIndex;
                         var name = reader.GetString()!;
                         path.Add(name);
-                        if (name.Contains(':', StringComparison.Ordinal))
-                        {
-                            throw new InvalidDataException($"the property name '{string.Join(':', path)}' contains ':'");
-                        }
-
                         if (!names.Add(name))
                         {
                             throw new InvalidDataException($"the key '{string.Join(':', path)}' appears more than once");

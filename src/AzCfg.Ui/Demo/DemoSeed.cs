@@ -102,24 +102,8 @@ public sealed class DemoSeed(InMemoryWorld world, DemoLocation location, DemoVar
 
     private async Task EditLocalValuesAsync(LocalTargetBinding values, CancellationToken ct)
     {
-        var target = services.GetServices<ILocalTarget>().First(t => t.Kind == values.Kind);
-        var local = (await target.ReadAsync(values, ct)).ToList();
-        Set(local, "Cache:Ttl", "60");
-        Set(local, "Orders:MaxItemsPerOrder", "250");
-        Set(local, "Features:LocalOnly:Enabled", "true");
-        await target.WriteAsync(values, local, ct);
-    }
-
-    private static void Set(List<LocalValue> values, string key, string value)
-    {
-        var index = values.FindIndex(v => v.Key == key);
-        if (index >= 0)
-        {
-            values[index] = values[index] with { Value = value };
-        }
-        else
-        {
-            values.Add(new LocalValue(key, value));
-        }
+        var target = (IPatchableLocalTarget)services.GetServices<ILocalTarget>().First(t => t.Kind == values.Kind);
+        await target.PatchAsync(values, new LocalPatch(
+            [new("Cache:Ttl", "60"), new("Orders:MaxItemsPerOrder", "250"), new("Features:LocalOnly:Enabled", "true")], []), ct);
     }
 }

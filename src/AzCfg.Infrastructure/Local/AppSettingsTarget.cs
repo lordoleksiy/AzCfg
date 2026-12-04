@@ -1,4 +1,3 @@
-using System.Text;
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Mapping;
 using AzCfg.Core.Model;
@@ -16,7 +15,7 @@ namespace AzCfg.Infrastructure.Local;
 /// <see cref="WriteAsync"/> throws <see cref="NotSupportedException"/>.
 /// Offered for the same projects as <see cref="AppSettingsLocalTarget"/> (applications with any <c>appsettings*.json</c>).
 /// </summary>
-public sealed class AppSettingsTarget : JsonFileTarget, IPatchableLocalTarget
+public sealed class AppSettingsTarget : JsonFileTarget
 {
     public override LocalTargetKind Kind => LocalTargetKind.AppSettings;
 
@@ -45,79 +44,6 @@ public sealed class AppSettingsTarget : JsonFileTarget, IPatchableLocalTarget
 
     public override Task WriteAsync(LocalTargetBinding target, IReadOnlyList<LocalValue> values, CancellationToken ct) =>
         throw new NotSupportedException("A tracked appsettings file is patched in place, never rewritten.");
-
-    public async Task<PatchCheck> CheckPatchAsync(LocalTargetBinding target, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-
-        var path = GetFilePath(target);
-        if (!File.Exists(path))
-        {
-            return PatchCheck.Ok;
-        }
-
-        byte[] content;
-        try
-        {
-            content = await File.ReadAllBytesAsync(path, ct);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return PatchCheck.Blocked($"{Path.GetFileName(path)} cannot be read.");
-        }
-
-        var check = JsonPatcher.Check(content);
-        return check.CanPatch ? check : PatchCheck.Blocked($"{Path.GetFileName(path)} cannot be patched in place: {check.Reason}.");
-    }
-
-    public async Task PatchAsync(LocalTargetBinding target, LocalPatch patch, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(patch);
-
-        var path = GetFilePath(target);
-        if (!File.Exists(path))
-        {
-            if (patch.Set.Count == 0)
-            {
-                return;
-            }
-
-            var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            await WriteAtomicallyAsync(path, Encoding.UTF8.GetBytes(JsonProjection.ToNestedJsonText(patch.Set)), ct);
-            return;
-        }
-
-        var content = await File.ReadAllBytesAsync(path, ct);
-        var patched = JsonPatcher.Apply(content, patch);
-        if (!ReferenceEquals(patched, content))
-        {
-            await WriteAtomicallyAsync(path, patched, ct);
-        }
-    }
-
-    /// <summary>Writes a temp file next to <paramref name="path"/> and moves it over the target, so a failure never leaves a half-written file.</summary>
-    private static async Task WriteAtomicallyAsync(string path, byte[] content, CancellationToken ct)
-    {
-        var temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
-        try
-        {
-            await File.WriteAllBytesAsync(temp, content, ct);
-            File.Move(temp, path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temp))
-            {
-                File.Delete(temp);
-            }
-        }
-    }
 
     protected override string GetFilePath(LocalTargetBinding target) => AppSettingsLocalTarget.ResolvePath(target);
 }

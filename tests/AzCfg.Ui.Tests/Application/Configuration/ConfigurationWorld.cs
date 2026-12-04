@@ -32,10 +32,12 @@ internal sealed class ConfigurationWorld : IDisposable
         Secrets = new(LocalTargetKind.UserSecrets, CsprojPath, LocalFileFormat.NestedJson);
         Binding = new(_folder, "crm", Values, Secrets, new Dictionary<string, Uri>(), active, ignore);
         SecretStore = new(World.Secrets);
+        ConfigStore = new(World.AppConfig);
         Provider = new ServiceCollection()
             .AddAzCfg()
             .AddAzCfgInMemory(World)
             .Replace(ServiceDescriptor.Singleton<ISecretStore>(SecretStore))
+            .Replace(ServiceDescriptor.Singleton<IConfigStore>(ConfigStore))
             .AddConfigurationServices()
             .BuildServiceProvider();
     }
@@ -43,6 +45,9 @@ internal sealed class ConfigurationWorld : IDisposable
     public InMemoryWorld World { get; } = new();
 
     public CountingSecretStore SecretStore { get; }
+
+    /// <summary>Counts the App Configuration reads (ADR 0019: one per opened view).</summary>
+    public CountingConfigStore ConfigStore { get; }
 
     public ServiceProvider Provider { get; }
 
@@ -77,7 +82,13 @@ internal sealed class ConfigurationWorld : IDisposable
     public void SeedRemote(ConfigEnvironment env, string key, string value, string? label = null) =>
         World.AppConfig.Set(env.StoreEndpoint.ToString(), key, value, label);
 
-    public Task WriteValuesAsync(params LocalValue[] values) => Provider.GetServices<ILocalTarget>().First(t => t.Kind == Values.Kind).WriteAsync(Values, values, default);
+    /// <summary>Replaces the values file content with <paramref name="values"/> through a patch (ADR 0019: existing files are never rewritten).</summary>
+    public async Task WriteValuesAsync(params LocalValue[] values)
+    {
+        var target = (IPatchableLocalTarget)Provider.GetServices<ILocalTarget>().First(t => t.Kind == Values.Kind);
+        var existing = await target.ReadAsync(Values, default);
+        await target.PatchAsync(Values, new LocalPatch(values, [.. existing.Select(v => v.Key).Except(values.Select(v => v.Key))]), default);
+    }
 
     public Task WriteSecretsAsync(params LocalValue[] values) => World.UserSecrets.WriteAsync(Secrets, values, default);
 

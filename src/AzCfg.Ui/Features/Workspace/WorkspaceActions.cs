@@ -204,7 +204,7 @@ public sealed class WorkspaceActions(
     {
         if (sessions.TryGet(projectId, out var session))
         {
-            session.Invalidate();
+            session.Invalidate(InvalidationCause.Binding);
         }
     }
 

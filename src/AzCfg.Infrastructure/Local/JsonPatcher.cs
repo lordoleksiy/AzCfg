@@ -33,28 +33,51 @@ internal sealed partial class JsonPatcher
 
     private readonly byte[] _text;
     private readonly JsonSyntaxNode _root;
+    private readonly JsonSyntaxNode _section;
+    private readonly string? _sectionName;
     private readonly JsonTextLayout _layout;
     private readonly HashSet<JsonSyntaxItem> _removed = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<JsonSyntaxItem, LocalValue> _replacements = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<JsonSyntaxNode, JsonNewNode> _appends = new(ReferenceEqualityComparer.Instance);
     private readonly List<JsonTextEdit> _edits = [];
 
-    private JsonPatcher(byte[] text, JsonSyntaxNode root)
+    private JsonPatcher(byte[] text, JsonSyntaxNode root, string? section)
     {
         _text = text;
         _root = root;
+        _sectionName = section;
+        _section = section is null ? root : SectionOf(root, section) ?? root;
         _layout = new JsonTextLayout(text, root);
     }
 
+    /// <summary>The object <paramref name="name"/> of <paramref name="root"/> (ignoring case), or <c>null</c> when there is none.</summary>
+    private static JsonSyntaxNode? SectionOf(JsonSyntaxNode root, string name) =>
+        root.Items.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase))?.Value;
+
+    /// <summary>Whether a section is addressed and does not exist yet (the first new key creates it).</summary>
+    private bool SectionMissing => _sectionName is not null && ReferenceEquals(_section, _root) && SectionOf(_root, _sectionName) is null;
+
     /// <summary>Whether <paramref name="file"/> (raw bytes, BOM allowed) can be patched; the reason never contains a value.</summary>
-    public static PatchCheck Check(byte[] file)
+    public static PatchCheck Check(byte[] file, string? section = null)
     {
         ArgumentNullException.ThrowIfNull(file);
 
         try
         {
-            JsonSyntaxParser.Parse(StripBom(file));
-            return PatchCheck.Ok;
+            var root = JsonSyntaxParser.Parse(StripBom(file));
+            if (section is null)
+            {
+                return PatchCheck.Ok;
+            }
+
+            if (root.Kind != JsonTokenType.StartObject)
+            {
+                return PatchCheck.Blocked("the root is not an object");
+            }
+
+            return SectionOf(root, section) is { Kind: not JsonTokenType.StartObject }
+                ? PatchCheck.Blocked($"'{section}' is not an object")
+                : PatchCheck.Ok;
         }
         catch (InvalidDataException ex)
         {
@@ -67,14 +90,26 @@ internal sealed partial class JsonPatcher
     /// when nothing changes. Throws <see cref="InvalidOperationException"/> (value-free message) when the file cannot be patched
     /// or a key conflicts with the file's structure, and <see cref="ArgumentException"/> for an invalid or duplicate key.
     /// </summary>
-    public static byte[] Apply(byte[] file, LocalPatch patch)
+    public static byte[] Apply(byte[] file, LocalPatch patch, string? section = null)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(patch);
 
         var hasBom = file.AsSpan().StartsWith(Bom);
         var text = StripBom(file);
-        var patcher = new JsonPatcher(text, Parse(text));
+        var root = Parse(text);
+        if (section is not null)
+        {
+            if (root.Kind != JsonTokenType.StartObject || SectionOf(root, section) is { Kind: not JsonTokenType.StartObject })
+            {
+                throw new InvalidOperationException($"The file cannot be patched in place: '{section}' is not an object.");
+            }
+
+            // A section file (local.settings.json) never carries //@global markers: values are written plainly.
+            patch = patch with { Set = [.. patch.Set.Select(v => v with { Scope = ConfigScope.Service })] };
+        }
+
+        var patcher = new JsonPatcher(text, root, section);
         var result = patcher.Patch(patch);
         if (result is null)
         {
@@ -115,83 +150,133 @@ internal sealed partial class JsonPatcher
 
         foreach (var key in patch.Remove.Where(k => !setKeys.Contains(k)))
         {
-            if (Locate(KeyMapper.ToLocalJsonPath(key)) is { Value.IsContainer: false } item)
+            if (Locate(key) is { Value.IsContainer: false } item)
             {
                 _removed.Add(item);
             }
         }
 
-        Prune(_root);
-        Generate(_root, "");
+        Prune(_section);
+        Generate(SectionMissing ? _root : _section, "");
         return _edits.Count == 0 ? null : Splice();
     }
 
     private void LocateSet(LocalValue value)
     {
-        var segments = KeyMapper.ToLocalJsonPath(value.Key);
-        var node = _root;
-        for (var i = 0; i < segments.Count; i++)
+        _ = KeyMapper.ToLocalJsonPath(value.Key);
+        if (SectionMissing)
         {
-            var item = Find(node, segments[i]);
-            if (item is null)
+            AddNew(_root, [_sectionName!, value.Key], value);
+            return;
+        }
+
+        var found = Resolve(_section, value.Key, "");
+        if (found.ValueConflict is not null)
+        {
+            throw new InvalidOperationException($"Key '{value.Key}' cannot be set: '{found.ValueConflict}' is a value in the file.");
+        }
+
+        if (found.Item is { } item)
+        {
+            if (item.Value.IsContainer)
             {
-                if (node.IsArray && !TryIndex(segments[i], out _))
-                {
-                    throw new InvalidOperationException(
-                        $"Key '{value.Key}' cannot be set: '{string.Join(':', segments.Take(i))}' is an array in the file.");
-                }
-
-                if (!_appends.TryGetValue(node, out var added))
-                {
-                    _appends[node] = added = new JsonNewNode();
-                }
-
-                added.Add(segments, i, value);
-                return;
+                throw new InvalidOperationException($"Key '{value.Key}' cannot be set: it is an object or array in the file.");
             }
 
-            if (i == segments.Count - 1)
-            {
-                if (item.Value.IsContainer)
-                {
-                    throw new InvalidOperationException($"Key '{value.Key}' cannot be set: it is an object or array in the file.");
-                }
+            _replacements[item] = value;
+            return;
+        }
 
-                _replacements[item] = value;
-                return;
+        var parent = found.Parent;
+        if (parent.IsArray && !TryIndex(found.Rest.Split(':')[0], out _))
+        {
+            throw new InvalidOperationException($"Key '{value.Key}' cannot be set: '{found.Prefix.TrimEnd(':')}' is an array in the file.");
+        }
+
+        // A new key follows the form of its section: flat ("A:B") where the section already uses flat keys, else nested.
+        AddNew(parent, parent.IsArray || !UsesFlatKeys(parent) ? KeyMapper.ToLocalJsonPath(found.Rest) : [found.Rest], value);
+    }
+
+    private void AddNew(JsonSyntaxNode parent, IReadOnlyList<string> segments, LocalValue value)
+    {
+        if (!_appends.TryGetValue(parent, out var added))
+        {
+            _appends[parent] = added = new JsonNewNode();
+        }
+
+        added.Add(segments, 0, value);
+    }
+
+    /// <summary>Whether new keys of <paramref name="node"/> are written flat: the addressed section is <c>Values</c>-like, or already has an <c>A:B</c> property.</summary>
+    private bool UsesFlatKeys(JsonSyntaxNode node) =>
+        ReferenceEquals(node, _section) && !node.IsArray
+        && (_sectionName is not null || node.Items.Any(i => i.Name?.Contains(':', StringComparison.Ordinal) == true));
+
+    private JsonSyntaxItem? Locate(string key) => SectionMissing ? null : Resolve(_section, key, "").Item;
+
+    private readonly record struct Resolution(JsonSyntaxItem? Item, JsonSyntaxNode Parent, string Rest, string Prefix, string? ValueConflict = null);
+
+    /// <summary>
+    /// Finds <paramref name="key"/> below <paramref name="node"/> in whatever form the file uses: a property named exactly like the
+    /// key (flat), or a property that is a prefix of it (<c>A</c> for <c>A:B</c>) holding an object or array, recursively (nested, mixed).
+    /// When absent, the deepest existing parent and the rest of the key are returned.
+    /// </summary>
+    private Resolution Resolve(JsonSyntaxNode node, string key, string prefix)
+    {
+        if (node.IsArray)
+        {
+            var cut = key.IndexOf(':', StringComparison.Ordinal);
+            var head = cut < 0 ? key : key[..cut];
+            if (!TryIndex(head, out var index) || index >= node.Items.Count)
+            {
+                return new(null, node, key, prefix);
             }
 
+            var element = node.Items[index];
+            if (cut < 0)
+            {
+                return new(element, node, "", prefix);
+            }
+
+            return element.Value.IsContainer
+                ? Resolve(element.Value, key[(cut + 1)..], prefix + head + ":")
+                : new(null, node, key, prefix, prefix + head);
+        }
+
+        if (node.Items.FirstOrDefault(i => string.Equals(i.Name, key, StringComparison.OrdinalIgnoreCase)) is { } exact)
+        {
+            return new(exact, node, "", prefix);
+        }
+
+        Resolution? fallback = null;
+        JsonSyntaxItem? scalar = null;
+        foreach (var item in node.Items.Where(i => i.Name is { Length: > 0 } n && key.Length > n.Length && key[n.Length] == ':'
+            && key.StartsWith(n, StringComparison.OrdinalIgnoreCase)))
+        {
             if (!item.Value.IsContainer)
             {
-                throw new InvalidOperationException(
-                    $"Key '{value.Key}' cannot be set: '{string.Join(':', segments.Take(i + 1))}' is a value in the file.");
+                scalar ??= item;
+                continue;
             }
 
-            node = item.Value;
-        }
-    }
-
-    private JsonSyntaxItem? Locate(IReadOnlyList<string> segments)
-    {
-        var node = _root;
-        JsonSyntaxItem? item = null;
-        foreach (var segment in segments)
-        {
-            item = node.IsContainer ? Find(node, segment) : null;
-            if (item is null)
+            var inner = Resolve(item.Value, key[(item.Name!.Length + 1)..], prefix + item.Name + ":");
+            if (inner.Item is not null || inner.ValueConflict is not null)
             {
-                return null;
+                return inner;
             }
 
-            node = item.Value;
+            fallback ??= inner;
         }
 
-        return item;
-    }
+        if (fallback is { } deepest)
+        {
+            return deepest;
+        }
 
-    private static JsonSyntaxItem? Find(JsonSyntaxNode node, string segment) => node.IsArray
-        ? TryIndex(segment, out var index) && index < node.Items.Count ? node.Items[index] : null
-        : node.Items.FirstOrDefault(i => string.Equals(i.Name, segment, StringComparison.OrdinalIgnoreCase));
+        return scalar is not null && !UsesFlatKeys(node)
+            ? new(null, node, key, prefix, prefix + scalar.Name)
+            : new(null, node, key, prefix);
+    }
 
     private static bool TryIndex(string segment, out int index) =>
         int.TryParse(segment, NumberStyles.None, CultureInfo.InvariantCulture, out index);
@@ -313,6 +398,11 @@ internal sealed partial class JsonPatcher
         }
 
         var tail = _layout.TailOf(node.End);
+        if (_sectionName is not null)
+        {
+            return;
+        }
+
         if (value.Scope == ConfigScope.Global && !tail.HasMarker)
         {
             var next = _layout.SkipSpaces(node.End);
@@ -457,7 +547,7 @@ internal sealed partial class JsonPatcher
     private void Verify(byte[] result, LocalPatch patch)
     {
         var setKeys = patch.Set.Select(v => v.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var expected = Flatten(_root).ToDictionary(p => p.Key, p => p.Value.Text, StringComparer.OrdinalIgnoreCase);
+        var expected = (SectionMissing ? new Dictionary<string, JsonSyntaxNode>() : Flatten(_section)).ToDictionary(p => p.Key, p => p.Value.Text, StringComparer.OrdinalIgnoreCase);
         var markers = new HashSet<string>(JsonProjection.ReadGlobalMarkers(Encoding.UTF8.GetString(_text)), StringComparer.OrdinalIgnoreCase);
         foreach (var key in patch.Remove.Where(k => !setKeys.Contains(k)))
         {
@@ -478,11 +568,12 @@ internal sealed partial class JsonPatcher
             }
         }
 
-        var actual = Flatten(Parse(result));
+        var parsed = Parse(result);
+        var actual = Flatten(_sectionName is null ? parsed : SectionOf(parsed, _sectionName) ?? parsed);
         var actualMarkers = JsonProjection.ReadGlobalMarkers(Encoding.UTF8.GetString(result));
         var same = actual.Count == expected.Count
             && actual.All(p => expected.TryGetValue(p.Key, out var v) && ReadsAs(p.Value.Kind, p.Value.Text, v))
-            && markers.SetEquals(actualMarkers);
+            && (_sectionName is not null || markers.SetEquals(actualMarkers));
         if (!same)
         {
             throw new InvalidOperationException("The file cannot be patched in place: the patched file would not read as expected.");

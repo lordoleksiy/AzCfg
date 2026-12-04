@@ -38,7 +38,7 @@ public sealed class ProjectSessions
     {
         foreach (var session in _sessions.Values)
         {
-            session.Invalidate();
+            session.Invalidate(InvalidationCause.Refresh);
         }
 
         Changed?.Invoke();

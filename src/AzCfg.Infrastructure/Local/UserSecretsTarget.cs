@@ -27,6 +27,9 @@ public sealed class UserSecretsTarget : JsonFileTarget
     protected override string? GetReadFilePath(LocalTargetBinding target) =>
         ReadSecretsId(target.ProjectPath) is { } id ? SecretsPath(id) : null;
 
+    /// <summary>A project without a <c>UserSecretsId</c> has no file yet: its stamp is the missing <c>secrets.json</c> (stamping never runs <c>dotnet user-secrets init</c>).</summary>
+    protected override string StampPath(LocalTargetBinding target) => GetReadFilePath(target) ?? "secrets.json";
+
     protected override string GetFilePath(LocalTargetBinding target) =>
         SecretsPath(ReadSecretsId(target.ProjectPath) ?? InitSecretsId(target.ProjectPath));
 

@@ -47,7 +47,7 @@ public sealed class SyncService(
                 $"Pulling protected environment '{env.Name}' into the tracked {binding.ValuesTarget.ResolvedFileName} requires typing its name.");
         }
 
-        if (tracked && await PatchableAsync(binding, ct) is { CanPatch: false } check)
+        if (await UnpatchableAsync(binding, ct) is { } check)
         {
             return Blocked(env, PullBlockReason.TargetNotPatchable, check.Reason ?? $"{binding.ValuesTarget.ResolvedFileName} cannot be patched in place.");
         }
@@ -134,17 +134,27 @@ public sealed class SyncService(
                 all.Add(TrackedFile.Changed(binding.ValuesTarget));
             }
 
-            await secretsTarget.WriteAsync(binding.SecretsTarget, secrets, ct);
+            if (await WriteLocalAsync(binding.SecretsTarget, local.Secrets, secrets, always: true, ct) is { } secretsFailure)
+            {
+                return Blocked(env, PullBlockReason.TargetNotPatchable, secretsFailure);
+            }
+
             warnings = all.Count == 0 ? warnings : all;
-        }
-        else if (binding.ValuesTarget == binding.SecretsTarget)
-        {
-            await secretsTarget.WriteAsync(binding.SecretsTarget, [.. values, .. secrets], ct);
         }
         else
         {
-            await targets.First(t => t.Kind == binding.ValuesTarget.Kind).WriteAsync(binding.ValuesTarget, values, ct);
-            await secretsTarget.WriteAsync(binding.SecretsTarget, secrets, ct);
+            // Existing files are patched (ADR 0019): only the keys that change are touched, comments and order stay.
+            var (currentValues, currentSecrets) = IsPatchable(binding.ValuesTarget) || IsPatchable(binding.SecretsTarget)
+                ? await ReadTargetsAsync(binding, ct)
+                : ((IReadOnlyList<LocalValue>)[], (IReadOnlyList<LocalValue>)[]);
+            var failure = binding.ValuesTarget == binding.SecretsTarget
+                ? await WriteLocalAsync(binding.SecretsTarget, currentValues, [.. values, .. secrets], always: true, ct)
+                : await WriteLocalAsync(binding.ValuesTarget, currentValues, values, always: true, ct)
+                    ?? await WriteLocalAsync(binding.SecretsTarget, currentSecrets, secrets, always: true, ct);
+            if (failure is not null)
+            {
+                return Blocked(env, PullBlockReason.TargetNotPatchable, failure);
+            }
         }
 
         await state.SaveSnapshotAsync(binding.RepoPath, env.DisplayName, new ConfigState(items), ct);
@@ -165,9 +175,33 @@ public sealed class SyncService(
     public async Task<RemoteConfig> ReadRemoteConfigAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
     {
         var (raw, warnings) = await ReadEntriesAsync(env, binding.Service, ct);
+        return ToRemoteConfig(env, raw, warnings);
+    }
+
+    /// <summary>See <see cref="ISyncService.InspectAsync(ProjectBinding, ConfigEnvironment, RemoteConfig, CancellationToken)"/>.</summary>
+    public async Task<SyncInspection> InspectAsync(ProjectBinding binding, ConfigEnvironment env, RemoteConfig prefetched, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(prefetched);
+        var read = await ToRemoteReadAsync(binding, env, [.. prefetched.Entries, .. prefetched.Shadowed], prefetched.Warnings, ct);
+        var diff = await DiffFromAsync(binding, env, read.Base, read.Remote, ct);
+        var summary = await StatusFromAsync(binding, env, read.Base, read.Remote, read.Warnings, ct);
+        return new(prefetched, diff, summary);
+    }
+
+    private static RemoteConfig ToRemoteConfig(ConfigEnvironment env, IReadOnlyList<ConfigEntry> raw, IReadOnlyList<SyncWarning> warnings)
+    {
         var entries = ScopeMerger.Merge(raw);
         var overridden = entries.Where(e => e.Scope == ConfigScope.Service).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
         return new(env, entries, [.. raw.Where(e => e.Scope == ConfigScope.Global && overridden.Contains(e.Key)).OrderBy(e => e.Key, StringComparer.Ordinal)]) { Warnings = warnings };
+    }
+
+    /// <summary>ADR 0019: one App Configuration read and one Key Vault pass; <see cref="ReadRemoteConfigAsync"/>, <see cref="DiffAsync"/> and <see cref="StatusAsync"/> share it.</summary>
+    public async Task<SyncInspection> InspectAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
+    {
+        var read = await ReadRemoteAsync(binding, env, ct);
+        var diff = await DiffFromAsync(binding, env, read.Base, read.Remote, ct);
+        var summary = await StatusFromAsync(binding, env, read.Base, read.Remote, read.Warnings, ct);
+        return new(ToRemoteConfig(env, read.Raw, read.Warnings), diff, summary);
     }
 
     /// <summary>
@@ -194,7 +228,7 @@ public sealed class SyncService(
                 $"Pulling protected environment '{env.Name}' into the tracked {binding.ValuesTarget.ResolvedFileName} requires typing its name.");
         }
 
-        if (tracked && await PatchableAsync(binding, ct) is { CanPatch: false } check)
+        if (await UnpatchableAsync(binding, ct) is { } check)
         {
             return Blocked(env, PullBlockReason.TargetNotPatchable, check.Reason ?? $"{binding.ValuesTarget.ResolvedFileName} cannot be patched in place.");
         }
@@ -269,14 +303,14 @@ public sealed class SyncService(
 
             fileWarnings.AddRange(TrackedFile.SecretLike(set));
         }
-        else if (!values.SequenceEqual(local.Values))
+        else if (await WriteLocalAsync(binding.ValuesTarget, local.Values, values, always: false, ct) is { } valuesFailure)
         {
-            await targets.First(t => t.Kind == binding.ValuesTarget.Kind).WriteAsync(binding.ValuesTarget, values, ct);
+            return Blocked(env, PullBlockReason.TargetNotPatchable, valuesFailure);
         }
 
-        if (!shared && !secrets.SequenceEqual(local.Secrets))
+        if (!shared && await WriteLocalAsync(binding.SecretsTarget, local.Secrets, secrets, always: false, ct) is { } secretsFailure)
         {
-            await secretsTarget.WriteAsync(binding.SecretsTarget, secrets, ct);
+            return Blocked(env, PullBlockReason.TargetNotPatchable, secretsFailure);
         }
 
         await state.SaveSnapshotAsync(binding.RepoPath, env.DisplayName, new ConfigState(items), ct);
@@ -335,6 +369,11 @@ public sealed class SyncService(
     public async Task<ConfigDiff> DiffAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
     {
         var (@base, remote, _, _) = await ReadRemoteAsync(binding, env, ct);
+        return await DiffFromAsync(binding, env, @base, remote, ct);
+    }
+
+    private async Task<ConfigDiff> DiffFromAsync(ProjectBinding binding, ConfigEnvironment env, ConfigState @base, ConfigState remote, CancellationToken ct)
+    {
         var active = binding.ActiveEnvironment is { } name ? await state.LoadSnapshotAsync(binding.RepoPath, name, ct) : null;
         var local = await ReadLocalAsync(binding, Known(remote, @base, active), ct);
         var diff = WithoutIgnored(TurnedSecrets(ThreeWayDiff.Compute(@base, LocalState(binding, local).State, remote, fingerprinter), binding, local), binding);
@@ -367,6 +406,16 @@ public sealed class SyncService(
         }
 
         var (@base, remote, _, warnings) = await ReadRemoteAsync(binding, env, ct);
+        return await StatusFromAsync(binding, env, @base, remote, warnings, ct);
+    }
+
+    private async Task<SyncSummary> StatusFromAsync(ProjectBinding binding, ConfigEnvironment env, ConfigState @base, ConfigState remote, IReadOnlyList<SyncWarning> warnings, CancellationToken ct)
+    {
+        if (!string.Equals(binding.ActiveEnvironment, env.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            return new(env.Name, false, 0, 0, [], [], [], 0);
+        }
+
         var local = await ReadLocalAsync(binding, Known(remote, @base), ct);
         var (localState, duplicates) = LocalState(binding, local);
         var full = TurnedSecrets(ThreeWayDiff.Compute(@base, localState, remote, fingerprinter), binding, local);
@@ -654,7 +703,63 @@ public sealed class SyncService(
         }
     }
 
-    private Task<PatchCheck> PatchableAsync(ProjectBinding binding, CancellationToken ct) => PatchTarget(binding).CheckPatchAsync(binding.ValuesTarget, ct);
+    private bool IsPatchable(LocalTargetBinding target) => targets.First(t => t.Kind == target.Kind) is IPatchableLocalTarget;
+
+    /// <summary>
+    /// The first blocked <see cref="IPatchableLocalTarget.CheckPatchAsync"/> of the values and secrets targets (ADR 0019 D1), or
+    /// <c>null</c> when every patchable target can be patched; asked before anything is written.
+    /// </summary>
+    private async Task<PatchCheck?> UnpatchableAsync(ProjectBinding binding, CancellationToken ct)
+    {
+        foreach (var target in new[] { binding.ValuesTarget, binding.SecretsTarget }.Distinct())
+        {
+            if (targets.First(t => t.Kind == target.Kind) is IPatchableLocalTarget patchable
+                && await patchable.CheckPatchAsync(target, ct) is { CanPatch: false } check)
+            {
+                return check;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Brings <paramref name="target"/> from <paramref name="before"/> (what was read) to <paramref name="after"/>. A patchable target
+    /// (ADR 0019) gets a patch of the differing keys only (a missing file is created, nothing is written for an empty patch) and
+    /// returns the patcher's value-free failure (file untouched) instead of throwing; any other target is rewritten
+    /// (<paramref name="always"/>, else only when the values differ).
+    /// </summary>
+    private async Task<string?> WriteLocalAsync(
+        LocalTargetBinding target, IReadOnlyList<LocalValue> before, IReadOnlyList<LocalValue> after, bool always, CancellationToken ct)
+    {
+        var local = targets.First(t => t.Kind == target.Kind);
+        if (local is not IPatchableLocalTarget patchable)
+        {
+            if (always || !after.SequenceEqual(before))
+            {
+                await local.WriteAsync(target, after, ct);
+            }
+
+            return null;
+        }
+
+        var afterKeys = after.Select(v => v.Key).ToHashSet(StringComparer.Ordinal);
+        var patch = TrackedFile.Patch(before, after, before.Select(v => v.Key).Where(k => !afterKeys.Contains(k)));
+        if (TrackedFile.IsEmpty(patch))
+        {
+            return null;
+        }
+
+        try
+        {
+            await patchable.PatchAsync(target, patch, ct);
+            return null;
+        }
+        catch (InvalidOperationException e)
+        {
+            return e.Message;
+        }
+    }
 
     /// <summary>
     /// Keys a tracked file manages (ADR 0017 D3: known to the remote or a snapshot) and keys whose file value is ignored as a Key Vault
@@ -884,6 +989,11 @@ public sealed class SyncService(
     private async Task<(ConfigState Base, ConfigState Remote, IReadOnlyList<ConfigEntry> Raw, IReadOnlyList<SyncWarning> Warnings)> ReadRemoteAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
     {
         var (raw, warnings) = await ReadEntriesAsync(env, binding.Service, ct);
+        return await ToRemoteReadAsync(binding, env, raw, warnings, ct);
+    }
+
+    private async Task<(ConfigState Base, ConfigState Remote, IReadOnlyList<ConfigEntry> Raw, IReadOnlyList<SyncWarning> Warnings)> ToRemoteReadAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyList<ConfigEntry> raw, IReadOnlyList<SyncWarning> warnings, CancellationToken ct)
+    {
         var items = new Dictionary<string, StateItem>(StringComparer.Ordinal);
         foreach (var entry in ScopeMerger.Merge(raw))
         {

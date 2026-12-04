@@ -65,7 +65,7 @@ public sealed class RemoteBindingFlow(
                         session.SetRemote(null);
                     }
 
-                    session.Invalidate();
+                    session.Invalidate(InvalidationCause.Binding);
                 }
 
                 await notifications.ToastAsync(done, ToastIntent.Success);

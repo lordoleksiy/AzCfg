@@ -61,14 +61,21 @@ internal sealed class LocalValuesService(LocalTargetAccess access) : ILocalValue
     /// <summary>Values file first, secrets file last (the same single file when the targets are shared).</summary>
     private async Task<List<TargetFile>> ReadAsync(ProjectBinding binding, CancellationToken ct)
     {
-        var values = await access.For(binding.ValuesTarget).ReadAsync(binding.ValuesTarget, ct);
-        List<TargetFile> files = [new(binding.ValuesTarget, [.. values])];
+        List<TargetFile> files = [await ReadFileAsync(binding.ValuesTarget, ct)];
         if (binding.ValuesTarget != binding.SecretsTarget)
         {
-            files.Add(new(binding.SecretsTarget, [.. await access.For(binding.SecretsTarget).ReadAsync(binding.SecretsTarget, ct)]));
+            files.Add(await ReadFileAsync(binding.SecretsTarget, ct));
         }
 
         return files;
+    }
+
+    /// <summary>The stamp azcfg knows (the view's, else a fresh one) is taken before the content is read, so a change in between is caught at write time.</summary>
+    private async Task<TargetFile> ReadFileAsync(LocalTargetBinding target, CancellationToken ct)
+    {
+        var expected = await access.ExpectedStampAsync(target, ct);
+        var values = await access.For(target).ReadAsync(target, ct);
+        return new(target, [.. values]) { Stamp = expected };
     }
 
     /// <summary>
@@ -79,6 +86,11 @@ internal sealed class LocalValuesService(LocalTargetAccess access) : ILocalValue
     {
         foreach (var file in files.Where(f => access.For(f.Target) is IPatchableLocalTarget))
         {
+            if (file.Stamp is { } expected && await access.CurrentStampAsync(file.Target, ct) is { } current && current.Hash != expected.Hash)
+            {
+                throw new LocalFileChangedException(expected.FileName);
+            }
+
             var check = await ((IPatchableLocalTarget)access.For(file.Target)).CheckPatchAsync(file.Target, ct);
             if (!check.CanPatch)
             {
@@ -92,6 +104,7 @@ internal sealed class LocalValuesService(LocalTargetAccess access) : ILocalValue
             if (target is IPatchableLocalTarget patchable)
             {
                 await patchable.PatchAsync(file.Target, file.Patch(), ct);
+                await access.RecordWrittenAsync(file.Target, ct);
             }
             else
             {
@@ -104,8 +117,13 @@ internal sealed class LocalValuesService(LocalTargetAccess access) : ILocalValue
     {
         private readonly IReadOnlyList<LocalValue> _original = [.. Values];
 
+        public LocalFileStamp? Stamp { get; init; }
+
         public LocalPatch Patch() => new(
             [.. Values.Where(v => !_original.Contains(v))],
-            [.. _original.Select(o => o.Key).Where(k => !Values.Exists(v => v.Key == k))]);
+            [.. _original.Select(o => o.Key).Where(k => !Values.Exists(v => v.Key == k))])
+        {
+            ExpectedStamp = Stamp,
+        };
     }
 }

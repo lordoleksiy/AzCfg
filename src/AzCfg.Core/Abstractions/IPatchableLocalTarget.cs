@@ -19,4 +19,7 @@ public interface IPatchableLocalTarget : ILocalTarget
     /// Throws <see cref="InvalidOperationException"/> (file untouched) when the file cannot be patched.
     /// </summary>
     Task PatchAsync(LocalTargetBinding target, LocalPatch patch, CancellationToken ct);
+
+    /// <summary>The current stamp of the target's file (ADR 0019); <see cref="LocalFileStamp.Hash"/> is <c>null</c> for a missing file.</summary>
+    Task<LocalFileStamp> StampAsync(LocalTargetBinding target, CancellationToken ct);
 }
