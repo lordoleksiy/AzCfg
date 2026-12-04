@@ -202,7 +202,7 @@ public sealed class BrowseLayersTests : BrowseContext
         var cut = RenderBrowse(session);
         cut.WaitForAssertion(() => Assert.Equal(["Development"], LayersService.Calls));
 
-        cut.InvokeAsync(session.Invalidate);
+        cut.InvokeAsync(() => session.Invalidate(InvalidationCause.Refresh));
         cut.WaitForAssertion(() => Assert.Equal(2, LayersService.Calls.Count));
         var fresh = session.Layers;
         cut.InvokeAsync(() => first.SetResult(new ConfigLayers("Development", [], [])));

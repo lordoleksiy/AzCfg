@@ -55,28 +55,28 @@ public sealed class ProjectTabTests : BrowseContext
     }
 
     [Fact]
-    public void Render_ActiveEnvironment_ShowsTheSummaryFromStatusAsync_AndPendingCountOnSync()
+    public void Render_ActiveEnvironment_ShowsTheSummaryOfTheLoadedView_AndPendingCountOnSync()
     {
-        Sync.Summary = new SyncSummary("dev", true, 2, 1, ["Db:Host"], [], [], 0);
+        Config.Summary = new SyncSummary("dev", true, 2, 1, ["Db:Host"], [], [], 0);
         var cut = Open(Seed(Rows()));
         cut.WaitForAssertion(() => Assert.Contains("⇡ 2", cut.Find(".az-project-summary").TextContent));
         var summary = cut.Find(".az-project-summary").TextContent;
         Assert.Contains("⇣ 1", summary);
         Assert.Contains("! 1", summary);
         Assert.Equal("Sync (4)", cut.FindAll(".az-project-mode")[2].TextContent.Trim());
-        Assert.Equal(1, Sync.StatusCalls);
+        Assert.Equal(0, Sync.StatusCalls);
     }
 
     [Fact]
-    public void Invalidate_ReloadsTheHeaderSummary()
+    public void Invalidate_TakesTheHeaderSummaryFromTheReloadedView()
     {
-        Sync.Summary = new SyncSummary("dev", true, 2, 1, ["Db:Host"], [], [], 0);
+        Config.Summary = new SyncSummary("dev", true, 2, 1, ["Db:Host"], [], [], 0);
         var session = Seed(Rows());
         var cut = Open(session);
         cut.WaitForAssertion(() => Assert.Contains("⇡ 2", cut.Find(".az-project-summary").TextContent));
 
-        Sync.Summary = new SyncSummary("dev", true, 0, 1, [], [], [], 0);
-        session.Invalidate();
+        Config.Summary = new SyncSummary("dev", true, 0, 1, [], [], [], 0);
+        session.Invalidate(InvalidationCause.Refresh);
         cut.WaitForAssertion(() =>
         {
             var text = cut.Find(".az-project-summary").TextContent;
@@ -84,7 +84,7 @@ public sealed class ProjectTabTests : BrowseContext
             Assert.Contains("⇣ 1", text);
             Assert.DoesNotContain("! 1", text);
         });
-        Assert.Equal(2, Sync.StatusCalls);
+        Assert.Equal(0, Sync.StatusCalls);
     }
 
     [Fact]

@@ -66,7 +66,7 @@ public sealed class BrowseViewTests : BrowseContext
     {
         var session = Seed(Rows());
         RenderBrowse(session);
-        session.Invalidate();
+        session.Invalidate(InvalidationCause.Refresh);
         Services.GetRequiredService<ProjectSessions>().GetOrCreate(ProjectId);
         Assert.Equal(["dev", "dev"], Config.Loads);
         Assert.NotNull(session.View);

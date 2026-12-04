@@ -256,7 +256,7 @@ public sealed class CompareViewTests : UiTestContext
     public void Invalidate_AfterAWrite_ReloadsTheComparison()
     {
         var cut = RenderView();
-        cut.InvokeAsync(_session.Invalidate);
+        cut.InvokeAsync(() => _session.Invalidate(InvalidationCause.Refresh));
         cut.WaitForAssertion(() => Assert.Equal(2, _compare.Calls.Count));
         Assert.NotNull(_session.Comparison);
     }

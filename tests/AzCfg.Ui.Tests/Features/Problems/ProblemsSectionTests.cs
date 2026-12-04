@@ -136,7 +136,7 @@ public sealed class ProblemsSectionTests : ProblemsContext
 
         cut.InvokeAsync(() =>
         {
-            session.Invalidate();
+            session.Invalidate(InvalidationCause.Refresh);
             session.SetView(View());
         });
 

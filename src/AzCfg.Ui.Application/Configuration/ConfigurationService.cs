@@ -13,11 +13,18 @@ namespace AzCfg.Ui.Application.Configuration;
 /// </summary>
 internal sealed class ConfigurationService(ISyncService sync, LocalTargetAccess local, TimeProvider time) : IConfigurationService
 {
-    public async Task<ConfigurationView> LoadAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
+    public Task<ConfigurationView> LoadAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) =>
+        LoadAsync(binding, env, null, ct);
+
+    public async Task<ConfigurationView> LoadAsync(ProjectBinding binding, ConfigEnvironment env, RemoteSnapshot? reuse, CancellationToken ct)
     {
         var active = env.Remote is null && string.Equals(binding.ActiveEnvironment, env.Name, StringComparison.OrdinalIgnoreCase);
-        var remote = await sync.ReadRemoteConfigAsync(binding, env, ct);
-        var diff = active ? (await sync.DiffAsync(binding, env, ct)).Items.ToDictionary(i => i.Key, StringComparer.Ordinal) : [];
+        var snapshot = reuse is not null && string.Equals(reuse.Config.Environment.DisplayName, env.DisplayName, StringComparison.OrdinalIgnoreCase)
+            && (reuse.Diff is not null) == active
+            ? reuse
+            : await ReadSnapshotAsync(binding, env, active, ct);
+        var remote = snapshot.Config;
+        var diff = snapshot.Diff is { } d ? d.Items.ToDictionary(i => i.Key, StringComparer.Ordinal) : [];
         var locals = active ? LocalTargetAccess.ByKey(await local.ReadAllAsync(binding, ct)) : [];
         var entries = remote.Entries.ToDictionary(e => e.Key, StringComparer.Ordinal);
         var shadowed = remote.Shadowed.ToDictionary(e => e.Key, StringComparer.Ordinal);
@@ -26,7 +33,18 @@ internal sealed class ConfigurationService(ISyncService sync, LocalTargetAccess 
             .Order(StringComparer.Ordinal)
             .Select(key => Row(binding, key, diff.GetValueOrDefault(key), entries.GetValueOrDefault(key), shadowed.GetValueOrDefault(key), locals.GetValueOrDefault(key)))
             .ToList();
-        return new(binding, env, !active, rows, remote.Warnings, time.GetUtcNow());
+        return new(binding, env, !active, rows, remote.Warnings, time.GetUtcNow()) { Snapshot = snapshot };
+    }
+
+    private async Task<RemoteSnapshot> ReadSnapshotAsync(ProjectBinding binding, ConfigEnvironment env, bool active, CancellationToken ct)
+    {
+        if (!active)
+        {
+            return new(await sync.ReadRemoteConfigAsync(binding, env, ct), null, null);
+        }
+
+        var inspection = await sync.InspectAsync(binding, env, ct);
+        return new(inspection.Remote, inspection.Diff, inspection.Summary);
     }
 
     public string ToJson(ConfigurationView view, ConfigSide side) => side switch

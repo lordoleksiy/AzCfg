@@ -9,6 +9,9 @@ internal sealed class FakeConfigurationService : IConfigurationService
 {
     public List<string> Loads { get; } = [];
 
+    /// <summary>Per load: whether a remote snapshot to reuse was passed (a reload after a local write).</summary>
+    public List<bool> Reused { get; } = [];
+
     public IReadOnlyList<ConfigRow> Rows { get; set; } = [];
 
     public IReadOnlyList<Core.Sync.SyncWarning> Warnings { get; set; } = [];
@@ -17,12 +20,18 @@ internal sealed class FakeConfigurationService : IConfigurationService
 
     public string LocalJson { get; set; } = "{}";
 
+    /// <summary>The sync summary that comes with a loaded view of the active environment (ADR 0019); none = no snapshot.</summary>
+    public Core.Sync.SyncSummary? Summary { get; set; }
+
     public TaskCompletionSource? Gate { get; set; }
 
     public Exception? Failure { get; set; }
 
-    public async Task<ConfigurationView> LoadAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
+    public Task<ConfigurationView> LoadAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) => LoadAsync(binding, env, null, ct);
+
+    public async Task<ConfigurationView> LoadAsync(ProjectBinding binding, ConfigEnvironment env, RemoteSnapshot? reuse, CancellationToken ct)
     {
+        Reused.Add(reuse is not null);
         Loads.Add(env.DisplayName);
         if (Gate is { } gate)
         {
@@ -34,7 +43,11 @@ internal sealed class FakeConfigurationService : IConfigurationService
             throw failure;
         }
 
-        return new ConfigurationView(binding, env, env.Remote is not null || !EnvironmentRules.IsActive(binding, env), Rows, Warnings, DateTimeOffset.UnixEpoch.AddSeconds(Loads.Count));
+        var remoteOnly = env.Remote is not null || !EnvironmentRules.IsActive(binding, env);
+        return new ConfigurationView(binding, env, remoteOnly, Rows, Warnings, DateTimeOffset.UnixEpoch.AddSeconds(Loads.Count))
+        {
+            Snapshot = remoteOnly || Summary is null ? null : new RemoteSnapshot(new Core.Sync.RemoteConfig(env, [], []), null, Summary),
+        };
     }
 
     public string ToJson(ConfigurationView view, ConfigSide side) => side == ConfigSide.Remote ? RemoteJson : LocalJson;

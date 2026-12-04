@@ -155,13 +155,19 @@ public sealed class BrowseEditor(
     private async Task<bool> WriteLocalAsync(ProjectSession session, string title, Func<CancellationToken, Task> work)
     {
         var result = await runner.RunAsync(title, OperationKind.Write, work, CancellationToken.None);
+        if (result is OperationResult<bool>.Failed { Kind: OperationErrorKind.LocalFileChanged } changed)
+        {
+            session.SetExternalChange(changed.Message);
+            return false;
+        }
+
         if (result is OperationResult<bool>.Failed failed)
         {
             await notifications.ToastAsync($"{title} failed: {failed.Message}", ToastIntent.Error);
             return false;
         }
 
-        session.Invalidate();
+        session.Invalidate(InvalidationCause.LocalWrite);
         return result is OperationResult<bool>.Success;
     }
 
@@ -172,7 +178,7 @@ public sealed class BrowseEditor(
         {
             case OperationResult<ProjectBinding>.Success success:
                 workspace.UpdateBinding(session.ProjectId, success.Value);
-                session.Invalidate();
+                session.Invalidate(InvalidationCause.Binding);
                 return true;
             case OperationResult<ProjectBinding>.Failed failed:
                 await notifications.ToastAsync($"{title} failed: {failed.Message}", ToastIntent.Error);

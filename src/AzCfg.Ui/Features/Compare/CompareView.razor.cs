@@ -86,6 +86,7 @@ public sealed partial class CompareView : IDisposable
 
         _loading = sides;
         _error = null;
+        var version = Session.ComparisonVersion;
         StateHasChanged();
         var result = await Runner.RunAsync($"Compare {CompareSides.Name(sides.Left)} ↔ {CompareSides.Name(sides.Right)}", OperationKind.Read,
             ct => CompareService.CompareAsync(binding, sides.Left, sides.Right, ct), _cts.Token);
@@ -98,7 +99,13 @@ public sealed partial class CompareView : IDisposable
         switch (result)
         {
             case OperationResult<ComparisonView>.Success success:
-                Session.SetComparison(sides.Left, sides.Right, success.Value);
+                if (!Session.TrySetComparison(sides.Left, sides.Right, success.Value, version))
+                {
+                    _loading = null;
+                    await LoadIfNeededAsync();
+                    return;
+                }
+
                 break;
             case OperationResult<ComparisonView>.Failed failed:
                 _error = failed;

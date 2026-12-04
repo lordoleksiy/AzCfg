@@ -184,8 +184,17 @@ public sealed partial class BrowseView : IDisposable
         _error = null;
         _layersFailedFor = null;
         _layersError = null;
-        Session.Invalidate();
+        Session.Invalidate(InvalidationCause.Refresh);
         await Task.CompletedTask;
+    }
+
+    /// <summary>The "File changed outside azcfg" bar: re-reads the local files (and records their new stamps); drafts are untouched.</summary>
+    private Task ReloadLocalAsync()
+    {
+        _failedFor = null;
+        _error = null;
+        Session.Invalidate(InvalidationCause.LocalWrite);
+        return Task.CompletedTask;
     }
 
     private async Task LoadIfNeededAsync()
@@ -200,7 +209,9 @@ public sealed partial class BrowseView : IDisposable
         _loadingFor = loadEnv.DisplayName;
         _error = null;
         StateHasChanged();
-        var result = await Runner.RunAsync($"Load {loadEnv.DisplayName}", OperationKind.Read, ct => Config.LoadAsync(binding, loadEnv, ct), _cts.Token);
+        var version = Session.ViewVersion;
+        var reuse = Session.Remote;
+        var result = await Runner.RunAsync($"Load {loadEnv.DisplayName}", OperationKind.Read, ct => Config.LoadAsync(binding, loadEnv, reuse, ct), _cts.Token);
         _loadingFor = null;
         if (_disposed)
         {
@@ -210,7 +221,12 @@ public sealed partial class BrowseView : IDisposable
         switch (result)
         {
             case OperationResult<ConfigurationView>.Success success when string.Equals(Environment is { } current ? LoadEnvironment(binding, current).DisplayName : null, success.Value.Environment.DisplayName, StringComparison.OrdinalIgnoreCase):
-                Session.SetView(success.Value);
+                if (!Session.TrySetView(success.Value, version))
+                {
+                    // Invalidated while loading: the result is stale, read again from the current state.
+                    await LoadIfNeededAsync();
+                }
+
                 break;
             case OperationResult<ConfigurationView>.Success:
                 await LoadIfNeededAsync();
@@ -233,6 +249,7 @@ public sealed partial class BrowseView : IDisposable
     {
         var runtime = Session.RuntimeEnvironment;
         var request = (runtime, Session.LayersVersion);
+        var version = request.LayersVersion;
         if (Session.Layers is not null || Binding is not { } binding || _layersLoading == request
             || string.Equals(_layersFailedFor, runtime, StringComparison.OrdinalIgnoreCase))
         {
@@ -276,7 +293,7 @@ public sealed partial class BrowseView : IDisposable
         }
         else if (layers is not null)
         {
-            Session.SetLayers(layers);
+            Session.TrySetLayers(layers, version);
         }
 
         StateHasChanged();

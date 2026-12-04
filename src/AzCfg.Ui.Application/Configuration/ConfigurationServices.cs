@@ -9,6 +9,7 @@ public static class ConfigurationServices
     {
         services.TryAddSingleton(TimeProvider.System);
         return services
+            .AddSingleton<LocalStampStore>()
             .AddSingleton<LocalTargetAccess>()
             .AddSingleton<IConfigurationService, ConfigurationService>()
             .AddSingleton<ICompareService, CompareService>()
