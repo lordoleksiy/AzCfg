@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AzCfg.Core.Abstractions;
@@ -11,11 +12,11 @@ namespace AzCfg.Infrastructure.Local;
 /// <c>.csproj</c>, offered only for <see cref="ProjectInfo.IsAzureFunctions"/> projects (ADR 0006).
 /// <see cref="LocalFileFormat.FlatDictionary"/>: only the <c>Values</c> section is read and written, keys keep their
 /// <c>A:B</c> path as-is; other sections (<c>IsEncrypted</c>, <c>Host</c>, <c>ConnectionStrings</c>) are kept as they were,
-/// and a missing file is created as <c>{ "IsEncrypted": false, "Values": {} }</c>. No <c>//@global</c> markers are
+/// a missing file is created as <c>{ "IsEncrypted": false, "Values": {} }</c> plus the values, and an existing one is edited only by <see cref="PatchAsync"/> (ADR 0019). No <c>//@global</c> markers are
 /// written or read (Functions Core Tools acceptance of comments is not verified), so every value has
 /// <see cref="ConfigScope.Service"/>. Secret safety is the same as <see cref="AppSettingsLocalTarget"/>.
 /// </summary>
-public sealed class LocalSettingsTarget : ILocalTarget
+public sealed class LocalSettingsTarget : IPatchableLocalTarget
 {
     private const string FileName = "local.settings.json";
     private const string ValuesSection = "Values";
@@ -51,31 +52,58 @@ public sealed class LocalSettingsTarget : ILocalTarget
             : [];
     }
 
+    /// <summary>Creates a missing file; an existing one is changed only by <see cref="PatchAsync"/> (ADR 0019), so this throws <see cref="InvalidOperationException"/> for it.</summary>
     public async Task WriteAsync(LocalTargetBinding target, IReadOnlyList<LocalValue> values, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(values);
 
         var path = GetFilePath(target);
-        var root = File.Exists(path)
-            ? JsonNode.Parse(await File.ReadAllTextAsync(path, ct), documentOptions: ReadOptions)!.AsObject()
-            : new JsonObject { ["IsEncrypted"] = false };
+        if (File.Exists(path))
+        {
+            throw new InvalidOperationException($"{FileName} exists; it is patched in place, never rewritten.");
+        }
 
+        await PatchableJsonFile.CreateAsync(path, Create(values), ct);
+    }
+
+    public Task<PatchCheck> CheckPatchAsync(LocalTargetBinding target, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+
+        return PatchableJsonFile.CheckAsync(GetFilePath(target), ValuesSection, ct);
+    }
+
+    public Task<LocalFileStamp> StampAsync(LocalTargetBinding target, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+
+        return LocalFileStamps.ReadAsync(GetFilePath(target), ct);
+    }
+
+    /// <summary>
+    /// Sets and removes keys of <c>Values</c> in place (<see cref="JsonPatcher"/> with the <c>Values</c> section): every other
+    /// section and every other byte of the file stays as it was; no <c>//@global</c> marker is written. A missing file is created.
+    /// </summary>
+    public Task PatchAsync(LocalTargetBinding target, LocalPatch patch, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(patch);
+
+        var path = GetFilePath(target);
+        return PatchableJsonFile.PatchAsync(path, path, () => path, patch, ValuesSection, Create, ct);
+    }
+
+    private static byte[] Create(IReadOnlyList<LocalValue> values)
+    {
         var section = new JsonObject();
         foreach (var value in values.OrderBy(v => v.Key, StringComparer.Ordinal))
         {
             section.Add(value.Key, value.Value);
         }
 
-        root[ValuesSection] = section;
-
-        var directory = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        await File.WriteAllTextAsync(path, root.ToJsonString(WriteOptions), ct);
+        var root = new JsonObject { ["IsEncrypted"] = false, [ValuesSection] = section };
+        return Encoding.UTF8.GetBytes(root.ToJsonString(WriteOptions));
     }
 
     public Task EnsureGitIgnoredAsync(LocalTargetBinding target, CancellationToken ct)

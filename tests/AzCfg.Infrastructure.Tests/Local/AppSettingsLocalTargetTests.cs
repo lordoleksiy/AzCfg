@@ -106,7 +106,7 @@ public sealed class AppSettingsLocalTargetTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_root, "appsettings.Local.json"), "{}");
 
-        await _target.WriteAsync(Binding(), [new LocalValue("A", "1")], CancellationToken.None);
+        await _target.PatchAsync(Binding(), new LocalPatch([new LocalValue("A", "1")], []), CancellationToken.None);
 
         Assert.Equal(["appsettings.Local.json"], Directory.GetFiles(_root, "*.json").Select(Path.GetFileName));
     }
@@ -198,15 +198,15 @@ public sealed class AppSettingsLocalTargetTests : IDisposable
     }
 
     [Fact]
-    public async Task WriteAsync_CalledTwice_FullyOverwritesPreviousContent()
+    public async Task WriteAsync_ExistingFile_ThrowsAndLeavesItUntouched()
     {
         var binding = Binding();
         await _target.WriteAsync(binding, [new LocalValue("Old", "1")], CancellationToken.None);
+        var before = await File.ReadAllBytesAsync(FilePath());
 
-        await _target.WriteAsync(binding, [new LocalValue("New", "2")], CancellationToken.None);
-        var read = await _target.ReadAsync(binding, CancellationToken.None);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _target.WriteAsync(binding, [new LocalValue("New", "2")], CancellationToken.None));
 
-        Assert.Equal([new LocalValue("New", "2")], read);
+        Assert.Equal(before, await File.ReadAllBytesAsync(FilePath()));
     }
 
     [Fact]

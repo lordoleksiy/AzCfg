@@ -363,7 +363,7 @@ public sealed class JsonPatcherTests
     [InlineData("""{ "A": """, "not valid JSON")]
     [InlineData("""[ "canary-value" ]""", "root is not a JSON object")]
     [InlineData("""{ "A": { "B": "canary-value", "b": "2" } }""", "'A:b' appears more than once")]
-    [InlineData("""{ "A:B": "canary-value" }""", "'A:B' contains ':'")]
+    [InlineData("""{ "A:B": "canary-value", "A": { "b": "2" } }""", "'A:b' appears more than once")]
     [InlineData("", "not valid JSON")]
     public void Check_UnpatchableFile_IsBlockedWithValueFreeReason(string json, string reason)
     {

@@ -75,14 +75,17 @@ public sealed class UserSecretsTargetTests : IDisposable
     }
 
     [Fact]
-    public async Task WriteAsync_CalledTwice_FullyOverwritesPreviousContent()
+    public async Task WriteAsync_ExistingFile_Throws_AndPatchAsyncChangesOnlyTheNamedKeys()
     {
         var binding = Binding(WithId());
-        await _target.WriteAsync(binding, [new LocalValue("Old", "1")], CancellationToken.None);
+        await _target.WriteAsync(binding, [new LocalValue("Old", "1"), new LocalValue("Keep", "k")], CancellationToken.None);
 
-        await _target.WriteAsync(binding, [new LocalValue("New", "2")], CancellationToken.None);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _target.WriteAsync(binding, [new LocalValue("New", "2")], CancellationToken.None));
+        await _target.PatchAsync(binding, new LocalPatch([new LocalValue("New", "2")], ["Old"]), CancellationToken.None);
 
-        Assert.Equal([new LocalValue("New", "2")], await _target.ReadAsync(binding, CancellationToken.None));
+        Assert.Equal(
+            [new LocalValue("Keep", "k"), new LocalValue("New", "2")],
+            (await _target.ReadAsync(binding, CancellationToken.None)).OrderBy(v => v.Key, StringComparer.Ordinal));
     }
 
     [Theory]

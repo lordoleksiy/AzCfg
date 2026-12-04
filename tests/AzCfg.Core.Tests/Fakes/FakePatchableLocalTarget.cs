@@ -5,13 +5,19 @@ using AzCfg.Core.UseCases;
 namespace AzCfg.Core.Tests.Fakes;
 
 /// <summary>
-/// In-memory <see cref="IPatchableLocalTarget"/> (ADR 0017 D4) for an <see cref="LocalTargetKind.AppSettings"/> file: never safe
-/// for secrets; <see cref="Contents"/> is the file (unmanaged keys included); a patch sets/removes only the keys it names.
-/// <see cref="BlockReason"/> makes the file unpatchable. <see cref="WriteAsync"/> throws, as the real target does.
+/// In-memory <see cref="IPatchableLocalTarget"/> (ADR 0017 D4, ADR 0019): by default an <see cref="LocalTargetKind.AppSettings"/> file
+/// that is never safe for secrets; another <paramref name="kind"/> (a JSON secrets or values file) is safe for secrets when
+/// <paramref name="isSafeForSecrets"/>. <see cref="Contents"/> is the file (unmanaged keys included); a patch sets/removes only
+/// the keys it names and honours <see cref="LocalPatch.ExpectedStamp"/> (the stamp is a hash of <see cref="Contents"/>, none when empty).
+/// <see cref="BlockReason"/> makes the file unpatchable. <see cref="WriteAsync"/> throws for an existing file, as the real targets do
+/// (and always for AppSettings).
 /// </summary>
-internal sealed class FakePatchableLocalTarget(bool canHandle = true) : IPatchableLocalTarget
+internal sealed class FakePatchableLocalTarget(bool canHandle = true, LocalTargetKind kind = LocalTargetKind.AppSettings, bool isSafeForSecrets = false) : IPatchableLocalTarget
 {
-    public LocalTargetKind Kind => LocalTargetKind.AppSettings;
+    public LocalTargetKind Kind => kind;
+
+    /// <summary>Files created by <see cref="WriteAsync"/> (a missing file only).</summary>
+    public List<(LocalTargetBinding Target, IReadOnlyList<LocalValue> Values)> Writes { get; } = [];
 
     public List<LocalValue> Contents { get; set; } = [];
 
@@ -28,7 +34,7 @@ internal sealed class FakePatchableLocalTarget(bool canHandle = true) : IPatchab
     public bool CanHandle(ProjectInfo project) => canHandle;
 
     public Task<LocalTargetOption> InspectAsync(LocalTargetBinding target, CancellationToken ct) =>
-        Task.FromResult(new LocalTargetOption(target, true, false));
+        Task.FromResult(new LocalTargetOption(target, Contents.Count > 0, isSafeForSecrets));
 
     public List<LocalTargetBinding> EnsureGitIgnoredCalls { get; } = [];
 
@@ -41,10 +47,27 @@ internal sealed class FakePatchableLocalTarget(bool canHandle = true) : IPatchab
     public Task<IReadOnlyList<LocalValue>> ReadAsync(LocalTargetBinding target, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<LocalValue>>([.. Contents]);
 
-    public Task WriteAsync(LocalTargetBinding target, IReadOnlyList<LocalValue> values, CancellationToken ct) =>
-        throw new NotSupportedException("A tracked appsettings file is patched, never rewritten.");
+    public Task WriteAsync(LocalTargetBinding target, IReadOnlyList<LocalValue> values, CancellationToken ct)
+    {
+        if (Kind == LocalTargetKind.AppSettings)
+        {
+            throw new NotSupportedException("A tracked appsettings file is patched, never rewritten.");
+        }
 
-    public Task<LocalFileStamp> StampAsync(LocalTargetBinding target, CancellationToken ct) => Task.FromResult(new LocalFileStamp(target.ResolvedFileName, null));
+        if (Contents.Count > 0)
+        {
+            throw new InvalidOperationException($"{target.ResolvedFileName} exists; it is patched in place, never rewritten.");
+        }
+
+        Writes.Add((target, values));
+        Contents = [.. values];
+        return Task.CompletedTask;
+    }
+
+    public Task<LocalFileStamp> StampAsync(LocalTargetBinding target, CancellationToken ct) => Task.FromResult(Stamp(target));
+
+    private LocalFileStamp Stamp(LocalTargetBinding target) =>
+        new(target.ResolvedFileName, Contents.Count == 0 ? null : string.Join('|', Contents.Select(v => $"{v.Key}={v.Value}/{v.Scope}")));
 
     public Task<PatchCheck> CheckPatchAsync(LocalTargetBinding target, CancellationToken ct) =>
         Task.FromResult(BlockReason is null ? PatchCheck.Ok : PatchCheck.Blocked(BlockReason));
@@ -59,6 +82,11 @@ internal sealed class FakePatchableLocalTarget(bool canHandle = true) : IPatchab
         if (PatchFailure is not null)
         {
             throw new InvalidOperationException(PatchFailure);
+        }
+
+        if (patch.ExpectedStamp is { } expected && expected != Stamp(target))
+        {
+            throw new InvalidOperationException($"{target.ResolvedFileName} changed outside azcfg; reload it before writing.");
         }
 
         Patches.Add((target, patch));
