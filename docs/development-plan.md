@@ -19,7 +19,7 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S5 | 1.1.0 | Secrets on push: new user-secrets keys → Key Vault, references to existing secrets, deleting global keys; local-edit defects D1–D4 | 6, 7, 8, review D1–D4 | done (PR #97) |
 | S6 | 1.2.0 | Foundations: format-preserving patch for every local target, safe writes, one read per view | review §4, §3 | done (release PR, see git) |
 | S7 | 1.3.0 | Key model in Browse, project file set, duplicate values across local files | review §1, §2, owner 1/6/7/8 | done (release PR, see git) |
-| S8 | 1.4.0 | File lens (read-only real files) + Sync as review → apply basket | review §4–§5 | step 0 in review (PR #102) |
+| S8 | 1.4.0 | File lens (read-only real files) + Sync as review → apply basket | review §4–§5 | step 0 done (PR #102); S8a/S8b next |
 | S9 | 1.5.0 | Deletion journal: what was deleted, where, when, the original value; restore locally and/or remotely | owner 2026-12-07 | planned (open questions below) |
 
 **Next action:** S8. (The 1.0.x smoke stays with the owner; each release is smoked by the owner before the next session.
