@@ -1,4 +1,4 @@
-# AzCfg — development plan (0.8.0 → 1.4.0)
+# AzCfg — development plan (0.8.0 → 1.5.0)
 
 The only active plan. Decided with the owner on 2026-12-01 (S1–S4), extended 2026-12-03 (S5) and 2026-12-04 (S6–S8:
 key-centric configuration model + File lens, from the UI architecture review of 2026-12-04).
@@ -19,12 +19,13 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S5 | 1.1.0 | Secrets on push: new user-secrets keys → Key Vault, references to existing secrets, deleting global keys; local-edit defects D1–D4 | 6, 7, 8, review D1–D4 | done (PR #97) |
 | S6 | 1.2.0 | Foundations: format-preserving patch for every local target, safe writes, one read per view | review §4, §3 | done (release PR, see git) |
 | S7 | 1.3.0 | Key model in Browse, project file set, duplicate values across local files | review §1, §2, owner 1/6/7/8 | done (release PR, see git) |
-| S8 | 1.4.0 | File lens (read-only real files) + Sync as review → apply basket | review §4–§5 | not started |
+| S8 | 1.4.0 | File lens (read-only real files) + Sync as review → apply basket | review §4–§5 | step 0 done (PR #102); S8a/S8b next |
+| S9 | 1.5.0 | Deletion journal: what was deleted, where, when, the original value; restore locally and/or remotely | owner 2026-12-07 | planned (open questions below) |
 
 **Next action:** S8. (The 1.0.x smoke stays with the owner; each release is smoked by the owner before the next session.
-When S8 is done and smoked, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
+When S9 is done and smoked, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
 
-**Order and dependencies:** S5 → S6 → S7 → S8, strictly sequential (each builds on the previous release's types); inside a
+**Order and dependencies:** S5 → S6 → S7 → S8 → S9, strictly sequential (each builds on the previous release's types); inside a
 session the agents run in parallel on disjoint files. Four sessions are the minimum: S5 is already planned and owns the
 code D4 lives in; S6 is the base every structural operation and view needs; S7 and S8 are split only because together
 they would need four agents on the same Browse files.
@@ -123,6 +124,8 @@ ADR 0021 "File lens and Sync basket":
   of the project file set. Source: a Core port `ILocalFileText.ReadAsync(file) → LocalFileText(Text, Spans, Stamp)` —
   value spans by key from `JsonSyntaxParser`; the UI receives text in which every value that `LocalSecrecy` marks secret
   is replaced by `"***"` server-side (AD-6 rule 7 — user-secrets, secrets targets, shared `local.settings.json`).
+  Owner 2026-12-07: a masked value can be revealed per key as a developer tool (`ILocalFileText.RevealAsync`, inspector
+  `SecretValue`, 30 s), never by unmasking the whole file.
 - **Basket (decisions 4, 5):** lanes ⇡ Local → active, ✎ Edits → env (the existing draft), ⇣ Active → Local; Migrate stays
   its own two-step view. The basket holds keys only, per lane, in `ProjectSession` (session lifetime, survives mode
   switches and invalidation). Keys enter from the gutter, the Tree and the inspector ("Add to push/pull"); review always
@@ -141,8 +144,66 @@ ADR 0021 "File lens and Sync basket":
 
 ### Done when
 - Security invariant tests: no secret value in the File lens text for user-secrets, a secrets target and a shared
-  `local.settings.json`; comments of the real file visible; the text is never filtered.
+  `local.settings.json`; comments of the real file visible; the text is never filtered; Reveal of one masked key shows
+  only that key's value, outside the Monaco text, and hides it after 30 s.
 - Sync with an empty basket behaves exactly as 1.3.0 (existing tests unchanged); add three keys from the File lens →
   review shows only them + "N more outside" → apply → basket empty; a 412 key stays marked.
 - `dotnet build` + `dotnet test`; `azcfg ui --demo` screens (File lens with gutter, basket review); release PR 1.4.0;
   README / `docs/ui-mvp-plan.md` §2.5, §2.7 updated.
+
+---
+
+## S9. Deletion journal (1.5.0)
+Owner 2026-12-07: deletions are tracked with their context and can be undone, separately for the local and the remote side.
+It is **not** a config source and **not** the Sync basket (ADR 0021 D3): it never feeds sync, Browse or layers; it only
+records what azcfg deleted and restores it on request.
+
+### What exists today (not covered)
+- Push is upsert; deletes only with `--delete`, global deletes explicitly (ADR 0018); a draft can be discarded before apply.
+- Nothing remembers a delete after it is applied: a local key removed by Browse › Remove, a duplicate resolution or a pull,
+  or a remote key removed by `push --delete` / a draft, is gone except for Azure's own history (App Configuration
+  revisions, Key Vault soft-delete).
+
+### Read first
+ADR 0007 (secret safety), 0011 (AD-6, AD-7), 0018 (global deletes), 0019 (patch, stamps), 0020 (file set, duplicates), 0021.
+
+### Step 0 — contract (orchestrator): ADR 0022 "Deletion journal"
+- **Entry** `DeletionEntry(Id, OperationId, At, Key, Side, Origin, Original, Operation)`:
+  - `Side`: `Local` | `Remote` — a local delete and a remote delete are different entries, restored independently; one push
+    that deletes on both sides shares an `OperationId`, so the UI groups them and offers "restore local", "restore remote", "both".
+  - `Origin` (where): local — project, file name, `ProjectFileRole`, section, `//@global` marker; remote — environment,
+    store endpoint, scope (`global`/service), label, Key Vault reference (vault + secret name).
+  - `Original`: a plain value; a secret is **never stored** — only the reference and a fingerprint
+    (`ISecretFingerprinter`), per the security invariants.
+  - `Operation`: Remove local key, Duplicate resolution, Pull, Push `--delete`, Draft apply, Global delete.
+- **Port** `IDeletionJournal` (Core): `AppendAsync`, `ListAsync(projectId)`, `MarkRestoredAsync`. Infrastructure: a JSON
+  file in the user state folder (never in the repo), per project, with retention (proposal: 30 days or 500 entries).
+- **Recording** in Core after a successful write only (a failed or refused write records nothing): `SyncService` push/pull,
+  `DuplicateService`, local edits.
+- **Restore** (`IDeletionService.RestoreAsync(entry, side)`), always as a normal reviewed change:
+  - local: format-preserving patch back into the same file (ADR 0019, stamp check); the key exists with another value → a
+    conflict to choose, never a silent overwrite;
+  - remote App Configuration: set with `If-None-Match: *` (the key must still be absent) else a conflict; protected
+    environments need the typed confirmation (AD-7);
+  - Key Vault: a reference is restored as a reference; a deleted secret is recovered only through Key Vault soft-delete
+    (`RecoverDeletedSecret`) when the vault has it and the user has the role; otherwise the entry says "not restorable";
+  - a local secret (user-secrets, secrets target): its value is not journaled; restorable only from the Key Vault secret it
+    references or was pushed to (pull of that key); otherwise "not restorable".
+
+### Agents
+| Agent | Area | Work |
+| --- | --- | --- |
+| S9a | Core + Infrastructure | journal store, recording in every delete path, restore use case, scenario test (delete → restore local only / remote only) |
+| S9b | UI | "Recently deleted" view (grouped by operation, filter by side/env/file), restore actions with review, inspector "Deleted here" history for a key |
+
+### Open questions for the owner (before step 0)
+1. Local secrets: accept "not restorable unless in Key Vault", or keep their values encrypted per user (OS keychain/DPAPI — a new dependency)?
+2. CLI: add `azcfg deleted` / `azcfg restore <id>` with `--json`, or UI only in 1.5.0?
+3. Retention: 30 days / 500 entries per project?
+4. Record only deletes, or also overwritten values (an "undo" for value changes)?
+
+### Done when
+- Every delete path writes one entry with key, side, origin, time and the original (plain) value; no secret value in the
+  journal file (security invariant test with a canary).
+- Restore local only, remote only and both from one push `--delete`; a conflict when the key came back meanwhile.
+- `dotnet build` + `dotnet test`; `azcfg ui --demo` screen "Recently deleted"; release PR 1.5.0.

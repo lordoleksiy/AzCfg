@@ -10,4 +10,10 @@ public interface ILocalFileText
 {
     /// <summary>The text of <paramref name="file"/>, masked by <c>LocalSecrecy.IsMaskedInText</c> against <paramref name="binding"/>.</summary>
     Task<LocalFileText> ReadAsync(LocalTargetBinding file, ProjectBinding binding, CancellationToken ct);
+
+    /// <summary>
+    /// The value of one masked <paramref name="key"/> of <paramref name="file"/> for the per-key Reveal (ADR 0021 D2), as a
+    /// <see cref="SecretString"/> that is never logged or serialized; <c>null</c> when the file has no such key.
+    /// </summary>
+    Task<SecretString?> RevealAsync(LocalTargetBinding file, string key, CancellationToken ct);
 }

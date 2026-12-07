@@ -36,11 +36,18 @@ they switch modes.
   and not user-secrets); otherwise `Text = null`.
 - `Stamp` is the stamp of the bytes read (ADR 0019 D3), so a later structural operation from the lens can pass it as
   `ExpectedStamp`.
+- **Reveal (developer tool, owner 2026-12-07):** a masked value can be revealed one key at a time, as AD-6 rules 1–2 do for
+  remote secrets: a click on a masked span (or Reveal in the inspector) asks `ILocalFileText.RevealAsync(file, key, ct) →
+  SecretString` for that key only; the value is shown in the inspector's `SecretValue` field, never written into the Monaco
+  model (AD-6 rule 7 stays), and hidden after 30 s, on tab change and on `Dispose`. A `{ "@kv": name }` reference without
+  `"value"` reveals through the existing remote Reveal (`ISecretStore.GetAsync`). No "unmask the whole file" switch.
 - The UI reads it per file and caches it in the view's local cache (dropped by `LocalWrite`, `Binding`, `Refresh`).
 
 ### D3. Sync basket (owner decisions 4, 5)
 - Lanes (`SyncLane`): `Push` (⇡ local → active environment), `Edits` (✎ the existing draft → its environment), `Pull`
   (⇣ active environment → local). Migrate stays its own two-step view, outside the basket.
+- The basket is a **selection for the next sync**, not a trash: it never holds deleted keys or values, and removing a key from
+  it restores nothing. Tracking and restoring deletions is a separate feature (deletion journal, `docs/development-plan.md` §S9).
 - The basket holds **keys only** (no values), per environment (OrdinalIgnoreCase) and lane, keys ordinal (as sync). It
   lives in `ProjectSession` for the session's lifetime: it survives mode switches, environment switches and every
   `Invalidate` cause, like drafts.
@@ -59,7 +66,7 @@ they switch modes.
   (it validates the lane — Push and Pull only for the active environment, AD-8 — adds the keys and shows a toast).
 
 ### D4. Contracts shared by the agents (step 0 PR)
-Core: `ILocalFileText`, `LocalFileText`, `LocalValueSpan`, `LocalSecrecy.IsMaskedInText`.
+Core: `ILocalFileText` (`ReadAsync`, `RevealAsync`), `LocalFileText`, `LocalValueSpan`, `LocalSecrecy.IsMaskedInText`.
 Ui.Application: `SyncLane`, `SyncBasket` (immutable: `Keys`, `Failed`, `Add`, `Remove`, `AfterApply`), `ProjectSession`
 basket members (`BasketFor`, `AddToBasket`, `RemoveFromBasket`, `CompleteBasket`, `LanesOf`, `BasketCount`).
 Ui: `IBasketFlow`, `NoOpBasketFlow` (registered with `TryAdd`). Behaviour is S8a's (port implementation, File lens) and
@@ -69,6 +76,6 @@ S8b's (Sync review), rendering likewise.
 - No CLI or `--json` change; `azcfg` push/pull keep their key filters.
 - New security invariant tests (S8a): no secret value in the lens text for user-secrets, a secrets target and a shared
   `local.settings.json`; comments of the real file visible; the text is never filtered.
-- Open questions decided here (owner may overrule): the lens text of an unparseable secrets file is withheld rather than
-  shown raw; the basket is per environment (a key added for `dev` is not in `stage`'s review); a basket key that no plan
-  changes stays in the basket until the user removes it.
+- Owner confirmed 2026-12-07: the lens text of an unparseable secrets file is withheld rather than shown raw; a basket key that
+  no plan changes stays in the basket until the user removes it; masked values are revealed per key (D2), not per file.
+  The basket is per environment (a key added for `dev` is not in `stage`'s review).
