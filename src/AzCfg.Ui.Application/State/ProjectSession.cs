@@ -7,7 +7,7 @@ namespace AzCfg.Ui.Application.State;
 
 /// <summary>
 /// State of one open project tab (AD-4): selected environment, mode, filter, selection, the cached Browse view and
-/// comparison, and the drafts per environment (OrdinalIgnoreCase). Caches are cleared on environment change and
+/// comparison, the drafts and the Sync baskets (ADR 0021 D3) per environment (OrdinalIgnoreCase). Caches are cleared on environment change and
 /// <see cref="Invalidate"/>; drafts survive both. Layers (ADR 0017 D6): <see cref="RuntimeEnvironment"/> for the inspector's
 /// Layers section, the cached <see cref="Layers"/>, and <see cref="LayerFilter"/> for file rows that are not a bound target.
 /// </summary>
@@ -15,6 +15,7 @@ public sealed class ProjectSession(string projectId)
 {
     private readonly Dictionary<string, RemoteDraft> _drafts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _pending = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Dictionary<SyncLane, SyncBasket>> _baskets = new(StringComparer.OrdinalIgnoreCase);
 
     public string ProjectId { get; } = projectId;
 
@@ -90,6 +91,9 @@ public sealed class ProjectSession(string projectId)
     public IReadOnlyDictionary<string, RemoteDraft> Drafts => _drafts;
 
     public int TotalPending => _pending.Values.Sum();
+
+    /// <summary>Number of keys in every basket of the session (ADR 0021 D3), counted per environment and lane.</summary>
+    public int BasketCount => _baskets.Values.SelectMany(lanes => lanes.Values).Sum(b => b.Keys.Count);
 
     public event Action? Changed;
 
@@ -268,6 +272,46 @@ public sealed class ProjectSession(string projectId)
     public RemoteDraft? DraftFor(string environment) => _drafts.GetValueOrDefault(environment);
 
     public int PendingCount(string environment) => _pending.GetValueOrDefault(environment);
+
+    /// <summary>The basket of <paramref name="environment"/> (OrdinalIgnoreCase) and <paramref name="lane"/>; <see cref="SyncBasket.Empty"/> when none.</summary>
+    public SyncBasket BasketFor(string environment, SyncLane lane) =>
+        _baskets.GetValueOrDefault(environment)?.GetValueOrDefault(lane) ?? SyncBasket.Empty;
+
+    /// <summary>
+    /// Adds keys to a lane's basket (ADR 0021 D3). The basket lives for the session: it survives mode and environment changes and
+    /// every <see cref="Invalidate"/> cause, like drafts.
+    /// </summary>
+    public void AddToBasket(string environment, SyncLane lane, IEnumerable<string> keys) =>
+        Update(() => StoreBasket(environment, lane, BasketFor(environment, lane).Add(keys)));
+
+    /// <summary>Removes keys from a lane's basket; nothing changes on disk or in Azure.</summary>
+    public void RemoveFromBasket(string environment, SyncLane lane, IEnumerable<string> keys) =>
+        Update(() => StoreBasket(environment, lane, BasketFor(environment, lane).Remove(keys)));
+
+    /// <summary>After apply (<see cref="SyncBasket.AfterApply"/>): applied keys leave the basket, failed keys stay marked.</summary>
+    public void CompleteBasket(string environment, SyncLane lane, IEnumerable<string> applied, IEnumerable<string> failed) =>
+        Update(() => StoreBasket(environment, lane, BasketFor(environment, lane).AfterApply(applied, failed)));
+
+    /// <summary>The lanes of <paramref name="environment"/> whose basket holds <paramref name="key"/> (ordinal), in lane order; two or more = the two-lane warning.</summary>
+    public IReadOnlyList<SyncLane> LanesOf(string environment, string key) =>
+        [.. Enum.GetValues<SyncLane>().Where(lane => BasketFor(environment, lane).Keys.Contains(key))];
+
+    private void StoreBasket(string environment, SyncLane lane, SyncBasket basket)
+    {
+        if (!_baskets.TryGetValue(environment, out var lanes))
+        {
+            lanes = [];
+            _baskets[environment] = lanes;
+        }
+
+        if (basket.IsEmpty)
+        {
+            lanes.Remove(lane);
+            return;
+        }
+
+        lanes[lane] = basket;
+    }
 
     /// <summary>
     /// Drops cached view data by <paramref name="cause"/> (ADR 0019): <see cref="InvalidationCause.LocalWrite"/> = view, comparison

@@ -31,6 +31,7 @@ public static class FeatureRegistrations
             .AddProblemsFeature();
         services.TryAddScoped<IActivationFlow, NotAvailableActivationFlow>();
         services.TryAddScoped<IBindingFlow, NotAvailableBindingFlow>();
+        services.TryAddScoped<IBasketFlow, NoOpBasketFlow>();
         return services;
     }
 }
