@@ -21,4 +21,15 @@ public static class LocalSecrecy
 
         return binding.SecretsTarget != binding.ValuesTarget || SecretLikeKey.IsSecretLike(key);
     }
+
+    /// <summary>
+    /// Whether a value is replaced by <c>"***"</c> in a file's text shown to the user (ADR 0021 D2, File lens): <see cref="IsMasked"/>,
+    /// plus every key of a <see cref="LocalTargetKind.UserSecrets"/> file, whatever its role in the binding.
+    /// </summary>
+    public static bool IsMaskedInText(string key, LocalTargetBinding file, ProjectBinding binding)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+
+        return file.Kind == LocalTargetKind.UserSecrets || IsMasked(key, file, binding);
+    }
 }
