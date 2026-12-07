@@ -16,7 +16,7 @@ namespace AzCfg.Infrastructure.Local;
 /// <see cref="CanHandle"/> and <see cref="InspectAsync"/> are left to derived classes, since they differ per target kind
 /// (file location, project applicability, secret safety).
 /// </summary>
-public abstract class JsonFileTarget : IPatchableLocalTarget
+public abstract class JsonFileTarget : IPatchableLocalTarget, ILocalFileLocator
 {
     public abstract LocalTargetKind Kind { get; }
 
@@ -89,6 +89,9 @@ public abstract class JsonFileTarget : IPatchableLocalTarget
 
         return PatchableJsonFile.PatchAsync(GetReadFilePath(target), StampPath(target), () => GetFilePath(target), patch, Section, Create, ct);
     }
+
+    (string? ReadPath, string FileName, string? Section) ILocalFileLocator.Locate(LocalTargetBinding target) =>
+        (GetReadFilePath(target), Path.GetFileName(StampPath(target)), Section);
 
     /// <summary>The object that holds the keys (<c>null</c> = the document root); other parts of the file are never touched.</summary>
     protected virtual string? Section => null;
