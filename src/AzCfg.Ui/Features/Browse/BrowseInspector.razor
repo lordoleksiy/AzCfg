@@ -7,6 +7,7 @@
 @implements IDisposable
 @inject BrowseEditor Editor
 @inject IJSRuntime Js
+@inject AzCfg.Ui.Shared.IBasketFlow Basket
 
 <InspectorPane Title="@(Row?.Key ?? "Browse")" Subtitle="@(Row is null ? null : BrowseRows.StatusText(Row.Status, Row.IsIgnored))">
     @if (Row is not { } row)
@@ -35,6 +36,21 @@
             @foreach (var warning in View.Warnings.Where(w => w.Key == row.Key))
             {
                 <div class="az-bi-warning"><FluentIcon Value="@(new Icons.Regular.Size16.Warning())" /> @warning.Message</div>
+            }
+            @if (!ReadOnlyRemote && (!View.IsRemoteOnly || Pending is not null))
+            {
+                @* ADR 0021 D3: keys enter the Sync basket from the inspector. *@
+                <div class="az-bi-actions" aria-label="Sync basket">
+                    @if (!View.IsRemoteOnly)
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" OnClick="() => AddToBasketAsync(row.Key, SyncLane.Push)">Add to push</FluentButton>
+                        <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" OnClick="() => AddToBasketAsync(row.Key, SyncLane.Pull)">Add to pull</FluentButton>
+                    }
+                    @if (Pending is not null)
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" OnClick="() => AddToBasketAsync(row.Key, SyncLane.Edits)">Add to edits</FluentButton>
+                    }
+                </div>
             }
         </InspectorSection>
         @if (!View.IsRemoteOnly)
@@ -183,6 +199,8 @@
 
     /// <summary>Opens an editor for the key once (handled by reference).</summary>
     [Parameter] public InspectorRequest? Request { get; set; }
+
+    private Task AddToBasketAsync(string key, SyncLane lane) => Basket.AddAsync(Session.ProjectId, View.Environment.Name, lane, [key]);
 
     protected override void OnParametersSet()
     {

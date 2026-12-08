@@ -40,6 +40,7 @@ public static class DependencyInjection
             return new KeyVaultSecretStore(vault => new SecretClient(vault, credential));
         });
         services.AddSingleton<ILocalTarget, UserSecretsTarget>();
+        services.AddSingleton<ILocalFileText, LocalFileTextReader>();
         services.AddSingleton(sp => new ArmClient(sp.GetRequiredService<TokenCredential>()));
         services.AddSingleton<IResourceDiscovery, ResourceGraphDiscovery>();
         services.AddSingleton<IConfigStore>(sp => new AppConfigStore(sp.GetRequiredService<TokenCredential>()));

@@ -359,17 +359,40 @@ public sealed class BrowseViewTests : BrowseContext
     }
 
     [Fact]
-    public void JsonView_LocalSide_IsReadOnlyWithTheLocalJson()
+    public void FileView_ShowsTheRealFileReadOnly_WithGutterMarks_AndNoLocalJsonSide()
     {
-        Config.LocalJson = "{\"Api\":{\"Key\":\"***\"}}";
+        FileText.Text = new LocalFileText("{\n  \"Db\": { \"Port\": \"***\" }\n}", [new LocalValueSpan("Db:Port", 18, 5, 2, true)], new LocalFileStamp("secrets.json", "h"));
         var session = Seed(Rows());
-        session.SetJsonView(true);
         var cut = RenderBrowse(session);
-        Button(cut, "Local").Click();
+
+        Button(cut, "File").Click();
+
         var editor = cut.FindComponent<CodeEditor>();
         Assert.True(editor.Instance.ReadOnly);
-        Assert.Equal(Config.LocalJson, editor.Instance.Value);
+        Assert.Equal(FileText.Text.Text, editor.Instance.Value);
+        var mark = Assert.Single(editor.Instance.Marks!);
+        Assert.Equal(2, mark.Line);
+        Assert.Contains("az-lens-glyph-modified", mark.CssClass);
+        Assert.Equal(Target, session.LensFile);
         Assert.DoesNotContain(Sentinel, cut.Markup);
+        Assert.Empty(cut.FindAll(".az-browse-jsonside"));
+    }
+
+    [Fact]
+    public async Task FileView_LineClick_SelectsTheKey_AddToPushGoesToTheBasketFlow()
+    {
+        FileText.Text = new LocalFileText("{\n  \"Db\": { \"Port\": \"2\" }\n}", [new LocalValueSpan("Db:Port", 18, 3, 2, false)], new LocalFileStamp("secrets.json", "h"));
+        var session = Seed(Rows());
+        session.SetLensFile(Target);
+        var cut = RenderBrowse(session);
+
+        await cut.InvokeAsync(() => cut.FindComponent<CodeEditor>().Instance.OnLineClick.InvokeAsync(2));
+        Button(cut, "Add to push").Click();
+
+        Assert.Equal("Db:Port", session.SelectedKey);
+        var add = Assert.Single(Basket.Adds);
+        Assert.Equal(("dev", SyncLane.Push), (add.Environment, add.Lane));
+        Assert.Equal(["Db:Port"], add.Keys);
     }
 
     [Fact]

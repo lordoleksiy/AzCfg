@@ -1,0 +1,49 @@
+@* ADR 0021 D3: the lane's basket against the fresh plan — what it preselects, the changes outside it and its keys no longer changed. *@
+@if (Review is { UsesBasket: true } review)
+{
+    <div class="az-sync-basket" role="status" aria-label="Basket">
+        <FluentIcon Value="@(new Icons.Regular.Size16.Cart())" />
+        <span>Basket: @Basket.Keys.Count @(Basket.Keys.Count == 1 ? "key" : "keys")</span>
+        @if (review.Outside.Count > 0)
+        {
+            <span class="az-sync-basket-outside">@review.Outside.Count more @(review.Outside.Count == 1 ? "change" : "changes") outside the basket</span>
+            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@Disabled" OnClick="OnAddOutside">Add</FluentButton>
+        }
+        <span class="az-sync-spacer"></span>
+        <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" Disabled="@Disabled" Title="Empty the basket; nothing changes on disk or in Azure"
+                      OnClick="Clear">Clear basket</FluentButton>
+    </div>
+    @if (review.Stale.Count > 0)
+    {
+        <div class="az-sync-basket-stale" aria-label="No longer changed">
+            <span>No longer changed:</span>
+            @foreach (var key in review.Stale)
+            {
+                <span class="az-sync-badge az-mono" data-stale="@key">
+                    @key
+                    <button type="button" class="az-sync-basket-remove" aria-label="@($"Remove {key} from the basket")" disabled="@Disabled"
+                            @onclick="() => Session.RemoveFromBasket(Environment, Lane, [key])">×</button>
+                </span>
+            }
+        </div>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public ProjectSession Session { get; set; } = default!;
+
+    [Parameter, EditorRequired] public string Environment { get; set; } = default!;
+
+    [Parameter, EditorRequired] public SyncLane Lane { get; set; }
+
+    [Parameter, EditorRequired] public BasketReview? Review { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>Adds the changes outside the basket to it (and to the selection).</summary>
+    [Parameter] public EventCallback OnAddOutside { get; set; }
+
+    private SyncBasket Basket => Session.BasketFor(Environment, Lane);
+
+    private void Clear() => Session.RemoveFromBasket(Environment, Lane, [.. Basket.Keys]);
+}

@@ -19,10 +19,10 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S5 | 1.1.0 | Secrets on push: new user-secrets keys → Key Vault, references to existing secrets, deleting global keys; local-edit defects D1–D4 | 6, 7, 8, review D1–D4 | done (PR #97) |
 | S6 | 1.2.0 | Foundations: format-preserving patch for every local target, safe writes, one read per view | review §4, §3 | done (release PR, see git) |
 | S7 | 1.3.0 | Key model in Browse, project file set, duplicate values across local files | review §1, §2, owner 1/6/7/8 | done (release PR, see git) |
-| S8 | 1.4.0 | File lens (read-only real files) + Sync as review → apply basket | review §4–§5 | step 0 done (PR #102); S8a/S8b next |
+| S8 | 1.4.0 | File lens (read-only real files) + Sync as review → apply basket | review §4–§5 | done (PR #102, #103, release PR, see git) |
 | S9 | 1.5.0 | Deletion journal: what was deleted, where, when, the original value; restore locally and/or remotely | owner 2026-12-07 | planned (open questions below) |
 
-**Next action:** S8. (The 1.0.x smoke stays with the owner; each release is smoked by the owner before the next session.
+**Next action:** S9 (owner answers the open questions in §S9 first). (The 1.0.x smoke stays with the owner; each release is smoked by the owner before the next session.
 When S9 is done and smoked, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
 
 **Order and dependencies:** S5 → S6 → S7 → S8 → S9, strictly sequential (each builds on the previous release's types); inside a
@@ -101,62 +101,18 @@ in the same "Key Vault reference" option of Browse › Add key. Names only: no s
   error without a crash; `azcfg ui --demo` screen for the picker; release PR 1.1.1 (`CHANGELOG.md`, csproj).
 ---
 
-## S8. File lens and Sync as review → apply (1.4.0)
-
-### Carried over from S7
-- Sync and the CLI read an extra `appsettings.json` / `appsettings.local.json` only when `ProjectBinding.FileSet` explicitly includes it;
-  the UI shows duplicates of default-included files, but push is blocked only after the user toggles the file (one line in
-  `SyncService.ReadIncludedAsync` makes the blocker cover the default set — owner decision).
-- `ConfigRow.HasProblem` is not filled by `ConfigurationService` (health check is a separate slow call); Browse can set it from `ProblemsReport`.
-- `OverriddenBy` is computed for the `Development` runtime environment only; the UI has no runtime-environment picker for it yet.
-- The UI `IFileOpener` opens a file with the shell's default handler (no IDE choice); disabled for user-secrets.
-- `DeleteSkipped` is still recognised by message text (structured flag not done).
-
-### Read first
-ADR 0011 (AD-6), 0019, 0020; `docs/ui-components.md`; `CodeEditor`, `BrowseView`, `PushView`, `PullView`, `SyncMode`,
-AD-10 cross-feature flows (`IActivationFlow` pattern).
-
-### Step 0 — contract (orchestrator)
-ADR 0021 "File lens and Sync basket":
-- **File lens:** Browse presentation Tree | File | JSON (Azure); File replaces the synthesized "Local JSON". Read-only
-  Monaco with the file's real text, never filtered; gutter decorations from the key model (A/M/D, ⇣, !, unmanaged,
-  overridden, global, duplicate, problem, draft); a click selects the key in the shared inspector; "Open in IDE". Any file
-  of the project file set. Source: a Core port `ILocalFileText.ReadAsync(file) → LocalFileText(Text, Spans, Stamp)` —
-  value spans by key from `JsonSyntaxParser`; the UI receives text in which every value that `LocalSecrecy` marks secret
-  is replaced by `"***"` server-side (AD-6 rule 7 — user-secrets, secrets targets, shared `local.settings.json`).
-  Owner 2026-12-07: a masked value can be revealed per key as a developer tool (`ILocalFileText.RevealAsync`, inspector
-  `SecretValue`, 30 s), never by unmasking the whole file.
-- **Basket (decisions 4, 5):** lanes ⇡ Local → active, ✎ Edits → env (the existing draft), ⇣ Active → Local; Migrate stays
-  its own two-step view. The basket holds keys only, per lane, in `ProjectSession` (session lifetime, survives mode
-  switches and invalidation). Keys enter from the gutter, the Tree and the inspector ("Add to push/pull"); review always
-  re-plans in Core and intersects with the basket (`PlanSelection`, `PullSelectedAsync`); keys no longer changed are
-  listed as such; "N more changes outside the basket [Add]". Empty basket = today's behaviour. Remove from basket (no
-  change) ≠ Discard change (local: pull the key; draft: revert). A key in two lanes of one env gets a warning. After apply:
-  applied keys leave the basket, failures (412) stay marked. Cross-feature entry through `IBasketFlow` (no-op default,
-  replaced by the Sync feature).
-- Shared types merged first: `ILocalFileText` + `LocalFileText`, the basket members of `ProjectSession`, `IBasketFlow`.
-
-### Agents
-| Agent | Area | Work |
-| --- | --- | --- |
-| S8a | Infrastructure + Browse | `ILocalFileText` over `JsonSyntaxParser` (server-side masking, stamps), File mode in Browse with gutter + selection sync, Explorer file rows open the File lens, "Add to push/pull" through `IBasketFlow` |
-| S8b | Sync feature | Lanes, basket-preselected review, outside-the-basket counter, stale keys, Remove vs Discard, two-lane warning, post-apply clean-up, `IBasketFlow` implementation |
-
-### Done when
-- Security invariant tests: no secret value in the File lens text for user-secrets, a secrets target and a shared
-  `local.settings.json`; comments of the real file visible; the text is never filtered; Reveal of one masked key shows
-  only that key's value, outside the Monaco text, and hides it after 30 s.
-- Sync with an empty basket behaves exactly as 1.3.0 (existing tests unchanged); add three keys from the File lens →
-  review shows only them + "N more outside" → apply → basket empty; a 412 key stays marked.
-- `dotnet build` + `dotnet test`; `azcfg ui --demo` screens (File lens with gutter, basket review); release PR 1.4.0;
-  README / `docs/ui-mvp-plan.md` §2.5, §2.7 updated.
-
----
-
 ## S9. Deletion journal (1.5.0)
 Owner 2026-12-07: deletions are tracked with their context and can be undone, separately for the local and the remote side.
 It is **not** a config source and **not** the Sync basket (ADR 0021 D3): it never feeds sync, Browse or layers; it only
 records what azcfg deleted and restores it on request.
+
+### Carried over from S8
+- The S7 carry-overs not touched by S8 stay: `ReadIncludedAsync` default set, `ConfigRow.HasProblem` fill, `OverriddenBy`
+  only for `Development`, `IFileOpener` shell handler, `DeleteSkipped` text match.
+- Keys enter the basket from the File lens and the inspector; a Tree context-menu entry is not added yet.
+- Push review shows a plain value of a key stored in user-secrets whose Azure side is plain (`SecretKeyStoredPlain`,
+  pre-existing since 1.1.0) — check it against AD-6 before S9.
+- `LocalFileTextReader` renders a target without a file (the in-memory demo user-secrets) from its values.
 
 ### What exists today (not covered)
 - Push is upsert; deletes only with `--delete`, global deletes explicitly (ADR 0018); a draft can be discarded before apply.

@@ -1,0 +1,54 @@
+@using AzCfg.Core.Model
+@using AzCfg.Ui.Application.Configuration
+@using AzCfg.Ui.Application.FileLens
+@using AzCfg.Ui.Application.State
+@using AzCfg.Ui.Components.Editors
+
+@* ADR 0021 D1: the real text of one project file, read-only, never filtered; secret values arrive masked from ILocalFileText. *@
+<div class="az-lens" aria-label="File lens">
+    <div class="az-lens-bar">
+        <select class="az-input az-lens-file" aria-label="File" value="@FileKey(File)" @onchange="ChooseAsync">
+            @foreach (var file in _files)
+            {
+                <option value="@FileKey(file)">@LocalSources.Of(file)</option>
+            }
+        </select>
+        <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" Title="Open the file in your editor"
+                      Disabled="@(BrowseRows.FilePathOf(File) is null)" OnClick="Open">Open in IDE</FluentButton>
+        @if (SelectedMark is { RowKey: { } key })
+        {
+            <span class="az-lens-selected az-mono">@key</span>
+            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!CanAdd)" OnClick="() => AddAsync(SyncLane.Push)">Add to push</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(!CanAdd)" OnClick="() => AddAsync(SyncLane.Pull)">Add to pull</FluentButton>
+        }
+    </div>
+    @if (_error is { } error)
+    {
+        <ErrorBar Message="@($"Could not read {LocalSources.Of(File)}: {error}")" OnRetry="ReloadAsync" />
+    }
+    else if (_text is null)
+    {
+        <FluentProgressBar />
+    }
+    else if (_text.Text is null)
+    {
+        <EmptyState Text="@(_text.Unreadable ?? "This file cannot be shown.")" />
+    }
+    else
+    {
+        @if (_text.Unreadable is { } reason)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Warning" Layout="MessageBarLayout.SingleLine" AllowDismiss="false">@reason</FluentMessageBar>
+        }
+        @if (_text.Stamp.Hash is null)
+        {
+            <EmptyState Text="@($"{LocalSources.Of(File)} does not exist yet.")" />
+        }
+        else
+        {
+            <div class="az-lens-editor">
+                <CodeEditor @ref="_editor" Value="@_text.Text" ReadOnly="true" Marks="_editorMarks" OnLineClick="LineClickedAsync" />
+            </div>
+        }
+    }
+</div>

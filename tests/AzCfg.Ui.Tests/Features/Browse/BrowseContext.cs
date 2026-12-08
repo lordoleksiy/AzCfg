@@ -46,6 +46,9 @@ public abstract class BrowseContext : UiTestContext
         Services.AddSingleton<ISyncWorkflowService>(Workflow);
         Services.AddSingleton<IDuplicateService>(Duplicates);
         Services.AddSingleton<IFileOpener>(Opener);
+        Services.AddSingleton<AzCfg.Core.Abstractions.ILocalFileText>(FileText);
+        Services.AddSingleton<IProjectFileSetService>(new Environments.Fakes.FakeProjectFileSetService());
+        Services.AddSingleton<IBasketFlow>(Basket);
         Services.AddSingleton<ISecretRevealService>(Reveal);
         Services.AddSingleton<ISecretNameCatalog>(SecretNames);
         Services.AddSingleton<IWorkspaceService>(WorkspaceService);
@@ -87,6 +90,10 @@ public abstract class BrowseContext : UiTestContext
     internal RecordingDuplicateService Duplicates { get; } = new();
 
     internal FakeFileOpener Opener { get; } = new();
+
+    internal FakeLocalFileText FileText { get; } = new();
+
+    internal RecordingBasketFlow Basket { get; } = new();
 
     internal FakeSecretReveal Reveal { get; } = new();
 

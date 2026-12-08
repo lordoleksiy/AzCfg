@@ -16,7 +16,7 @@ namespace AzCfg.Infrastructure.Local;
 /// written or read (Functions Core Tools acceptance of comments is not verified), so every value has
 /// <see cref="ConfigScope.Service"/>. Secret safety is the same as <see cref="AppSettingsLocalTarget"/>.
 /// </summary>
-public sealed class LocalSettingsTarget : IPatchableLocalTarget
+public sealed class LocalSettingsTarget : IPatchableLocalTarget, ILocalFileLocator
 {
     private const string FileName = "local.settings.json";
     private const string ValuesSection = "Values";
@@ -112,6 +112,9 @@ public sealed class LocalSettingsTarget : IPatchableLocalTarget
 
         return GitIgnoreGuard.EnsureIgnoredAsync(GetFilePath(target), ct);
     }
+
+    (string? ReadPath, string FileName, string? Section) ILocalFileLocator.Locate(LocalTargetBinding target) =>
+        (GetFilePath(target), FileName, ValuesSection);
 
     private static string GetFilePath(LocalTargetBinding target) =>
         Path.Combine(Path.GetDirectoryName(target.ProjectPath) ?? "", FileName);

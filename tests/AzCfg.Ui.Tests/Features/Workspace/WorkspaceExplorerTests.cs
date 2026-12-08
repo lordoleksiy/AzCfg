@@ -238,6 +238,20 @@ public sealed class WorkspaceExplorerTests : ShellContext
     }
 
     [Fact]
+    public async Task AppSettingsRow_Click_OpensItInTheFileLens()
+    {
+        var staging = new ConfigFileInfo($"{Root}/Orders.Api/appsettings.Staging.json", ConfigFileKind.AppSettingsEnvironment, "Staging", true);
+        SeedTree(Tree([Solution("Shop", Node("Orders.Api", Binding("Orders.Api"), false, staging))]));
+        var cut = Render<WorkspaceSection>();
+
+        var row = Item(cut, "appsettings.Staging.json");
+        await row.InvokeAsync(() => row.Instance.SelectedChanged.InvokeAsync(true));
+
+        var lens = Sessions.GetOrCreate(IdOf("Orders.Api")).LensFile;
+        Assert.Equal((LocalTargetKind.AppSettings, "appsettings.Staging.json"), (lens!.Kind, lens.ResolvedFileName));
+    }
+
+    [Fact]
     public async Task AppSettingsJsonBoundAsValues_IsATargetRow_OpensSourceFilter()
     {
         var binding = Binding("Orders.Api", values: LocalTargetKind.AppSettings);

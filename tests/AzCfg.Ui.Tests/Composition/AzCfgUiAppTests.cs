@@ -30,7 +30,7 @@ public sealed class AzCfgUiAppTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<WorkbenchNavigator>());
         Assert.Same(scope.ServiceProvider.GetRequiredService<TabsState>(), scope.ServiceProvider.GetRequiredService<TabsState>());
         Assert.IsType<ActivationFlow>(scope.ServiceProvider.GetRequiredService<IActivationFlow>());
-        Assert.IsType<NoOpBasketFlow>(scope.ServiceProvider.GetRequiredService<IBasketFlow>());
+        Assert.IsType<SyncBasketFlow>(scope.ServiceProvider.GetRequiredService<IBasketFlow>());
         Assert.Equal(StateRoot, app.Services.GetRequiredService<UiStatePaths>().Root);
     }
 

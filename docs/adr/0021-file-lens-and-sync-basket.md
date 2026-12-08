@@ -1,6 +1,6 @@
 # 0021. File lens and Sync basket
 
-Status: proposed (owner decisions 2026-12-04, binding for S8; session S8, release 1.4.0; `docs/development-plan.md` §S8).
+Status: accepted (owner decisions 2026-12-04 and 2026-12-07; session S8, release 1.4.0; `docs/development-plan.md` §S8).
 Extends ADR 0011 (AD-6 rule 7, AD-10 cross-feature flows), ADR 0019 (stamps, one read per view), ADR 0020 (key model, file set).
 
 ## Context

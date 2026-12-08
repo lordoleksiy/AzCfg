@@ -1,3 +1,5 @@
+using AzCfg.Core.Model;
+
 namespace AzCfg.Ui.Application.State;
 
 /// <summary>Opens workbench tabs and positions project sessions (palette, links, cross-feature navigation).</summary>
@@ -9,7 +11,8 @@ public sealed class WorkbenchNavigator(TabsState tabs, ProjectSessions sessions,
     /// <see cref="ProjectSession.SourceFilter"/> (the explorer's target-file rows). A <paramref name="layer"/> (a config file name,
     /// ADR 0017 D6) switches to Browse and sets <see cref="ProjectSession.LayerFilter"/> (the explorer's non-target file rows);
     /// <paramref name="runtimeEnvironment"/> sets <see cref="ProjectSession.RuntimeEnvironment"/> first, so an
-    /// <c>appsettings.{Env}.json</c> layer is loaded.
+    /// <c>appsettings.{Env}.json</c> layer is loaded. A <paramref name="lens"/> file (ADR 0021 D1) switches to Browse and shows it in the
+    /// File lens.
     /// </summary>
     public void OpenProject(
         string projectId,
@@ -18,7 +21,8 @@ public sealed class WorkbenchNavigator(TabsState tabs, ProjectSessions sessions,
         string? key = null,
         string? source = null,
         string? layer = null,
-        string? runtimeEnvironment = null)
+        string? runtimeEnvironment = null,
+        LocalTargetBinding? lens = null)
     {
         var title = workspace.FindProject(projectId)?.Project.Project.Name ?? Path.GetFileNameWithoutExtension(projectId);
         tabs.Open(new TabDescriptor(TabKind.Project, projectId), title);
@@ -52,6 +56,12 @@ public sealed class WorkbenchNavigator(TabsState tabs, ProjectSessions sessions,
         {
             session.SetMode(ProjectMode.Browse);
             session.SetLayerFilter(layer);
+        }
+
+        if (lens is not null)
+        {
+            session.SetMode(ProjectMode.Browse);
+            session.SetLensFile(lens);
         }
     }
 

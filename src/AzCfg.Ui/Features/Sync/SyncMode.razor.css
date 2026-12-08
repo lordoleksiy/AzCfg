@@ -187,3 +187,36 @@
     background: var(--colorBrandBackground2);
     color: var(--colorBrandForeground2);
 }
+
+/* ADR 0021 D3: basket bar */
+.az-sync ::deep .az-sync-basket,
+.az-sync ::deep .az-sync-basket-stale {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: var(--colorNeutralBackground2);
+}
+
+.az-sync ::deep .az-sync-basket-outside {
+    color: var(--colorNeutralForeground2);
+}
+
+.az-sync ::deep .az-sync-basket-remove {
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.az-sync ::deep .az-sync-badge.failed {
+    background: var(--colorStatusDangerBackground1);
+    color: var(--colorStatusDangerForeground1);
+}
+
+.az-sync ::deep .az-sync-badge.lanes {
+    background: var(--colorStatusWarningBackground1);
+    color: var(--colorStatusWarningForeground1);
+}
