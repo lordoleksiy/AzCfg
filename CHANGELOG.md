@@ -6,6 +6,24 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+## [1.4.0]
+
+### Added
+- UI Browse: **File** presentation (Tree | File | JSON) - the real text of a project file (bound targets and included
+  `appsettings*.json`), read-only, never filtered, comments kept (ADR 0021). Gutter marks from the key model (added,
+  modified, changed in Azure, conflict, duplicate, problem, pending edit, unmanaged, overridden, global); a click selects
+  the key in the inspector and a selected key scrolls to its line. Secret values (user-secrets, a separate secrets target,
+  secret-like keys of a shared `local.settings.json`, `"value"` of `{"@kv": …}`) are replaced by `"***"` on the server
+  before the text reaches the browser. Explorer file rows open the file in the lens. "Open in IDE" from the lens.
+- UI Sync: a **basket** per environment and lane (push, pending edits, pull), kept for the session. Add keys from the File
+  lens or the inspector; the review then preselects only the basket's keys, shows "N more changes outside the basket
+  [Add]" and the basket keys that are no longer changed. **Remove** takes a key out of the basket (nothing changes);
+  **Discard** undoes the change (push: pulls the key; pending edits: reverts it). A key in two lanes is flagged. After
+  apply, applied keys leave the basket and keys that failed (412) stay marked. An empty basket behaves as before.
+
+### Changed
+- UI Browse: the File lens replaces the synthesized "Local JSON"; the JSON presentation shows Azure only.
+
 ## [1.3.0]
 
 ### Added

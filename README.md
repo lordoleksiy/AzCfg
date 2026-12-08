@@ -426,7 +426,10 @@ environments, and **Migrate** for App Service / Function App settings). The **Pr
 In a big workspace, type in the filter box under **WORKSPACE** (or "Filter projects" in the palette) and use the
 **Apps** · **Bound** · **Shared** chips to narrow the tree. The files a project syncs to are highlighted (`values` /
 `secrets`); click one to see only that file's keys in Browse. Any other config file row (`appsettings.json` when it is not
-a target, `appsettings.{Env}.json`) opens Browse with a **Layers** filter showing that file's keys. Key grids have resizable columns (drag the header edge,
+a target, `appsettings.{Env}.json`) opens Browse with a **Layers** filter showing that file's keys, and every file row opens
+it in the **File** lens: the real file, read-only, with gutter marks for each key's state (secret values always `***`).
+Click a marked line to inspect the key, and **Add to push** / **Add to pull** to put it in the Sync basket; Sync then
+preselects only the basket's keys and counts the other changes ("N more outside the basket [Add]"). Key grids have resizable columns (drag the header edge,
 double-click to reset) and optional ones such as **Source** (right-click the header). The layout is remembered.
 
 The inspector's **Layers** section shows where the selected key's value comes from at runtime: `appsettings.json` →

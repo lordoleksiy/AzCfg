@@ -77,8 +77,9 @@ Browse
 - FR-B4 [MVP] Azure edits go into the environment's draft: edit value, add key (service; global with confirmation),
   delete, set secret value, move to Key Vault, revert; draft bar with the count → Review.
 - FR-B5 [MVP] Local edits: set/remove a local value, toggle the `//@global` marker, ignore locally / stop ignoring.
-- FR-B6 [MVP] Tree ↔ JSON: Azure JSON = the draft in Monaco (editable, schema, diagnostics); Local JSON read-only
-  (secrets as `***`).
+- FR-B6 [MVP] Tree | File | JSON: Azure JSON = the draft in Monaco (editable, schema, diagnostics); File = the File lens
+  (ADR 0021 D1: the real text of one project file, read-only, gutter marks, secrets `***` server-side) — it replaced the
+  synthesized Local JSON in 1.4.0.
 - FR-B7 [MVP] Non-active environment → remote-only view + "Make active" bar.
 
 Compare
@@ -106,6 +107,9 @@ Sync
   failures (412) → "Refresh plan".
 - FR-S6 [MVP] Make active: first-pull overwrite warning (G20), blocked → Push first / Discard local changes / Cancel;
   protected → warning that its secrets will be written locally.
+- FR-S8 Basket (ADR 0021 D3): per environment and lane (Push, Edits, Pull), keys only, session lifetime; the review
+  preselects the basket's keys, "N more outside the basket [Add]", keys no longer changed, Remove (no change) vs Discard
+  (undo), two-lane warning, applied keys leave and failed (412) keys stay marked; an empty basket = all changes selected.
 - FR-S7 [MVP] Sync summary (⇡ local, ⇣ remote, ! conflicts) in the project header and the status bar.
 
 Security, protected environments
@@ -223,9 +227,10 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
   draft; `Del` → delete into the draft; context menu: Edit value, Set secret value…, Move to Key Vault, Revert, Delete,
   Copy key, Copy value (plain), Ignore locally / Stop ignoring, Mark as global / service (local marker), Compare across
   environments (→ Compare with this key selected).
-- **JSON view:** sub-toggle Azure │ Local. Azure = the draft edit JSON in Monaco (schema + diagnostics; read-only while
-  protected and locked); edits update the draft after 250 ms; invalid JSON keeps the last valid draft and shows
-  diagnostics. Local = read-only nested JSON of local values (secrets `***`).
+- **JSON view:** the draft edit JSON in Monaco (schema + diagnostics; read-only while protected and locked); edits update
+  the draft after 250 ms; invalid JSON keeps the last valid draft and shows diagnostics.
+- **File view (ADR 0021 D1):** file picker (bound targets + included files), read-only Monaco with glyph marks from the key
+  model, click → select the key, Open in IDE, Add to push / Add to pull through `IBasketFlow`.
 - **Inspector:** key path (copy), status chip, scope (+ "overrides global: ‹value›"), label, warnings for the key
   (duplicate labels, label override); Local section (value masked + Reveal, source target, global marker toggle,
   Edit / Remove); Azure section (value or KV ref with vault host and secret name, Reveal, Edit / Set secret value /

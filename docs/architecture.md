@@ -197,6 +197,7 @@ src/
                           IEnvironmentResolver, IUserStateStore, ISecretFingerprinter, IAzureAccountProbe,
                           IProjectManifestStore, ITrackedSettingsReader (0.7.0),
                           IPatchableLocalTarget, IProjectSourceProbe, IConfigLayersService (0.9.0)
+                          ILocalFileText (File lens: masked real file text, ADR 0021, 1.4.0)
     Layers/, Conventions/ ConfigLayers, ConfigLayersService; TargetConventions, TargetRecommendation (ADR 0017)
     UseCases/             SetupService, ProjectService, SyncService, UserSettingsService, LocalTargetOption,
                           ProjectSettingsService (project.* ключі `config`, ADR 0014), ProjectServiceGuard (--service)
@@ -324,6 +325,11 @@ public interface IProjectManifestStore   // azcfg.json: найближчий у�
 public interface ITrackedSettingsReader  // git-tracked appsettings*.json: шляхи ключів + HasValue, ніколи значення
 {
     Task<IReadOnlyList<TrackedSettingKey>> ReadKeysAsync(string repoPath, CancellationToken ct);
+}
+public interface ILocalFileText         // File lens (ADR 0021): реальний текст файлу, секрети → "***" до виходу з реалізації
+{
+    Task<LocalFileText> ReadAsync(LocalTargetBinding file, ProjectBinding binding, CancellationToken ct);
+    Task<SecretString?> RevealAsync(LocalTargetBinding file, string key, CancellationToken ct);
 }
 ```
 
