@@ -11,7 +11,7 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 
 | Session | Release | Theme | Owner's remarks covered | Status |
 | --- | --- | --- | --- | --- |
-| S0 | — | Smoke of 0.7.2, remote branch clean-up | — | superseded: every release is smoked by the owner; merged branches deleted 2026-12-08 |
+| S0 | — | Smoke of 0.7.2, remote branch clean-up | — | superseded: every release is smoked by the owner; stale remote branches cleaned up by the owner 2026-12-08 |
 | S1 | 0.8.0 | Workspace explorer and key grid (UI) | 1, 5, file highlighting | done (PR #73–#76) |
 | S2 | 0.9.0 | Local files: App Configuration values in `appsettings*.json`, layers, conventions | 2, 4 | done (PR #78–#82, #83) |
 | S3 | 0.10.0 | App Service / Function App settings as remotes + migration (Core, CLI) | 3 | done (PR #84–#87, #88) |
