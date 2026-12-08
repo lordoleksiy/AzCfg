@@ -410,10 +410,11 @@ azcfg ui                                     локальний веб-UI (0.6.0
 `--json` — з першого дня (база для VS Code extension / UI). Користувацька довідка — `README.md`.
 
 ## Стан і подальша робота
-Випущено 0.1.0–1.0.0 (CLI, UI як `azcfg ui`, маніфест `azcfg.json`, значення в `appsettings*.json` і шари, App Service /
-Function App settings як ремоути і міграція в CLI та UI) — історія в `CHANGELOG.md`, рішення — ADR. Довідник UI —
-`docs/ui-mvp-plan.md`. Беклог після 1.0.0 — `docs/backlog.md` (маніфест v2, `KeyLayout`, ADR 0015); береться лише за рішенням
-власника.
+Випущено 0.1.0–1.4.0 (CLI, UI як `azcfg ui`, маніфест `azcfg.json`, значення в `appsettings*.json` і шари, App Service /
+Function App settings як ремоути і міграція в CLI та UI, секрети при push, format-preserving patch, key-centric модель,
+File lens і Sync basket) — історія в `CHANGELOG.md`, рішення — ADR. Довідник UI — `docs/ui-mvp-plan.md`. Журнал видалень
+(1.5.0) відкладено власником 2026-12-08 (`docs/development-plan.md` §S9). Беклог — `docs/backlog.md` (маніфест v2,
+`KeyLayout`, ADR 0015); береться лише за рішенням власника.
 
 ## Key-centric model, file set, local duplicates (ADR 0020, 1.3.0)
 A Browse row is a render-time projection of independent sub-models joined by key (sync diff, placement, runtime layers, draft,
@@ -422,3 +423,10 @@ The project file set (`ProjectFileSet`, roles `ValuesTarget`/`SecretsTarget`/`In
 targets and the scan; the per-user override is `ProjectBinding.FileSet` in `projects.json`. `DuplicateDetector` finds same-layer
 copies, `DuplicatePlanner` turns a `DuplicateResolution` into ordered `LocalPatch`es (destination first), `IDuplicateService`
 applies them with stamp checks (ADR 0019). Sync and the CLI read an extra file only when it is explicitly included.
+
+## File lens and Sync basket (ADR 0021, 1.4.0)
+`ILocalFileText` (Infrastructure `LocalFileTextReader` over `JsonSyntaxParser`) returns the real text of one project file with
+value spans and its stamp; every value `LocalSecrecy.IsMaskedInText` matches is replaced by `"***"` before the text leaves the
+reader, an unparseable secrets file is withheld. The Browse File lens joins the spans with the key model for gutter marks. The
+Sync basket (`SyncBasket`, `SyncLane`) lives in `ProjectSession` (keys only, per environment and lane, session lifetime); review
+re-plans in Core and intersects the plan with the basket. Other features add keys through `IBasketFlow` (`SyncBasketFlow`).

@@ -1,6 +1,7 @@
 # 0021. File lens and Sync basket
 
-Status: accepted (owner decisions 2026-12-04 and 2026-12-07; session S8, release 1.4.0; `docs/development-plan.md` §S8).
+Status: accepted, implemented in 1.4.0 (owner decisions 2026-12-04 and 2026-12-07; session S8). Deviations of the
+shipped code are listed under *Implementation in 1.4.0*.
 Extends ADR 0011 (AD-6 rule 7, AD-10 cross-feature flows), ADR 0019 (stamps, one read per view), ADR 0020 (key model, file set).
 
 ## Context
@@ -47,7 +48,8 @@ they switch modes.
 - Lanes (`SyncLane`): `Push` (⇡ local → active environment), `Edits` (✎ the existing draft → its environment), `Pull`
   (⇣ active environment → local). Migrate stays its own two-step view, outside the basket.
 - The basket is a **selection for the next sync**, not a trash: it never holds deleted keys or values, and removing a key from
-  it restores nothing. Tracking and restoring deletions is a separate feature (deletion journal, `docs/development-plan.md` §S9).
+  it restores nothing. Tracking and restoring deletions is a separate feature (deletion journal, `docs/development-plan.md`
+  §S9, postponed by the owner 2026-12-08).
 - The basket holds **keys only** (no values), per environment (OrdinalIgnoreCase) and lane, keys ordinal (as sync). It
   lives in `ProjectSession` for the session's lifetime: it survives mode switches, environment switches and every
   `Invalidate` cause, like drafts.
@@ -79,3 +81,14 @@ S8b's (Sync review), rendering likewise.
 - Owner confirmed 2026-12-07: the lens text of an unparseable secrets file is withheld rather than shown raw; a basket key that
   no plan changes stays in the basket until the user removes it; masked values are revealed per key (D2), not per file.
   The basket is per environment (a key added for `dev` is not in `stage`'s review).
+
+## Implementation in 1.4.0
+Shipped by PR #102 (step 0), #103 (owner answers) and #104 (release). Where the code differs from the decision above:
+- **Entry points (D3):** keys enter the basket from the File lens and the inspector ("Add to push" / "Add to pull" /
+  "Add to edits"); the Tree context-menu entry is not added.
+- **Reveal (D2):** a click on any marked line of the lens, masked or not, selects the key; the value is revealed with the
+  inspector's Reveal, which reads the key through `ISecretRevealService.RevealLocalAsync` (bound targets), shown in
+  `SecretValue` and hidden after 30 s or on tab change. `ILocalFileText.RevealAsync` is implemented by
+  `LocalFileTextReader` but the UI does not call it yet. The security rule is unchanged: no value enters the Monaco model.
+- **Demo:** a target without a file (the in-memory demo user-secrets) is rendered from its values, masked by the same rule.
+These are recorded as known gaps in `docs/development-plan.md`; closing them needs no new decision.

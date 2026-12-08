@@ -70,9 +70,9 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
 - Model: sealed records, immutable; async methods take a `CancellationToken`.
 
 ## Documentation
-- **Active plan: `docs/development-plan.md`** — S1–S8 done (0.8.0–1.4.0); next
-  S9 1.5.0 deletion journal (open questions in the plan); its *State* table names the next session
-  and *How to run a session* is the protocol. Released history: `CHANGELOG.md`.
+- **Plan: `docs/development-plan.md`** — S1–S8 done (0.8.0–1.4.0, current release 1.4.0); S9 1.5.0 deletion journal
+  is **postponed** by the owner (2026-12-08), no session scheduled; known gaps after 1.4.0 are listed there.
+  *How to run a session* is the protocol when work resumes. Released history: `CHANGELOG.md`.
   Where a plan differs from an ADR, the ADR wins.
 - Architecture, models, ports, CLI, sync behaviour: `docs/architecture.md`
 - Backlog (after 1.0.0: manifest v2, key layout, candidates, "Never"; only on the owner's decision): `docs/backlog.md`
@@ -94,7 +94,8 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
   0018 secrets on push: new user-secrets keys → Key Vault, `@kv` references to existing secrets, explicit global deletes,
   duplicate local keys, one local secrecy rule,
   0019 format-preserving patch for every local target, file stamps, one remote read per view,
-  0020 key-centric model as a projection, project file set, same-layer local duplicates)
+  0020 key-centric model as a projection, project file set, same-layer local duplicates,
+  0021 File lens (read-only masked real file text) and Sync basket)
 
 ## Skills
 - `/feature` — one task → branch from `origin/master` → tests → code → PR into `master`

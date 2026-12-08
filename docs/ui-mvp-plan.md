@@ -2,7 +2,8 @@
 
 **Status (2026-12-01):** the UI MVP is implemented and shipped in the `azcfg` tool (`azcfg ui`, 0.6.0; share with team,
 0.7.0). The task list, waves and orchestrator protocol were removed — history is in git and `CHANGELOG.md`; the
-integration/polish tasks Q1/Q2 were dropped. Open work: `docs/development-plan.md` (S1, S2, S4 change §2.3–§2.7).
+integration/polish tasks Q1/Q2 were dropped. Later UI work (0.8.0–1.4.0) is recorded in the FR sections below and in
+`docs/development-plan.md` (S1–S8 done; S9 postponed).
 
 This file is now a reference for changing the UI. Section numbers are kept because ADR 0010/0011 cite them (§5, §5.3,
 §7.1); §0, §3, §8, §10, §11, §14 no longer exist. Notation: `G*` — gaps (§4), `AD-*` — architecture decisions (§5),
