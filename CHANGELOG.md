@@ -6,6 +6,11 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+### Added
+- Agent Skill `skills/azcfg/SKILL.md` for AI coding agents (Claude Code, Codex, Copilot, Cursor and others): drive azcfg
+  through `--json`, read before writing, ask before writes to Azure, no `--confirm` for protected environments, no secret
+  values. Install with `npx skills add lordoleksiy/AzCfg --skill azcfg` (README, *AI agents*). Docs only, no CLI change.
+
 ## [1.4.0]
 
 ### Added

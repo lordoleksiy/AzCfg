@@ -64,6 +64,7 @@ No breaking changes: every new field defaults to today's behaviour. ADR 0015 (st
 - Key Vault as a standalone remote (`AddAzureKeyVault` without App Configuration) — needs an ADR 0014 amendment.
 - Container Apps as a remote.
 - `promote --changed`, git remote as a service-matching signal, vault ranking via Resource Graph, creating Key Vaults.
+- MCP server `azcfg mcp` for AI agents with confirmation by elicitation (ADR 0022, proposed 2026-12-08).
 - VS Code extension over `azcfg --json`; a desktop host over the same Core.
 - Reading the project's C# configuration setup (`Program.cs` / host builder) to learn the real load order of config
   files instead of the ADR 0017 D6 model (deferred by the owner, 2026-12-04; would revisit the "never scan code" line).
