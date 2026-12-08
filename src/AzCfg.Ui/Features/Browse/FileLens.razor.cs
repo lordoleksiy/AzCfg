@@ -54,7 +54,8 @@ public sealed partial class FileLens : IDisposable
 
     private FileLensMark? SelectedMark => Session.SelectedKey is { } key ? _marks.FirstOrDefault(m => m.RowKey == key) : null;
 
-    private bool CanAdd => Session.EnvironmentName is not null && string.Equals(Session.EnvironmentName, Binding.ActiveEnvironment, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Push and Pull lanes only for the active environment (AD-8); the loaded view is remote-only otherwise.</summary>
+    private bool CanAdd => !View.IsRemoteOnly;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -196,9 +197,9 @@ public sealed partial class FileLens : IDisposable
 
     private async Task AddAsync(SyncLane lane)
     {
-        if (SelectedMark is { RowKey: { } key } && Session.EnvironmentName is { } env)
+        if (SelectedMark is { RowKey: { } key })
         {
-            await Basket.AddAsync(Session.ProjectId, env, lane, [key]);
+            await Basket.AddAsync(Session.ProjectId, View.Environment.Name, lane, [key]);
         }
     }
 
