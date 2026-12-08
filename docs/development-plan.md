@@ -1,4 +1,4 @@
-# AzCfg — development plan (0.8.0 → 1.5.0)
+# AzCfg — development plan (0.8.0 → 1.4.0; 1.5.0 postponed)
 
 The only active plan. Decided with the owner on 2026-12-01 (S1–S4), extended 2026-12-03 (S5) and 2026-12-04 (S6–S8:
 key-centric configuration model + File lens, from the UI architecture review of 2026-12-04).
@@ -11,7 +11,7 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 
 | Session | Release | Theme | Owner's remarks covered | Status |
 | --- | --- | --- | --- | --- |
-| S0 | — | Smoke of 0.7.2, remote branch clean-up | — | **user**, not started |
+| S0 | — | Smoke of 0.7.2, remote branch clean-up | — | superseded: every release is smoked by the owner; stale remote branches cleaned up by the owner 2026-12-08 |
 | S1 | 0.8.0 | Workspace explorer and key grid (UI) | 1, 5, file highlighting | done (PR #73–#76) |
 | S2 | 0.9.0 | Local files: App Configuration values in `appsettings*.json`, layers, conventions | 2, 4 | done (PR #78–#82, #83) |
 | S3 | 0.10.0 | App Service / Function App settings as remotes + migration (Core, CLI) | 3 | done (PR #84–#87, #88) |
@@ -20,10 +20,12 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S6 | 1.2.0 | Foundations: format-preserving patch for every local target, safe writes, one read per view | review §4, §3 | done (release PR, see git) |
 | S7 | 1.3.0 | Key model in Browse, project file set, duplicate values across local files | review §1, §2, owner 1/6/7/8 | done (release PR, see git) |
 | S8 | 1.4.0 | File lens (read-only real files) + Sync as review → apply basket | review §4–§5 | done (PR #102, #103, release PR, see git) |
-| S9 | 1.5.0 | Deletion journal: what was deleted, where, when, the original value; restore locally and/or remotely | owner 2026-12-07 | planned (open questions below) |
+| S9 | 1.5.0 | Deletion journal: what was deleted, where, when, the original value; restore locally and/or remotely | owner 2026-12-07 | **postponed** (owner 2026-12-08) |
 
-**Next action:** S9 (owner answers the open questions in §S9 first). (The 1.0.x smoke stays with the owner; each release is smoked by the owner before the next session.
-When S9 is done and smoked, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
+**Next action:** none scheduled. 1.4.0 is the current release; the owner smokes it. S9 (1.5.0) is postponed by the owner
+(2026-12-08): its draft stays below and is taken up only on the owner's decision, starting with the open questions in §S9.
+Until then the known gaps after 1.4.0 (§Known gaps) are the only open items; they are fixed only when the owner asks.
+(When S9 is done or dropped, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
 
 **Order and dependencies:** S5 → S6 → S7 → S8 → S9, strictly sequential (each builds on the previous release's types); inside a
 session the agents run in parallel on disjoint files. Four sessions are the minimum: S5 is already planned and owns the
@@ -75,44 +77,27 @@ One session = one orchestrator run = one release. Use `/issue-orchestrator` with
 
 ---
 
-## S0. Smoke of 0.7.2 and clean-up (owner)
-1. `dotnet tool update -g AzCfg` → `azcfg` 0.7.2; `azcfg ui --demo`: every screen opens, Monaco works, no CDN requests,
-   console clean.
-2. Real Azure, bound repo: `az login` → `azcfg ui` → open folder → project → make dev active → local edit → Sync › push →
-   draft with a new secret → choose vault → apply → protected env unlock + typed confirmation → Compare dev ↔ stage →
-   `az logout` → AuthRequired → Retry.
-3. Problems → a patch task (0.8.x / fixed in S1), not fixes during the smoke.
-4. With the owner's OK: delete the merged remote `feature/*` branches.
+## Known gaps after 1.4.0
+Shipped behaviour that differs from the contract or was left out; not scheduled (owner decides).
+- Keys enter the basket from the File lens and the inspector only; the Tree context-menu entry of ADR 0021 D3 is not added.
+- Reveal of a masked local value (ADR 0021 D2): the inspector's Reveal goes through `ISecretRevealService.RevealLocalAsync`
+  (reads the key from the bound targets); a click on a masked line in the lens selects the key, and Reveal is done in the
+  inspector. `ILocalFileText.RevealAsync` is implemented by `LocalFileTextReader` but not called by the UI yet.
+- `LocalFileTextReader` renders a target without a file (the in-memory demo user-secrets) from its values.
+- Push review shows a plain value of a key stored in user-secrets whose Azure side is plain (`SecretKeyStoredPlain`,
+  pre-existing since 1.1.0) — to check against AD-6.
+- S7 carry-overs: `ReadIncludedAsync` default set, `ConfigRow.HasProblem` fill, `OverriddenBy` only for `Development`,
+  `IFileOpener` shell handler, `DeleteSkipped` text match.
 
 ---
 
-## 1.1.1 patch — pick an existing secret by name (done, release PR)
-Patch after 1.1.0. S5c ships a plain text field for the name of an existing secret; 1.1.1 adds search and selection by name
-in the same "Key Vault reference" option of Browse › Add key. Names only: no secret value is ever listed, read or shown.
-- **Reuses today's code:** the vault is the one S5 already resolves (bound vault, else the environment's most frequent);
-  `ISecretStore.ExistsAsync` still validates the chosen name, so a name that disappears between listing and plan fails the
-  plan with the key named, as in 1.1.0.
-- **New:** a port method `ISecretStore.ListNamesAsync(vaultUri, ct)` (Key Vault `GetPropertiesOfSecretsAsync`, names and
-  enabled flag only, all pages; a missing or forbidden vault throws, as `ExistsAsync` does). Cached per vault for the UI session.
-- **UI:** a combo box that filters the cached names by substring as you type; the typed text stays valid for a name not in
-  the list (fallback to the 1.1.0 behaviour), and an unknown name is still checked with `ExistsAsync` before the plan.
-- **Out of scope:** creating secrets from the picker, showing secret versions or values, browsing other vaults.
-- Done when: Browse › Add key filters names of the bound vault and selects one; a name without permission shows the
-  error without a crash; `azcfg ui --demo` screen for the picker; release PR 1.1.1 (`CHANGELOG.md`, csproj).
----
+## S9. Deletion journal (1.5.0) — postponed
+**Postponed by the owner on 2026-12-08.** The draft below is kept as is; nothing of it is implemented. Before step 0 the
+owner answers the open questions and re-checks the scope.
 
-## S9. Deletion journal (1.5.0)
 Owner 2026-12-07: deletions are tracked with their context and can be undone, separately for the local and the remote side.
 It is **not** a config source and **not** the Sync basket (ADR 0021 D3): it never feeds sync, Browse or layers; it only
 records what azcfg deleted and restores it on request.
-
-### Carried over from S8
-- The S7 carry-overs not touched by S8 stay: `ReadIncludedAsync` default set, `ConfigRow.HasProblem` fill, `OverriddenBy`
-  only for `Development`, `IFileOpener` shell handler, `DeleteSkipped` text match.
-- Keys enter the basket from the File lens and the inspector; a Tree context-menu entry is not added yet.
-- Push review shows a plain value of a key stored in user-secrets whose Azure side is plain (`SecretKeyStoredPlain`,
-  pre-existing since 1.1.0) — check it against AD-6 before S9.
-- `LocalFileTextReader` renders a target without a file (the in-memory demo user-secrets) from its values.
 
 ### What exists today (not covered)
 - Push is upsert; deletes only with `--delete`, global deletes explicitly (ADR 0018); a draft can be discarded before apply.

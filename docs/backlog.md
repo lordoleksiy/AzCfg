@@ -54,6 +54,11 @@ No breaking changes: every new field defaults to today's behaviour. ADR 0015 (st
 - [ ] **MV6. Випуск** — README (онбординг «clone → `az login` → `pull`», розкладки ключів), `CHANGELOG.md`, `<Version>`.
   - Залежить від: MV3
 
+## Postponed
+- **Deletion journal (1.5.0, S9)** — record every delete with its origin and original value, restore locally and/or
+  remotely. Planned 2026-12-07, postponed by the owner 2026-12-08; the draft and open questions are in
+  `docs/development-plan.md` §S9.
+
 ## Candidates (only with a concrete user and a separate ADR)
 - Binding without local targets (the app reads App Configuration at runtime; azcfg only `edit`/`diff`/`status`).
 - Key Vault as a standalone remote (`AddAzureKeyVault` without App Configuration) — needs an ADR 0014 amendment.
