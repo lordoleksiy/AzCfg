@@ -11,5 +11,7 @@ public class UiTestContext : BunitContext
     {
         Services.AddFluentUIComponents();
         JSInterop.Mode = JSRuntimeMode.Loose;
+        // Monaco decorations (File lens gutter): Loose mode would return null, which BlazorMonaco does not accept.
+        JSInterop.Setup<string[]>("blazorMonaco.editor.deltaDecorations", _ => true).SetResult([]);
     }
 }

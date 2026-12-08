@@ -299,17 +299,22 @@ public sealed partial class WorkspaceSection : IDisposable
         var binding = Workspace.FindProject(node.Id)?.Binding;
         if (ConfigFileTargets.TargetOf(binding, file) is { } target)
         {
-            Navigator.OpenProject(node.Id, source: LocalSources.Of(target));
+            Navigator.OpenProject(node.Id, source: LocalSources.Of(target), lens: target);
         }
         else if (ConfigFileTargets.LayerOf(file) is { } layer)
         {
-            Navigator.OpenProject(node.Id, layer: layer.FileName, runtimeEnvironment: layer.RuntimeEnvironment);
+            Navigator.OpenProject(node.Id, layer: layer.FileName, runtimeEnvironment: layer.RuntimeEnvironment, lens: LayerFile(binding, layer.FileName));
         }
         else
         {
             Navigator.OpenProject(node.Id);
         }
     }
+
+    /// <summary>The tracked <c>appsettings*.json</c> of a layer row as a file for the File lens (ADR 0021 D1); null without a binding.</summary>
+    private static LocalTargetBinding? LayerFile(ProjectBinding? binding, string fileName) => binding is null ? null
+        : new LocalTargetBinding(LocalTargetKind.AppSettings, binding.ValuesTarget.ProjectPath, LocalFileFormat.NestedJson,
+            string.Equals(fileName, "appsettings.json", StringComparison.OrdinalIgnoreCase) ? null : fileName);
 
     private async Task OnProjectSelected(ProjectNode node, bool selected)
     {

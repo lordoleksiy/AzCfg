@@ -1,0 +1,27 @@
+.az-lens {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.az-lens-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 0;
+}
+
+.az-lens-file {
+    min-width: 200px;
+}
+
+.az-lens-selected {
+    margin-left: auto;
+    color: var(--colorNeutralForeground2);
+}
+
+.az-lens-editor {
+    flex: 1;
+    min-height: 0;
+}

@@ -58,4 +58,17 @@ public sealed class WorkbenchNavigatorTests
         Assert.True(_sessions.TryGet(node.Id, out var session));
         Assert.Equal((ProjectMode.Browse, "local.settings.json"), (session.Mode, session.SourceFilter));
     }
+
+    [Fact]
+    public void OpenProject_WithLens_SwitchesToBrowseAndShowsTheFile()
+    {
+        var node = Node("Crm");
+        _workspace.SetTree(new WorkspaceTree("C:/src", [], [node]));
+        var file = new AzCfg.Core.Model.LocalTargetBinding(AzCfg.Core.Model.LocalTargetKind.AppSettingsLocal, node.Id, AzCfg.Core.Model.LocalFileFormat.NestedJson);
+        var navigator = Navigator();
+        navigator.OpenProject(node.Id, mode: ProjectMode.Sync);
+        navigator.OpenProject(node.Id, lens: file);
+        Assert.True(_sessions.TryGet(node.Id, out var session));
+        Assert.Equal((ProjectMode.Browse, file), (session.Mode, session.LensFile));
+    }
 }

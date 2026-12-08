@@ -32,6 +32,8 @@ public sealed partial class CodeEditor : ComponentBase, IAsyncDisposable
     private bool _initialized;
     private bool _tooLarge;
     private bool _readOnlyApplied;
+    private string[] _decorations = [];
+    private IReadOnlyList<EditorLineMark>? _marksApplied;
 
     [Inject] private IJSRuntime Js { get; set; } = default!;
 
@@ -54,6 +56,14 @@ public sealed partial class CodeEditor : ComponentBase, IAsyncDisposable
     [Parameter]
     public EventCallback<bool> OnDirtyChanged { get; set; }
 
+    /// <summary>Glyph-margin marks (File lens); <c>null</c> = no glyph margin. A new list replaces the decorations.</summary>
+    [Parameter]
+    public IReadOnlyList<EditorLineMark>? Marks { get; set; }
+
+    /// <summary>A click in the text or the glyph margin, with its 1-based line.</summary>
+    [Parameter]
+    public EventCallback<int> OnLineClick { get; set; }
+
     protected override async Task OnParametersSetAsync()
     {
         if (_lastValue is null)
@@ -72,6 +82,45 @@ public sealed partial class CodeEditor : ComponentBase, IAsyncDisposable
         {
             _readOnlyApplied = ReadOnly;
             await _editor!.UpdateOptions(new EditorUpdateOptions { ReadOnly = ReadOnly });
+        }
+
+        if (_initialized && !ReferenceEquals(_marksApplied, Marks))
+        {
+            await ApplyMarksAsync();
+        }
+    }
+
+    /// <summary>Scrolls <paramref name="line"/> into the centre and puts the cursor on it.</summary>
+    public async Task RevealLineAsync(int line)
+    {
+        if (_initialized)
+        {
+            await _editor!.RevealLineInCenter(line);
+            await _editor.SetPosition(new Position { LineNumber = line, Column = 1 }, "azcfg");
+        }
+    }
+
+    private async Task ApplyMarksAsync()
+    {
+        _marksApplied = Marks;
+        var decorations = (Marks ?? []).Select(m => new ModelDeltaDecoration
+        {
+            Range = new BlazorMonaco.Range(m.Line, 1, m.Line, 1),
+            Options = new ModelDecorationOptions
+            {
+                IsWholeLine = true,
+                GlyphMarginClassName = m.CssClass,
+                GlyphMarginHoverMessage = [new MarkdownString { Value = m.Hover }],
+            },
+        }).ToArray();
+        _decorations = await _editor!.DeltaDecorations(_decorations, decorations);
+    }
+
+    private async Task MouseDownAsync(EditorMouseEvent e)
+    {
+        if (e.Target?.Position is { } position)
+        {
+            await OnLineClick.InvokeAsync(position.LineNumber);
         }
     }
 
@@ -155,6 +204,7 @@ public sealed partial class CodeEditor : ComponentBase, IAsyncDisposable
         TabSize = 2,
         ScrollBeyondLastLine = false,
         Minimap = new EditorMinimapOptions { Enabled = false },
+        GlyphMargin = Marks is not null,
     };
 
     private async Task InitializedAsync()
@@ -169,6 +219,11 @@ public sealed partial class CodeEditor : ComponentBase, IAsyncDisposable
         if (_markers.Count > 0)
         {
             await SetMarkersAsync(_markers);
+        }
+
+        if (Marks is not null)
+        {
+            await ApplyMarksAsync();
         }
     }
 

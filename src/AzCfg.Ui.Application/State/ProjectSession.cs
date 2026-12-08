@@ -1,4 +1,5 @@
 using AzCfg.Core.Layers;
+using AzCfg.Core.Model;
 using AzCfg.Core.Sync;
 using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Sync;
@@ -60,6 +61,12 @@ public sealed class ProjectSession(string projectId)
     public string? SelectedRemote { get; private set; }
 
     public bool JsonView { get; private set; }
+
+    /// <summary>
+    /// The project file the Browse File lens shows (ADR 0021 D1), <c>null</c> = Tree or JSON. Exclusive with <see cref="JsonView"/>;
+    /// survives <see cref="Invalidate"/> (the lens re-reads the file).
+    /// </summary>
+    public LocalTargetBinding? LensFile { get; private set; }
 
     /// <summary>Cached Browse view (rows incl. local cells); dropped by every <see cref="Invalidate"/> cause.</summary>
     public ConfigurationView? View { get; private set; }
@@ -169,7 +176,19 @@ public sealed class ProjectSession(string projectId)
 
     public void Select(string? key) => Update(() => SelectedKey = key);
 
-    public void SetJsonView(bool on) => Update(() => JsonView = on);
+    /// <summary>Tree (<c>false</c>) or the Azure JSON (<c>true</c>); either leaves the File lens.</summary>
+    public void SetJsonView(bool on) => Update(() =>
+    {
+        JsonView = on;
+        LensFile = null;
+    });
+
+    /// <summary>Shows <paramref name="file"/> in the File lens (JSON off); <c>null</c> = back to the Tree.</summary>
+    public void SetLensFile(LocalTargetBinding? file) => Update(() =>
+    {
+        LensFile = file;
+        JsonView = false;
+    });
 
     public void SetView(ConfigurationView? view) => Update(() => StoreView(view));
 

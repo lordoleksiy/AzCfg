@@ -68,3 +68,14 @@ html, body {
     max-width: 100px;
   }
 }
+
+/* File lens gutter (ADR 0021 D1): Monaco glyph margin decorations live outside component scope. */
+.az-lens-glyph { display: flex; align-items: center; justify-content: center; }
+.az-lens-glyph::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--colorNeutralForeground3); }
+.az-lens-glyph-added::before { background: var(--az-diff-added); }
+.az-lens-glyph-modified::before { background: var(--az-diff-modified); }
+.az-lens-glyph-pull::before { background: var(--az-diff-remote); }
+.az-lens-glyph-conflict::before { background: var(--az-diff-conflict); }
+.az-lens-glyph-duplicate::before, .az-lens-glyph-problem::before { background: var(--az-diff-deleted); border-radius: 1px; }
+.az-lens-glyph-draft::before { background: var(--az-draft); }
+.az-lens-glyph-overridden::before, .az-lens-glyph-unmanaged::before, .az-lens-glyph-global::before { background: transparent; border: 1px solid var(--colorNeutralForeground3); }

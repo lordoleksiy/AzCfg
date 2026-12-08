@@ -50,7 +50,6 @@ public sealed partial class BrowseView : IDisposable
     private string? _secretNamesError;
     private (double X, double Y, ConfigRow Row)? _menu;
     private InspectorRequest? _request;
-    private bool _jsonLocal;
     private bool _disposed;
 
     private ConfigurationView? _rowsView;
@@ -65,7 +64,8 @@ public sealed partial class BrowseView : IDisposable
     private string? _layersError;
     private ConfigurationView? _jsonView;
     private string _remoteJson = string.Empty;
-    private string _localJson = string.Empty;
+    private IReadOnlyDictionary<DraftKey, PendingEdit?>? _draftKeysFor;
+    private IReadOnlySet<string> _draftKeys = new HashSet<string>();
     private string _jsonText = string.Empty;
     private string? _jsonSource;
 
@@ -382,10 +382,22 @@ public sealed partial class BrowseView : IDisposable
         return _remoteJson;
     }
 
-    private string LocalJson(ConfigurationView view)
+    /// <summary>The File lens is shown (ADR 0021 D1); never for a remote-only view, which has no local files.</summary>
+    private bool ShowsLens(bool remoteOnly) => !remoteOnly && Session.LensFile is not null && !Session.JsonView;
+
+    /// <summary>Keys with a pending Azure draft edit, for the File lens Draft mark; the same instance while the pending edits do not change.</summary>
+    private IReadOnlySet<string> DraftKeys
     {
-        SyncJson(view);
-        return _localJson;
+        get
+        {
+            if (!ReferenceEquals(_draftKeysFor, _pending))
+            {
+                _draftKeysFor = _pending;
+                _draftKeys = _pending.Keys.Select(k => k.Key).ToHashSet(StringComparer.Ordinal);
+            }
+
+            return _draftKeys;
+        }
     }
 
     private void SyncJson(ConfigurationView view)
@@ -397,7 +409,6 @@ public sealed partial class BrowseView : IDisposable
 
         _jsonView = view;
         _remoteJson = Config.ToJson(view, ConfigSide.Remote);
-        _localJson = view.IsRemoteOnly ? string.Empty : Config.ToJson(view, ConfigSide.Local);
     }
 
     /// <summary>The text of the Azure editor: the draft's JSON, else the remote JSON; replaced only when that source changes.</summary>

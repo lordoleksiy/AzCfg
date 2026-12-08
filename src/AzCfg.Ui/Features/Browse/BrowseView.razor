@@ -68,7 +68,7 @@
                     </button>
                 </span>
             }
-            @if (!Session.JsonView)
+            @if (!Session.JsonView && Session.LensFile is null)
             {
                 <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" Title="Expand all" OnClick="ExpandAll">Expand</FluentButton>
                 <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" Title="Collapse all" OnClick="CollapseAll">Collapse</FluentButton>
@@ -79,23 +79,16 @@
                               OnClick="StartAdd">+ Add key</FluentButton>
             }
             <span class="az-browse-viewswitch" role="group" aria-label="View">
-                <FluentButton Appearance="@(Session.JsonView ? ButtonAppearance.Subtle : ButtonAppearance.Primary)" Size="ButtonSize.Small"
+                <FluentButton Appearance="@(Session.JsonView || ShowsLens(remoteOnly) ? ButtonAppearance.Subtle : ButtonAppearance.Primary)" Size="ButtonSize.Small"
                               OnClick="() => Session.SetJsonView(false)">Tree</FluentButton>
+                @if (!remoteOnly)
+                {
+                    <FluentButton Appearance="@(ShowsLens(remoteOnly) ? ButtonAppearance.Primary : ButtonAppearance.Subtle)" Size="ButtonSize.Small"
+                                  Title="The real text of a local file" OnClick="() => Session.SetLensFile(Session.LensFile ?? binding.ValuesTarget)">File</FluentButton>
+                }
                 <FluentButton Appearance="@(Session.JsonView ? ButtonAppearance.Primary : ButtonAppearance.Subtle)" Size="ButtonSize.Small"
-                              OnClick="() => Session.SetJsonView(true)">JSON</FluentButton>
+                              Title="Azure configuration as JSON" OnClick="() => Session.SetJsonView(true)">JSON</FluentButton>
             </span>
-            @if (Session.JsonView)
-            {
-                <span class="az-browse-jsonside" role="group" aria-label="JSON side">
-                    <FluentButton Appearance="@(_jsonLocal ? ButtonAppearance.Subtle : ButtonAppearance.Primary)" Size="ButtonSize.Small"
-                                  OnClick="() => _jsonLocal = false">Azure</FluentButton>
-                    @if (!remoteOnly)
-                    {
-                        <FluentButton Appearance="@(_jsonLocal ? ButtonAppearance.Primary : ButtonAppearance.Subtle)" Size="ButtonSize.Small"
-                                      OnClick="() => _jsonLocal = true">Local</FluentButton>
-                    }
-                </span>
-            }
         </div>
         @if (_adding && view is not null)
         {
@@ -160,15 +153,12 @@
                 <div class="az-browse-main">
                     @if (Session.JsonView)
                     {
-                        @if (_jsonLocal && !remoteOnly)
-                        {
-                            <CodeEditor @key="@("local")" Value="@LocalJson(view)" ReadOnly="true" />
-                        }
-                        else
-                        {
-                            <CodeEditor @key="@("azure")" @ref="_editor" Value="@AzureJsonText(view)" ReadOnly="@(!Editable)"
-                                        SchemaUri="@MonacoSetup.EditJsonSchemaUri" OnChange="OnJsonChangedAsync" />
-                        }
+                        <CodeEditor @key="@("azure")" @ref="_editor" Value="@AzureJsonText(view)" ReadOnly="@(!Editable)"
+                                    SchemaUri="@MonacoSetup.EditJsonSchemaUri" OnChange="OnJsonChangedAsync" />
+                    }
+                    else if (ShowsLens(remoteOnly) && Session.LensFile is { } lensFile)
+                    {
+                        <FileLens Session="Session" Binding="binding" File="lensFile" View="view" Rows="_rows" DraftKeys="DraftKeys" />
                     }
                     else if (Session.LayerFilter is { } file && Session.Layers is null)
                     {
