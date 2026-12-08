@@ -78,7 +78,7 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
 - Backlog (after 1.0.0: manifest v2, key layout, candidates, "Never"; only on the owner's decision): `docs/backlog.md`
 - UI reference (FR, UX spec, AD-*, contracts, security invariants): `docs/ui-mvp-plan.md`;
   Fluent UI v5 patterns — read before writing UI code: `docs/ui-components.md`
-- User-facing CLI reference, RBAC roles, release: `README.md`
+- User-facing CLI reference, RBAC roles, release: `README.md`; UI tour with screenshots (from `azcfg ui --demo`): `docs/ui.md`
 - Branching: one trunk `master` — `feature/<id>-<slug>` from `origin/master`, PR into `master`; a release is a PR that
   changes `<Version>` (NuGet publishes only then, `--skip-duplicate`).
 - Decisions (ADR): `docs/adr/` (0001 zero-config, 0002 stores per env, 0003 core never prompts,

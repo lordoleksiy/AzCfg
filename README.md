@@ -458,6 +458,17 @@ from Azure as a reference row (same / differs / missing). Pick the runtime envir
 preselects the recommended targets for the project kind with a one-line reason and offers `appsettings.json` for values
 only; the Problems panel shows Info findings with a **Rebind…** action.
 
+Each key in Browse shows its sync state (added, modified, changed in Azure, conflict) and every local copy with its file;
+a value overridden by another layer is marked "overridden", never a blocker. The same key in two files of one runtime
+layer (values / secrets target, `appsettings.json` / `appsettings.local.json`) blocks its push until you pick **Keep this
+copy** or **Move to …** in the inspector. Conflicts resolve inline in Sync: **Keep local**, **Keep remote** or **Own
+value**. **+ Add key** can point a key at an existing Key Vault secret (**Key Vault reference**, names suggested from the
+environment's vault); a new user-secrets key is pushed as a Key Vault secret and shown with a Key Vault badge in Sync ›
+Push. **Open in IDE** opens a file copy (not user-secrets). A file changed outside azcfg since it was read is never
+overwritten: the edit is refused with "File changed outside azcfg · Reload".
+
+A tour with screenshots of every mode: [docs/ui.md](https://github.com/lordoleksiy/AzCfg/blob/master/docs/ui.md).
+
 **Share with team…** in the selected project's panel in the Workspace sidebar (or the command palette entry "Share
 project with team (azcfg.json)…") writes `azcfg.json` after a confirmation, same as `config set project.shared true`.
 A shared project carries a "shared (azcfg.json)" badge, re-binding it tells you that `azcfg.json` changes ("commit

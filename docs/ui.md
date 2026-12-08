@@ -1,0 +1,63 @@
+# AzCfg UI — a tour (1.4.0)
+
+`azcfg ui` is a local web UI shipped in the `azcfg` tool. It runs on `127.0.0.1` with a one-time token and uses the same
+sign-in, RBAC roles and user state as the CLI. Every screen below is from `azcfg ui --demo` (an in-memory world, no Azure
+needed), so you can follow along: `azcfg ui --demo` → recent folder **Shop** → **Orders.Api**.
+The command-line reference and the full list of UI features are in the [README](../README.md#ui); design decisions are in
+[ADR 0010](adr/0010-ui-architecture-and-hosting.md), [0011](adr/0011-ui-editing-sync-and-secret-safety.md),
+[0020](adr/0020-key-centric-model-file-set-duplicates.md) and [0021](adr/0021-file-lens-and-sync-basket.md).
+
+## Welcome
+Sign-in state, environments and recent folders. The left sidebar holds the workspace tree, the environments, the
+resources of the selected project (App Configuration stores, Key Vaults, App Service / Function App remotes) and the
+Problems panel (the `azcfg status --check` report).
+
+![Welcome screen](images/ui-welcome.png)
+
+## Browse — keys
+A project opens in **Browse**. Each key shows its local value, its value in the active environment and its sync state
+(`A` added, `M` modified, `⇣` changed in Azure, `!` conflict), plus badges: `global` (`//@global`), a Key Vault reference,
+the number of local copies. Secrets are always masked (`••••••`); Reveal is per key in the inspector and hides itself
+after 30 seconds.
+
+The inspector on the right shows the selected key: scope, every local file that holds it (with **Keep this copy** /
+**Move to …** when the same key is in two files of one layer, which blocks push of that key until resolved), local and
+Azure values with their actions (Edit, Mark as global, Remove, Set secret value, Move to Key Vault) and **Layers**: where
+the runtime value comes from (`appsettings.json` → `appsettings.{Env}.json` → user-secrets → bound files), the winner
+marked. **Add to push** / **Add to pull** put the key in the Sync basket.
+
+![Browse with a selected key](images/ui-browse.png)
+
+## Browse — File lens
+**Tree | File | JSON**: *File* shows the real text of one project file (bound targets and included `appsettings*.json`),
+read-only and never filtered — comments, order and `//@global` markers as they are. The gutter marks each key's state; a
+click selects the key in the inspector, a selected key scrolls to its line. **Open in IDE** opens the file in your editor.
+Changes go only through the structural actions (edit, remove, move), which patch the file in place.
+
+![File lens on appsettings.local.json](images/ui-file-lens.png)
+
+Secret values never reach the browser: user-secrets are masked whole, and so are the separate secrets target,
+secret-like keys of a shared `local.settings.json` and the `"value"` of `{"@kv": …}`.
+
+![File lens on user-secrets, every value masked](images/ui-file-lens-secrets.png)
+
+## Compare
+Environment ↔ environment or local ↔ environment, as a tree or a JSON diff; **Matrix** shows the consistency of a key
+across all environments. Secrets are compared by fingerprint, never shown.
+
+![Compare local with dev](images/ui-compare.png)
+
+## Sync and the basket
+**Sync** shows a plan before anything is written: conflicts first (resolve inline with **Keep local**, **Keep remote** or
+**Own value**), then the changes and warnings. With an empty basket every change is preselected, as before 1.4.0; with
+keys in the basket only those are preselected and the rest is counted ("1 more change outside the basket [Add]").
+**Remove** takes a key out of the basket and changes nothing; **Discard** undoes the change. Writes to App Configuration
+use etags; protected environments (`prod` 🔒) need the environment name typed before apply.
+
+![Push review with one key in the basket](images/ui-sync-basket.png)
+
+## Migrate App Service / Function App settings
+**Sync › Migrate** groups the settings of a bound app: Move to the service, Global candidates, Keep, Already in App
+Configuration, Drift. Copying is step 1; removing migrated settings from the app is a separate, explicit step 2.
+
+![Sync › Migrate](images/ui-migrate.png)
