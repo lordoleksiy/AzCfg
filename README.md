@@ -405,6 +405,25 @@ ignores it). Secrets are written there only after
 azcfg plan --json
 ```
 
+## AI agents
+
+The repository ships an [Agent Skill](skills/azcfg/SKILL.md) (`SKILL.md`, an open format read by Claude Code, Codex,
+Copilot, Cursor and other agents). It teaches an agent to drive azcfg through `--json`, to read before it writes, to
+show the plan and ask before any write to Azure, never to pass `--confirm` for a protected environment and never to
+handle secret values.
+
+```bash
+npx skills add lordoleksiy/AzCfg --skill azcfg              # into the agents detected in the project
+npx skills add lordoleksiy/AzCfg --skill azcfg -g -a claude-code   # for all your projects, Claude Code only
+```
+
+Or copy the `skills/azcfg` folder into `.claude/skills/` (Claude Code) or `.agents/skills/` (most other agents) of your
+project. Keep the skill at the version of your azcfg: the commands it names follow this README.
+
+The skill is guidance, not a security boundary. An agent with a shell can still read local files and run any command
+as you, so keep secrets in user-secrets (outside the repository) rather than in files in the project folder, and rely on
+Azure RBAC for what your identity may change.
+
 ## UI
 
 `azcfg ui` starts a local web UI on `127.0.0.1` and opens it in the browser with a one-time token (the server is not
