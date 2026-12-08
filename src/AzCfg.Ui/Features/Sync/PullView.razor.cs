@@ -21,6 +21,7 @@ public sealed partial class PullView : IDisposable
     private PullPreview? _preview;
     private bool _busy;
     private string? _loadError;
+    private BasketReview? _review;
 
     [Inject] private ISyncWorkflowService Workflow { get; set; } = default!;
 
@@ -69,8 +70,9 @@ public sealed partial class PullView : IDisposable
         {
             case OperationResult<PullPreview>.Success s:
                 _preview = s.Value;
+                _review = BasketReview.From(s.Value.Incoming.Select(r => r.Key), Session.BasketFor(Environment.Name, SyncLane.Pull));
                 _selected.Clear();
-                _selected.UnionWith(s.Value.Incoming.Select(r => r.Key));
+                _selected.UnionWith(_review.Preselected);
                 break;
             case OperationResult<PullPreview>.Failed f:
                 _loadError = f.Message;
@@ -88,6 +90,26 @@ public sealed partial class PullView : IDisposable
         {
             _selected.Remove(key);
         }
+    }
+
+    /// <summary>The incoming changes outside the basket join it and the selection (ADR 0021 D3).</summary>
+    private void AddOutside()
+    {
+        if (_review is not { Outside.Count: > 0 } review)
+        {
+            return;
+        }
+
+        Session.AddToBasket(Environment.Name, SyncLane.Pull, review.Outside);
+        _selected.UnionWith(review.Outside);
+        _review = review with { Outside = [] };
+    }
+
+    /// <summary>Remove from basket: the key leaves the basket and the selection; nothing is pulled.</summary>
+    private void RemoveFromBasket(string key)
+    {
+        Session.RemoveFromBasket(Environment.Name, SyncLane.Pull, [key]);
+        _selected.Remove(key);
     }
 
     private void ToggleAll(ChangeEventArgs e)
@@ -131,6 +153,7 @@ public sealed partial class PullView : IDisposable
                 await Notifications.ToastAsync($"Pull blocked by local changes: {string.Join(", ", blocked.Value.LocalChanges)}", ToastIntent.Warning);
                 break;
             case OperationResult<PullResult>.Success { Value.Blocked: false, Value: var pulled }:
+                Session.CompleteBasket(Environment.Name, SyncLane.Pull, keys, []);
                 await Notifications.ToastAsync($"Pulled {pulled.ValuesWritten + pulled.SecretsWritten} {(pulled.ValuesWritten + pulled.SecretsWritten == 1 ? "key" : "keys")} from {Environment.Name}", ToastIntent.Success);
                 break;
             case OperationResult<PullResult>.Failed f:

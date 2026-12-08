@@ -31,6 +31,7 @@
                 Include deletions
             </label>
         }
+        <BasketBar Session="Session" Environment="@Environment.Name" Lane="Lane" Review="_review" Disabled="@Busy" OnAddOutside="AddOutside" />
         <div class="az-sync-body">
             <div class="az-sync-list">
                 @if (_preview.Changes.Count == 0 && _preview.Conflicts.Count == 0 && _preview.Warnings.Count == 0 && LocalOnlyKeys.Count == 0)
@@ -121,6 +122,8 @@
                                             {
                                                 <span class="az-sync-badge">global</span>
                                             }
+                                            <BasketRowActions Session="Session" Environment="@Environment.Name" Lane="Lane" Key="@row.Key" Disabled="@Busy"
+                                                              OnRemove="() => RemoveFromBasket(row.Key)" OnDiscard="() => DiscardAsync(row)" />
                                         </td>
                                     </tr>
                                 }

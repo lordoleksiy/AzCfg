@@ -31,6 +31,7 @@ public sealed partial class PushView : IDisposable
     private string? _applyError;
     private string? _selectedKey;
     private IDisposable? _command;
+    private BasketReview? _review;
 
     [Inject] private ISyncWorkflowService Workflow { get; set; } = default!;
 
@@ -58,6 +59,9 @@ public sealed partial class PushView : IDisposable
 
     /// <summary>Local files (Sync › Push) or the session's draft of <see cref="Environment"/> (Sync › Pending edits).</summary>
     [Parameter, EditorRequired] public PushOrigin Origin { get; set; }
+
+    /// <summary>The basket lane of this view (ADR 0021 D3): local files → Push, the draft → Edits.</summary>
+    private SyncLane Lane => Origin == PushOrigin.Draft ? SyncLane.Edits : SyncLane.Push;
 
     private ProjectBinding CurrentBinding => Workspace.FindProject(Session.ProjectId)?.Binding ?? Binding;
 
@@ -125,14 +129,68 @@ public sealed partial class PushView : IDisposable
         {
             case OperationResult<PushPreview>.Success s:
                 _preview = s.Value;
+                _review = BasketReview.From(s.Value.Changes.Where(c => !c.AwaitsVault).Select(c => c.Key), Session.BasketFor(Environment.Name, Lane));
                 _selected.Clear();
-                _selected.UnionWith(s.Value.Changes.Where(c => !c.AwaitsVault).Select(c => c.Key));
+                _selected.UnionWith(_review.Preselected);
                 Reselect();
                 break;
             case OperationResult<PushPreview>.Failed f:
                 _loadError = f.Message;
                 break;
         }
+    }
+
+    /// <summary>The changes outside the basket join it and the selection (ADR 0021 D3).</summary>
+    private void AddOutside()
+    {
+        if (_review is not { Outside.Count: > 0 } review)
+        {
+            return;
+        }
+
+        Session.AddToBasket(Environment.Name, Lane, review.Outside);
+        _selected.UnionWith(review.Outside);
+        _review = review with { Outside = [] };
+        Reselect();
+    }
+
+    /// <summary>Remove from basket: the key leaves the basket and the selection; nothing changes on disk or in Azure.</summary>
+    private void RemoveFromBasket(string key)
+    {
+        Session.RemoveFromBasket(Environment.Name, Lane, [key]);
+        _selected.Remove(key);
+        Reselect();
+    }
+
+    /// <summary>
+    /// Discard change (ADR 0021 D3): local files — the key is pulled from Azure, which undoes the local change; the draft — the key is
+    /// reverted. Then it leaves the basket and the plan is made again.
+    /// </summary>
+    private async Task DiscardAsync(ChangeRow row)
+    {
+        if (Origin == PushOrigin.Draft)
+        {
+            if (Session.DraftFor(Environment.Name) is { } draft)
+            {
+                var reverted = Drafts.Revert(draft, new DraftKey(row.Scope, row.Key));
+                Session.SetDraft(Environment.Name, reverted, Drafts.PendingKeys(reverted).Count);
+            }
+        }
+        else
+        {
+            OperationResult<PullResult>? result = null;
+            await RunBusyAsync(async () => result = await Runner.RunAsync($"Discard local change of {row.Key}", OperationKind.Write,
+                ct => Workflow.PullSelectedAsync(CurrentBinding, Environment, [row.Key], ct), CancellationToken.None));
+            Session.Invalidate(InvalidationCause.LocalWrite);
+            if (result is not OperationResult<PullResult>.Success { Value.Blocked: false })
+            {
+                await Notifications.ToastAsync($"Could not discard {row.Key}: {(result as OperationResult<PullResult>.Failed)?.Message ?? "the pull was blocked"}", ToastIntent.Error);
+                return;
+            }
+        }
+
+        Session.RemoveFromBasket(Environment.Name, Lane, [row.Key]);
+        await LoadAsync();
     }
 
     private void Reselect() => _selection = _preview is null ? null : Workflow.Select(_preview, _selected);
@@ -332,6 +390,11 @@ public sealed partial class PushView : IDisposable
                 ct => Workflow.ApplyAsync(selection, confirmation, ct), CancellationToken.None);
         });
         Session.Invalidate(InvalidationCause.RemoteWrite);
+        if (result is OperationResult<ApplyResult>.Success { Value: var applied })
+        {
+            Session.CompleteBasket(Environment.Name, Lane, selection.Changes.Select(c => c.Key).Except(applied.Failed, StringComparer.Ordinal), applied.Failed);
+        }
+
         switch (result)
         {
             case OperationResult<ApplyResult>.Success { Value.Failed.Count: 0 } ok:

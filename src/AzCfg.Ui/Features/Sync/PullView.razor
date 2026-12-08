@@ -11,6 +11,7 @@
     }
     else
     {
+        <BasketBar Session="Session" Environment="@Environment.Name" Lane="SyncLane.Pull" Review="_review" Disabled="@Busy" OnAddOutside="AddOutside" />
         <div class="az-sync-body">
             <div class="az-sync-list">
                 @if (_preview.Incoming.Count == 0 && _preview.Conflicts.Count == 0)
@@ -63,7 +64,11 @@
                                                    @onchange="e => Toggle(row.Key, e)" />
                                         </td>
                                         <td><span class="az-sync-kind remote">@SyncText.Kind(row.Kind)</span></td>
-                                        <td class="az-mono">@row.Key</td>
+                                        <td class="az-mono">
+                                            @row.Key
+                                            <BasketRowActions Session="Session" Environment="@Environment.Name" Lane="SyncLane.Pull" Key="@row.Key" Disabled="@Busy"
+                                                              OnRemove="() => RemoveFromBasket(row.Key)" />
+                                        </td>
                                         <td class="az-mono az-sync-value">
                                             @if (row.IsSecret)
                                             {
