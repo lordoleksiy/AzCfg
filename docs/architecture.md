@@ -131,6 +131,9 @@
 - prod: apply вимагає ввести назву середовища.
 - Секрети ніколи не пишуться у файли, що трекаються git (перевірка `.gitignore`); знімки (`snapshots/`)
   теж не містять значень секретів — лише fingerprint (`SecretString`, `ISecretFingerprinter`, ADR 0007).
+- Key Vault у читаннях views (ADR 0019, поправка 1): fingerprints кешуються на процес (`SecretFingerprints`): версійний URI —
+  один раз, безверсійний — один `ListNamesAsync` на vault і повторне читання лише при зміні `UpdatedOn`; до 4 паралельно;
+  Refresh у UI очищує кеш. Значення секретів не кешуються ніколи; pull читає значення як і раніше.
 - Auth: тільки `DefaultAzureCredential`. RBAC: читання — App Configuration Data Reader + Key Vault Secrets User;
   запис — App Configuration Data Owner + Key Vault Secrets Officer; `init` — Reader на підписках (Resource Graph).
 
@@ -358,6 +361,8 @@ public interface ILocalFileText         // File lens (ADR 0021): реальни�
 ### Use cases: «пропозиція → рішення»
 ```csharp
 ProjectResolution r = await projects.ResolveAsync(repoPath, ct);
+// 1.4.1: без маніфесту і власного binding — правило BindingLookup, спільне з UI: binding теки проєкту (або предка, що
+// вказує на цей .csproj); з кореня репозиторію — єдиний binding проєктів під ним (кілька різних → помилка з --project).
 // r.Existing != null → клієнт використовує запамʼятований ProjectBinding без запитань;
 // інакше клієнт обирає з r.TargetOptions (LocalTargetOption: Target, Exists, IsSafeForSecrets).
 ProjectBinding b = await projects.BindAsync(repoPath, service, valuesTarget, secretsTarget, ct);

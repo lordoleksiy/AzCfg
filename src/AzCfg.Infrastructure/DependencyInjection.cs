@@ -58,6 +58,8 @@ public static class DependencyInjection
         services.AddSingleton<IProjectService, ProjectService>();
         services.AddSingleton<IRemoteConfigProvider, AppServiceSettingsProvider>();
         services.AddSingleton<IMigrationService, MigrationService>();
+        services.AddSingleton<SecretFingerprints>();
+        services.AddSingleton<ISecretFingerprintCache>(sp => sp.GetRequiredService<SecretFingerprints>());
         services.AddSingleton<ISyncService, SyncService>();
         services.AddSingleton<IConfigComparisonService, ConfigComparisonService>();
         services.AddSingleton<IAzureAccountProbe, AzureAccountProbe>();

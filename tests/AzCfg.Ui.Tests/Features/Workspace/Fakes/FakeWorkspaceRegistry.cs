@@ -16,6 +16,14 @@ internal sealed class FakeWorkspaceRegistry(params WorkspaceEntry[] entries) : I
         return Task.CompletedTask;
     }
 
+    public List<(string Root, string Project)> LastProjects { get; } = [];
+
+    public Task SetLastProjectAsync(string rootPath, string projectId, CancellationToken ct)
+    {
+        LastProjects.Add((rootPath, projectId));
+        return Task.CompletedTask;
+    }
+
     public Task SetPinnedAsync(string rootPath, bool pinned, CancellationToken ct)
     {
         var index = _entries.FindIndex(e => e.RootPath == rootPath);

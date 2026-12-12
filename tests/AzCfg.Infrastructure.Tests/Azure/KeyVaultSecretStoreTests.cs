@@ -97,6 +97,16 @@ public sealed class KeyVaultSecretStoreTests
     }
 
     [Fact]
+    public async Task ListNamesAsync_CarriesUpdatedOn()
+    {
+        var (store, _) = Create();
+
+        var names = await store.ListNamesAsync(new Uri("https://dated.vault.azure.net/"), default);
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero), Assert.Single(names).UpdatedOn);
+    }
+
+    [Fact]
     public async Task ListNamesAsync_ForbiddenVault_Throws()
     {
         var (store, _) = Create();
@@ -126,6 +136,12 @@ public sealed class KeyVaultSecretStoreTests
             if (vault.Host.StartsWith("forbidden", StringComparison.Ordinal))
             {
                 throw new RequestFailedException(403, "denied");
+            }
+
+            if (vault.Host.StartsWith("dated", StringComparison.Ordinal))
+            {
+                var dated = SecretModelFactory.SecretProperties(new($"{vault}secrets/dated"), vault, "dated", updatedOn: new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero));
+                return AsyncPageable<SecretProperties>.FromPages([Page<SecretProperties>.FromValues([dated], null, null!)]);
             }
 
             SecretProperties Named(string name, bool enabled)

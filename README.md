@@ -430,11 +430,16 @@ Azure RBAC for what your identity may change.
 reachable from other machines). It uses the same sign-in, RBAC roles and user state as the CLI.
 
 ```bash
-azcfg ui                 # real Azure, random port, opens the browser
+azcfg ui                 # opens the current folder (and its project) when it is a .NET folder, else the last workspace
+azcfg ui src/Orders.Api  # opens that folder / .csproj / solution and selects its project
 azcfg ui --port 5190 --no-browser
 azcfg ui --demo          # in-memory demo world, no Azure needed (--demo=empty: no seed)
 azcfg ui --json          # prints { "url": "..." } and keeps running until Ctrl+C
 ```
+
+A second `azcfg ui` reuses the running UI: it opens the new path in another window and exits. The UI opens as an app window
+of Edge or Chrome when one is installed, else in the default browser. After a folder opens, the UI shows the project of the
+launch path, else the last project you selected in that folder, else its only application project.
 
 Open a folder with your solution, bind each project (per `.csproj` folder) to its local targets, then work in three
 modes per project tab: **Browse** (local vs remote values, edits go to a draft), **Compare** (environment ↔ environment,

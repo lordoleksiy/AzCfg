@@ -48,3 +48,14 @@ times and each Key Vault reference twice (`ReadRemoteConfigAsync` + `DiffAsync` 
 - Open questions decided: a missing user-secrets file is created like `dotnet user-secrets init` would (the `UserSecretsId`
   is added to the csproj by the existing target); a stamp mismatch is a refusal, not a merge; the carried-over
   `DeleteSkipped` text match stays (not touched).
+
+## Amendment 1 (2026-12-12, 1.4.1): Key Vault fingerprint cache (owner decision 16)
+- View reads (`InspectAsync`, `DiffAsync`, `StatusAsync`, `PlanPushAsync`, conflict resolution) no longer call
+  `ISecretStore.GetAsync` sequentially for every reference: `Core/Security/SecretFingerprints` (singleton,
+  `ISecretFingerprintCache`) returns the fingerprint of every distinct secret URI. Fingerprinting stays in Core.
+- A versioned URI (`/secrets/<name>/<version>`) is immutable: read once per process. Versionless URIs: one
+  `ISecretStore.ListNamesAsync` per vault per call (`SecretNameInfo.UpdatedOn`, additive); a secret is read again only when its
+  `UpdatedOn` changed or is unknown. A vault that cannot be listed falls back to reading each secret, uncached. Reads run in
+  parallel, at most 4. A failed read is thrown and caches nothing.
+- Only fingerprints are cached: values never enter the cache, logs or state. Pull still reads values (it writes them).
+- The UI's `InvalidationCause.Refresh` clears the cache (`ProjectSessions` passes `ISecretFingerprintCache.Clear` to each session).

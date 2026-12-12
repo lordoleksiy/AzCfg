@@ -1,4 +1,4 @@
-# AzCfg UI — a tour (1.4.0)
+# AzCfg UI — a tour (1.4.1)
 
 `azcfg ui` is a local web UI shipped in the `azcfg` tool. It runs on `127.0.0.1` with a one-time token and uses the same
 sign-in, RBAC roles and user state as the CLI. Every screen below is from `azcfg ui --demo` (an in-memory world, no Azure
@@ -6,6 +6,12 @@ needed), so you can follow along: `azcfg ui --demo` → recent folder **Shop** �
 The command-line reference and the full list of UI features are in the [README](../README.md#ui); design decisions are in
 [ADR 0010](adr/0010-ui-architecture-and-hosting.md), [0011](adr/0011-ui-editing-sync-and-secret-safety.md),
 [0020](adr/0020-key-centric-model-file-set-duplicates.md) and [0021](adr/0021-file-lens-and-sync-basket.md).
+
+## Launch
+`azcfg ui` from a project folder opens that folder and, once the project is bound, its Browse tab without a click; from a repository root it
+opens the root and the project you used last there (or the only application project); outside any .NET folder it reopens
+the last workspace. `azcfg ui <path>` opens another folder. A second `azcfg ui` reuses the running UI in a new window, which
+is an Edge/Chrome app window when one is installed. (`--demo` always starts its own world and ignores the path.)
 
 ## Welcome
 Sign-in state, environments and recent folders. The left sidebar holds the workspace tree, the environments, the

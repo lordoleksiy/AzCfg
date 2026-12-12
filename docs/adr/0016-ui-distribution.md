@@ -64,3 +64,22 @@ Status: accepted (2026-11-21). Реалізовано задачею X1 (`docs/u
 - Перевірка в браузері залежить від demo-даних і класів welcome-вкладки (`.az-welcome-title`, `.az-recent-item`,
   проєкт `Orders.Api`): змінюючи їх, оновіть `ui-circuit-check.mjs`.
 - Реліз (версія, CHANGELOG) робить оркестратор, не X1.
+
+## Amendment 1 (2026-12-12, 1.4.1): `azcfg ui [PATH]`, single instance, app window
+- `azcfg ui [PATH]`: `PATH` (a folder, `.csproj` or solution; an explicit one must exist) defaults to the current directory.
+  `LaunchTargets` decides what opens: a folder inside a project (it holds no `.sln`/`.slnx`/`.csproj`/`azcfg.json`, an ancestor
+  holds a `.csproj`) opens that project's folder; else an explicit folder opens as it is, and the default path only when it holds
+  one of those files; otherwise the last workspace (most recent `LastOpened`) is reopened. `--demo` ignores `PATH`.
+- The request never travels as a path in a URL: the host queues a `LaunchRequest` under a random id (`LaunchRequests`, newest 16
+  kept, taken once) and the login URL becomes `/login?t=<token>&launch=<id>`; `/login` forwards a well-formed id to
+  `/?launch=<id>`, and the workspace section takes it once per host. `--json` still prints one line `{ "url": … }`.
+- Project auto-open: after any folder opens, the UI selects the application project whose folder holds the launch path, else
+  the last project selected in this folder (`WorkspaceEntry.LastProject`, per user, `ui/workspaces.json`), else the folder's only
+  application project; a bound one opens its tab (Browse, active environment), an unbound one is only selected (no wizard).
+- Single instance: a real host writes `<state root>/ui/host.json` (`pid`, loopback `address`, login `token`; per-user folder, the
+  same token the console prints) and removes it when it stops. A second `azcfg ui` whose file names a live process posts
+  `{ path, isDefault }` to `POST /api/launch` with the token in `X-AzCfg-Token`; the host answers with a login URL for a new
+  window, which the second process prints and opens, then exits. A missing/stale file, a dead process, no answer in 3 s or a
+  refusal starts a new host. The demo never reuses a host and writes no file.
+- App window: the URL opens with Edge, else Chrome, else Chromium as `--app=<url>` (`AppWindowBrowser`, known install paths on
+  Windows/macOS, `PATH` on Linux), else the default browser; `--no-browser` unchanged. No desktop shell (owner decision 15).

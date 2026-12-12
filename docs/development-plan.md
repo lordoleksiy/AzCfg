@@ -22,11 +22,11 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S7 | 1.3.0 | Key model in Browse, project file set, duplicate values across local files | review §1, §2, owner 1/6/7/8 | done (release PR, see git) |
 | S8 | 1.4.0 | File lens (read-only real files) + Sync as review → apply basket | review §4–§5 | done (PR #102, #103, release PR, see git) |
 | S9 | next free minor | Deletion journal: what was deleted, where, when, the original value; restore locally and/or remotely | owner 2026-12-07 | **postponed** (owner 2026-12-08) |
-| 1.4.1 | 1.4.1 | Patch: `azcfg ui [PATH]` opens the current folder and project, single instance, app window; one binding lookup for CLI and UI; Key Vault fingerprint cache | 2026-12-12: 3, 4, 5, CLI pull | not started |
+| 1.4.1 | 1.4.1 | Patch: `azcfg ui [PATH]` opens the current folder and project, single instance, app window; one binding lookup for CLI and UI; Key Vault fingerprint cache | 2026-12-12: 3, 4, 5, CLI pull | done (release PR, see git) |
 | S10 | 1.5.0 | Explicit secret actions on push: new secret / new version / link to existing, rename recognised by fingerprint | 2026-12-12: 1 | not started |
 | S11 | 1.6.0 | JSON keys: a section stored as one App Configuration key (`application/json`) | 2026-12-12: 2 | not started |
 
-**Next action:** the 1.4.1 patch, then S10, then S11 (owner 2026-12-12). S9 stays postponed by the owner (2026-12-08):
+**Next action:** S10, then S11 (owner 2026-12-12); 1.4.1 is done. S9 stays postponed by the owner (2026-12-08):
 its draft stays below and is taken up only on the owner's decision, starting with the open questions in §S9; it takes the
 next free minor version when resumed. The known gaps after 1.4.0 (§Known gaps) are fixed only when the owner asks.
 (When S11 is done and S9 is done or dropped, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
@@ -111,37 +111,16 @@ Shipped behaviour that differs from the contract or was left out; not scheduled 
 
 ---
 
-## 1.4.1 patch — launch, open project, binding lookup, Key Vault reads (not started)
-One `/feature` run (or two small PRs), no new ADR: amendments to ADR 0016 (launcher) and 0019 (reads) in the same PR.
-1. **`azcfg ui [PATH]`** (ADR 0016 amendment): `PATH` defaults to the current directory; the UI opens it as the workspace
-   and selects the project that contains it. No `PATH` and the current directory is not inside a .NET project → reopen
-   the last workspace (user state). **Single instance:** a second `azcfg ui` finds the running host (a lock/port file in
-   the state root, loopback only, its login token) and asks it to open `PATH` in a new tab instead of starting a second
-   server. **App window:** open the URL with Edge/Chrome `--app=<url>` when available, else the default browser;
-   `--no-browser` unchanged. `--json` keeps printing `{ "url": … }`.
-2. **Project auto-open:** after a folder is opened the UI selects, in order: the project of the launch path → the last
-   project selected in this folder (per-user state) → the only project of the folder; Browse shows the active environment.
-3. **One binding lookup for CLI and UI:** today the CLI looks a binding up by the exact current directory
-   (`EnvironmentCommandBase`), the UI through `BindingLocator` (own folder, else an ancestor binding that points at this
-   csproj; manifest first) — so `azcfg pull` from the repo root binds anew and writes other files than the UI. Move the
-   `BindingLocator` rule into Core (`IProjectService.ResolveAsync`) and use it from the CLI. First a failing test that
-   reproduces the divergence; paths compared normalised (full path, case-insensitive on Windows).
-4. **Key Vault fingerprint cache** (ADR 0019 amendment, decision 16): today every view read calls `GetAsync` for every
-   reference, sequentially, only to fingerprint it (`SyncService.ToStateItemAsync`). New: versioned secret URIs →
-   fingerprint cached for the process; versionless → one `GetPropertiesOfSecretsAsync` per vault per read, re-read
-   (`GetAsync`) only secrets whose `UpdatedOn` changed; first load in parallel with a small bound (4); Refresh bypasses
-   the cache; `pull` still reads values (it writes them). Values never enter the cache, logs or state. Exact port shape
-   decided in the ADR amendment (fingerprinting stays in Core).
-- Done when: `azcfg ui` from a project folder opens that project's Browse without a click; a second `azcfg ui` reuses
-  the host; CLI `pull` from the repo root writes the same files as the UI; a test counts Key Vault calls (second read of an
-  unchanged view = list calls only); `CHANGELOG.md`, csproj version/notes, README (`azcfg ui [PATH]`), `docs/ui.md`.
-
----
-
 ## S10. Explicit secret actions on push (1.5.0)
 Today (`ThreeWayDiff.SecretName`, `SyncService` push plan) a local secret without a known secret URI becomes
 `CreateSecret` named after the key in the fallback vault: a renamed key creates a duplicate secret, and an existing name
 gets a silent new version (`SetAsync`); the row shows neither vault nor secret name.
+
+### Carried over from 1.4.1
+- `config get|set|list`, `ignore add|remove|list` and `status --check` (health) still look the binding up by the exact
+  `--project` path; only the environment commands (`pull`, `push`, `plan`, `status`, `diff`, `use`, `edit`, `promote`) use the
+  shared `BindingLookup`. Move them when the owner asks.
+- `azcfg ui --demo` ignores `PATH` and never reuses a running host.
 
 ### Step 0 — contract (orchestrator)
 ADR 0018 amendment (decisions 11–13): Core gives every secret change a `SecretAction` — `NewSecret` (the name does not

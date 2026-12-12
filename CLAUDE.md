@@ -70,9 +70,8 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
 - Model: sealed records, immutable; async methods take a `CancellationToken`.
 
 ## Documentation
-- **Plan: `docs/development-plan.md`** — S1–S8 done (0.8.0–1.4.0, current release 1.4.0); next (owner 2026-12-12):
-  1.4.1 patch (`azcfg ui [PATH]`, one binding lookup for CLI and UI, Key Vault fingerprint cache), S10 1.5.0 secret
-  actions on push, S11 1.6.0 JSON keys; S9 deletion journal is **postponed** (2026-12-08); known gaps after 1.4.0 are listed there.
+- **Plan: `docs/development-plan.md`** — S1–S8 and the 1.4.1 patch done (0.8.0–1.4.1, current release 1.4.1); next
+  (owner 2026-12-12): S10 1.5.0 secret actions on push, S11 1.6.0 JSON keys; S9 deletion journal is **postponed** (2026-12-08); known gaps after 1.4.0 are listed there.
   *How to run a session* is the protocol when work resumes. Released history: `CHANGELOG.md`.
   Where a plan differs from an ADR, the ADR wins.
 - Architecture, models, ports, CLI, sync behaviour: `docs/architecture.md`
@@ -89,12 +88,14 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
   0012 project configuration (amendment 2: minimal `azcfg.json` read by `pull`; adopt/discovery/profiles deferred),
   0013 CLI daily workflow: status, diff, key selection, safe use (command budget),
   0014 editable project settings `config project.*`; remote providers / App Service settings deferred to stage 11, amendment 2: App Service / Function App remotes and migration (0.10.0),
-  0016 UI distribution: `azcfg ui` launcher in the CLI tool, Web SDK + static web assets, pack smoke in CI,
+  0016 UI distribution: `azcfg ui` launcher in the CLI tool, Web SDK + static web assets, pack smoke in CI (amendment 1:
+  `azcfg ui [PATH]`, single instance, app window),
   0017 values in tracked `appsettings*.json` (values-only `AppSettings` target, managed keys, in-place patch), layers,
   target conventions,
   0018 secrets on push: new user-secrets keys → Key Vault, `@kv` references to existing secrets, explicit global deletes,
   duplicate local keys, one local secrecy rule,
-  0019 format-preserving patch for every local target, file stamps, one remote read per view,
+  0019 format-preserving patch for every local target, file stamps, one remote read per view (amendment 1: Key Vault
+  fingerprint cache),
   0020 key-centric model as a projection, project file set, same-layer local duplicates,
   0021 File lens (read-only masked real file text) and Sync basket,
   0022 MCP server for AI agents with human confirmation — **proposed**, not scheduled; agent guidance ships as `skills/azcfg/SKILL.md`)

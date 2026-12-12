@@ -19,4 +19,9 @@
     <ProjectReference Include="..\..\src\AzCfg.Cli\AzCfg.Cli.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Pins the patched version of a transitive Blazor package (see Directory.Packages.props). -->
+    <PackageReference Include="Microsoft.Extensions.Validation" />
+  </ItemGroup>
+
 </Project>

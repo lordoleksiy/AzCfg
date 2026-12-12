@@ -287,10 +287,11 @@ public sealed class WorkspaceExplorerTests : ShellContext
         var own = new ConfigFileInfo($"{Root}/Orders.Api/azcfg.json", ConfigFileKind.Manifest, null, true);
         SeedTree(Tree([Solution("Shop", Node("Orders.Api", Binding("Orders.Api"), false, own))]));
         var cut = Render<WorkspaceSection>();
+        var before = Tabs.Tabs.Select(t => t.Id).ToList(); // the only project was auto-opened (1.4.1)
 
         var row = Item(cut, "azcfg.json");
         await row.InvokeAsync(() => row.Instance.SelectedChanged.InvokeAsync(true));
 
-        Assert.Empty(Tabs.Tabs);
+        Assert.Equal(before, Tabs.Tabs.Select(t => t.Id));
     }
 }

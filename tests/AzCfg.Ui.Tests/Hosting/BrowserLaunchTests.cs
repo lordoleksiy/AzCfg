@@ -52,4 +52,49 @@ public sealed class BrowserLaunchTests
         Assert.DoesNotContain(":0/", address + "/", StringComparison.Ordinal);
         Assert.Equal($"{address}/login?t={token}", Assert.Single(launcher.Opened));
     }
+
+    [Fact]
+    public async Task Start_WithALaunchPath_AddsTheLaunchRequestToTheLoginUrl()
+    {
+        var (launcher, address, token) = await RunAsync("--open", Path.GetTempPath(), "--open-default", "false");
+        Assert.Matches($"^{System.Text.RegularExpressions.Regex.Escape($"{address}/login?t={token}&launch=")}[A-Za-z0-9_-]+$", Assert.Single(launcher.Opened));
+    }
+
+    [Fact]
+    public async Task Start_InDemo_IgnoresTheLaunchPathAndRecordsNoHost()
+    {
+        var state = Path.Combine(Path.GetTempPath(), $"azcfg-ui-tests-demo-{Guid.NewGuid():N}");
+        var launcher = new RecordingLauncher();
+        await using var app = AzCfgUiApp.Build(["--state-root", state, "--demo", "--open", Path.GetTempPath()], s => s.AddSingleton<BrowserLauncher>(launcher));
+        await app.StartAsync();
+        try
+        {
+            Assert.DoesNotContain("&launch=", Assert.Single(launcher.Opened), StringComparison.Ordinal);
+            Assert.Null(RunningHost.Read(state));
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Start_RecordsTheHostForASecondLaunch_AndRemovesItOnStop()
+    {
+        var state = Path.Combine(Path.GetTempPath(), $"azcfg-ui-tests-host-{Guid.NewGuid():N}");
+        await using var app = AzCfgUiApp.Build(["--state-root", state, "--no-browser"]);
+        await app.StartAsync();
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        try
+        {
+            Assert.Equal(new RunningHostInfo(Environment.ProcessId, address, app.Services.GetRequiredService<AccessToken>().Value), RunningHost.Read(state));
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+
+        Assert.Null(RunningHost.Read(state));
+        Directory.Delete(state, true);
+    }
 }
