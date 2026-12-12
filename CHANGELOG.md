@@ -6,10 +6,29 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+## [1.4.1]
+
 ### Added
+- `azcfg ui [PATH]`: opens `PATH` (default: the current directory) as the workspace and selects its project; from inside a
+  project's subfolder it opens that project; outside any .NET folder it reopens the last workspace.
+- UI: after a folder opens, the project of the launch path, else the last project selected in that folder, else the only
+  application project is opened (Browse on its active environment); an unbound one is only selected.
+- A second `azcfg ui` reuses the running UI and opens the path in a new window instead of starting another server.
+- The UI opens as an app window of Edge or Chrome when installed (else the default browser).
 - Agent Skill `skills/azcfg/SKILL.md` for AI coding agents (Claude Code, Codex, Copilot, Cursor and others): drive azcfg
   through `--json`, read before writing, ask before writes to Azure, no `--confirm` for protected environments, no secret
   values. Install with `npx skills add lordoleksiy/AzCfg --skill azcfg` (README, *AI agents*). Docs only, no CLI change.
+
+### Changed
+- CLI and UI resolve the same binding: `azcfg pull` (and every environment command) from a repository root or a project folder
+  uses the binding the UI made for the project (its folder's, or an ancestor's pointing at it) instead of binding anew;
+  several differently bound projects under the folder are an error naming `--project`.
+- Faster UI views over Key Vault references: secret fingerprints are cached for the process (versioned references once,
+  versionless ones re-read only when the secret changed, one list call per vault), reads run in parallel; Refresh bypasses
+  the cache. Secret values are never cached.
+
+### Security
+- Pins `Microsoft.Extensions.Validation` 10.0.16 (GHSA-rqwp-67g9-2w53 in 10.0.15, pulled in by Fluent UI).
 
 ## [1.4.0]
 

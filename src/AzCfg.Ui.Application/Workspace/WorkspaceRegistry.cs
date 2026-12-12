@@ -21,7 +21,7 @@ public sealed class WorkspaceRegistry(string root, TimeProvider time) : IWorkspa
         {
             var existing = entries.Find(e => PathKeys.Same(e.RootPath, rootPath));
             entries.RemoveAll(e => PathKeys.Same(e.RootPath, rootPath));
-            entries.Add(new WorkspaceEntry(existing?.RootPath ?? PathKeys.Full(rootPath), existing?.DisplayName ?? NameOf(rootPath), time.GetUtcNow(), existing?.Pinned ?? false));
+            entries.Add(new WorkspaceEntry(existing?.RootPath ?? PathKeys.Full(rootPath), existing?.DisplayName ?? NameOf(rootPath), time.GetUtcNow(), existing?.Pinned ?? false, existing?.LastProject));
         }, ct);
 
     public Task RemoveAsync(string rootPath, CancellationToken ct) =>
@@ -34,6 +34,16 @@ public sealed class WorkspaceRegistry(string root, TimeProvider time) : IWorkspa
             if (index >= 0)
             {
                 entries[index] = entries[index] with { Pinned = pinned };
+            }
+        }, ct);
+
+    public Task SetLastProjectAsync(string rootPath, string projectId, CancellationToken ct) =>
+        Update(entries =>
+        {
+            var index = entries.FindIndex(e => PathKeys.Same(e.RootPath, rootPath));
+            if (index >= 0)
+            {
+                entries[index] = entries[index] with { LastProject = projectId };
             }
         }, ct);
 

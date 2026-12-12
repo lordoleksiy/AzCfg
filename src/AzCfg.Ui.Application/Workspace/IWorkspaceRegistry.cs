@@ -12,4 +12,7 @@ public interface IWorkspaceRegistry
     Task RemoveAsync(string rootPath, CancellationToken ct);
 
     Task SetPinnedAsync(string rootPath, bool pinned, CancellationToken ct);
+
+    /// <summary>Sets <see cref="WorkspaceEntry.LastProject"/> of a known folder; an unknown folder is a no-op.</summary>
+    Task SetLastProjectAsync(string rootPath, string projectId, CancellationToken ct) => Task.CompletedTask;
 }

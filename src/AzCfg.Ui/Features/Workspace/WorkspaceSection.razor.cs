@@ -65,6 +65,8 @@ public sealed partial class WorkspaceSection : IDisposable
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
     private string RootName => Workspace.Tree is { } tree ? Path.GetFileName(Path.TrimEndingDirectorySeparator(tree.RootPath)) is { Length: > 0 } name ? name : tree.RootPath : "No folder open";
 
     private ProjectNode? SelectedNode => Workspace.SelectedProjectId is { } id ? Workspace.FindProject(id) : null;
@@ -80,6 +82,16 @@ public sealed partial class WorkspaceSection : IDisposable
         {
             await RestoreFilterAsync();
         }
+
+        // azcfg ui [PATH] (1.4.1): the login redirect carries the launch request id; it is taken once per host.
+        await Actions.LaunchAsync(LaunchId());
+        await Actions.AutoOpenAsync();
+    }
+
+    private string? LaunchId()
+    {
+        var query = new Uri(Navigation.Uri).Query.TrimStart('?');
+        return query.Split('&').Select(p => p.Split('=', 2)).FirstOrDefault(p => p is ["launch", _])?[1];
     }
 
     /// <summary>
@@ -291,6 +303,7 @@ public sealed partial class WorkspaceSection : IDisposable
         }
 
         Workspace.SelectProject(node.Id);
+        await Actions.RememberAsync(node.Id);
         if (node.Binding is null && !await Binding.BindAsync(node.Id))
         {
             return;
@@ -329,6 +342,8 @@ public sealed partial class WorkspaceSection : IDisposable
             return;
         }
 
+        await Actions.RememberAsync(node.Id);
+
         if (node.Binding is null && !await Binding.BindAsync(node.Id))
         {
             return;
@@ -346,6 +361,7 @@ public sealed partial class WorkspaceSection : IDisposable
         {
             StateHasChanged();
             await RestoreFilterAsync();
+            await Actions.AutoOpenAsync();
         }
 
         StateHasChanged();

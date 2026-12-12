@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Text.RegularExpressions;
+using AzCfg.Ui.Application.Launch;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -13,8 +15,11 @@ namespace AzCfg.Ui.Hosting;
 /// <summary>
 /// Loopback token login, cookie auth, fallback policy and security headers (AD-1, G21, G22). The composition root calls
 /// <see cref="AddAzCfgHostSecurity"/>, <see cref="UseAzCfgHostSecurity"/> and <see cref="MapAzCfgEndpoints"/>.
+/// 1.4.1: the announced login URL carries the launch request of <c>azcfg ui [PATH]</c> (<c>&amp;launch=&lt;id&gt;</c>, forwarded by
+/// <c>/login</c> to <c>/?launch=&lt;id&gt;</c>); a real host records itself for a second launch (<see cref="RunningHost"/>), which
+/// reaches it through <c>POST /api/launch</c> with the login token.
 /// </summary>
-public static class HostSecurityExtensions
+public static partial class HostSecurityExtensions
 {
     public const string CookieName = "azcfg_ui";
 
@@ -23,6 +28,7 @@ public static class HostSecurityExtensions
     {
         services.TryAddSingleton<AccessToken>();
         services.TryAddSingleton<BrowserLauncher>();
+        services.TryAddSingleton<LaunchRequests>();
         services.AddDataProtection().UseEphemeralDataProtectionProvider();
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(options =>
@@ -54,10 +60,11 @@ public static class HostSecurityExtensions
     public static WebApplication MapAzCfgEndpoints(this WebApplication app)
     {
         app.MapGet("/login", LoginAsync).AllowAnonymous();
+        app.MapPost("/api/launch", Launch).AllowAnonymous();
         return app;
     }
 
-    private static async Task<IResult> LoginAsync(HttpContext context, AccessToken token, string? t)
+    private static async Task<IResult> LoginAsync(HttpContext context, AccessToken token, string? t, string? launch)
     {
         if (!token.Matches(t))
         {
@@ -66,8 +73,23 @@ public static class HostSecurityExtensions
 
         var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, "azcfg")], CookieAuthenticationDefaults.AuthenticationScheme);
         await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
-        return Results.Redirect("/");
+        return Results.Redirect(launch is not null && LaunchId().IsMatch(launch) ? $"/?launch={launch}" : "/");
     }
+
+    /// <summary>A second <c>azcfg ui</c> (<see cref="RunningHost"/>): queues its launch request and returns the login URL that opens it.</summary>
+    private static IResult Launch(HttpContext context, AccessToken token, LaunchRequests launches, UiHostOptions options, RunningHost.LaunchBody body)
+    {
+        if (!token.Matches(context.Request.Headers[RunningHost.TokenHeader].ToString()) || options.Demo is not null || body.Path is null)
+        {
+            return Results.StatusCode(StatusCodes.Status401Unauthorized);
+        }
+
+        var id = launches.Add(LaunchTargets.Resolve(body.Path, body.IsDefault));
+        return Results.Json(new RunningHost.LaunchReply($"{context.Request.Scheme}://{context.Request.Host}/login?t={token.Value}&launch={id}"));
+    }
+
+    [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$")]
+    private static partial Regex LaunchId();
 
     private static Task Unauthorized(RedirectContext<CookieAuthenticationOptions> context)
     {
@@ -87,8 +109,18 @@ public static class HostSecurityExtensions
             return;
         }
 
-        var url = $"{address.TrimEnd('/')}/login?t={app.Services.GetRequiredService<AccessToken>().Value}";
         var options = app.Services.GetRequiredService<UiHostOptions>();
+        var token = app.Services.GetRequiredService<AccessToken>().Value;
+        var launch = options.Demo is null && options.Open is not null
+            ? $"&launch={app.Services.GetRequiredService<LaunchRequests>().Add(LaunchTargets.Resolve(options.Open, options.OpenIsDefault))}"
+            : string.Empty;
+        var url = $"{address.TrimEnd('/')}/login?t={token}{launch}";
+        if (options.Demo is null)
+        {
+            RunningHost.Write(options.StateRoot, new RunningHostInfo(Environment.ProcessId, address.TrimEnd('/'), token));
+            app.Lifetime.ApplicationStopping.Register(() => RunningHost.Delete(options.StateRoot, Environment.ProcessId));
+        }
+
         Console.WriteLine(options.Json ? System.Text.Json.JsonSerializer.Serialize(new { url }) : url);
         if (!options.NoBrowser)
         {

@@ -5,7 +5,7 @@ namespace AzCfg.Ui.Hosting;
 
 /// <summary>
 /// Command-line options of the UI host, bound from the configuration keys <c>port</c>, <c>no-browser</c>, <c>demo</c>
-/// and <c>state-root</c>. <see cref="Demo"/>: null (real Azure), <c>"full"</c> or <c>"empty"</c>.
+/// <c>state-root</c>, <c>open</c> and <c>open-default</c>. <see cref="Demo"/>: null (real Azure), <c>"full"</c> or <c>"empty"</c>.
 /// </summary>
 public sealed class UiHostOptions
 {
@@ -18,6 +18,13 @@ public sealed class UiHostOptions
     public bool Json { get; set; }
 
     public string? Demo { get; set; }
+
+    /// <summary>The full path of <c>azcfg ui [PATH]</c> (1.4.1): opened as the workspace; ignored by the demo.</summary>
+    public string? Open { get; set; }
+
+    /// <summary><see cref="Open"/> is the current directory (no <c>PATH</c> given): it is opened only when it is a .NET folder.</summary>
+    [ConfigurationKeyName("open-default")]
+    public bool OpenIsDefault { get; set; }
 
     [ConfigurationKeyName("state-root")]
     public string StateRoot { get; set; } = JsonUserStateStore.DefaultRoot;

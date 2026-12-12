@@ -43,6 +43,39 @@ public sealed class UiCommandTests
     }
 
     [Fact]
+    public void Without_PATH_the_current_directory_is_the_default_launch_path()
+    {
+        Assert.Equal(0, RunRecording("ui"));
+        var o = RecordingUiCommand.Started!;
+        Assert.Equal((Path.GetFullPath(Directory.GetCurrentDirectory()), true), (o.Open, o.OpenIsDefault));
+    }
+
+    [Fact]
+    public void An_explicit_PATH_is_opened_as_given()
+    {
+        var folder = Path.GetTempPath();
+        Assert.Equal(0, RunRecording("ui", folder, "--no-browser"));
+        var o = RecordingUiCommand.Started!;
+        Assert.Equal((Path.GetFullPath(folder), false, true), (o.Open, o.OpenIsDefault, o.NoBrowser));
+    }
+
+    [Fact]
+    public void A_missing_PATH_does_not_start_the_host()
+    {
+        Assert.NotEqual(0, RunRecording("ui", Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}")));
+        Assert.Null(RecordingUiCommand.Started);
+    }
+
+    [Fact]
+    public void Launch_path_becomes_open_arguments()
+    {
+        var options = new UiHostOptions { StateRoot = "/state", Open = "/repo", OpenIsDefault = true };
+        Assert.Equal(
+            ["--port=0", "--no-browser=False", "--json=False", "--state-root=/state", "--open=/repo", "--open-default=True"],
+            AzCfg.Ui.UiHost.ToArgs(options));
+    }
+
+    [Fact]
     public void Bare_demo_means_the_full_demo_world()
     {
         Assert.Equal(0, RunRecording("ui", "--demo"));

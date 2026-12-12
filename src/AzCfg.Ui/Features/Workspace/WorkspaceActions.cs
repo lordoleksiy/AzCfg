@@ -1,5 +1,6 @@
 using AzCfg.Core.Model;
 using AzCfg.Core.UseCases;
+using AzCfg.Ui.Application.Launch;
 using AzCfg.Ui.Application.Operations;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Workspace;
@@ -13,6 +14,8 @@ namespace AzCfg.Ui.Features.Workspace;
 /// hands the tree back; refreshing re-scans the open root. A tree replaces <see cref="WorkspaceState.Tree"/>; the selection is
 /// dropped when its project no longer exists, and the session of every project whose binding changed (e.g. bound from
 /// <c>azcfg.json</c>) is invalidated. Share with team (FR-W7) and Apply azcfg.json are Writes after a confirmation; both refresh.
+/// 1.4.1: <see cref="LaunchAsync"/> opens the folder of an <c>azcfg ui [PATH]</c> launch (or the last workspace), and
+/// <see cref="AutoOpenAsync"/> shows a newly opened folder's project (<see cref="ProjectAutoOpen"/>) once per folder.
 /// </summary>
 public sealed class WorkspaceActions(
     WorkspaceState workspace,
@@ -20,8 +23,77 @@ public sealed class WorkspaceActions(
     IWorkspaceService service,
     IOperationRunner runner,
     IDialogService dialogs,
-    INotificationService notifications)
+    INotificationService notifications,
+    IWorkspaceRegistry registry,
+    LaunchRequests launches,
+    ProjectAutoOpen autoOpen,
+    WorkbenchNavigator navigator)
 {
+    private string? _autoOpenedRoot;
+    private string? _launchPath;
+
+    /// <summary>
+    /// Takes the launch request <paramref name="launchId"/> (once) and opens its folder, else the most recently opened workspace;
+    /// <c>false</c> when there is no request, nothing to reopen or the scan failed (a toast says why).
+    /// </summary>
+    public async Task<bool> LaunchAsync(string? launchId)
+    {
+        if (launches.Take(launchId) is not { } request)
+        {
+            return false;
+        }
+
+        var root = request.Path ?? (await registry.ListAsync(CancellationToken.None)).MaxBy(e => e.LastOpened)?.RootPath;
+        if (root is null)
+        {
+            return false;
+        }
+
+        switch (await runner.RunAsync($"Open {root}", OperationKind.Read, ct => service.OpenAsync(root, ct), CancellationToken.None))
+        {
+            case OperationResult<WorkspaceTree>.Success success:
+                _launchPath = request.From ?? request.Path;
+                Apply(success.Value);
+                await AutoOpenAsync();
+                return true;
+            case OperationResult<WorkspaceTree>.Failed failed:
+                await notifications.ToastAsync($"Could not open {root}: {failed.Message}", ToastIntent.Error);
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Once per newly opened folder (whoever opened it): selects the <see cref="ProjectAutoOpen"/> project and, when it is bound, opens
+    /// its tab (Browse on its active environment); an unbound one is only selected (no wizard).
+    /// </summary>
+    public async Task AutoOpenAsync()
+    {
+        if (workspace.Tree is not { } tree || string.Equals(tree.RootPath, _autoOpenedRoot, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _autoOpenedRoot = tree.RootPath;
+        var launchPath = _launchPath;
+        _launchPath = null;
+        if (await autoOpen.ChooseAsync(tree, launchPath, CancellationToken.None) is not { } node)
+        {
+            return;
+        }
+
+        workspace.SelectProject(node.Id);
+        if (node.Binding is not null)
+        {
+            navigator.OpenProject(node.Id);
+        }
+    }
+
+    /// <summary>Remembers <paramref name="projectId"/> as the last project selected in the open folder.</summary>
+    public Task RememberAsync(string projectId) =>
+        workspace.Tree is { } tree ? autoOpen.RememberAsync(tree, projectId, CancellationToken.None) : Task.CompletedTask;
+
     /// <summary>Shows the Open folder dialog; <c>true</c> when a folder was opened.</summary>
     public async Task<bool> OpenFolderAsync()
     {
@@ -36,6 +108,7 @@ public sealed class WorkspaceActions(
         }
 
         Apply(tree);
+        await AutoOpenAsync();
         return true;
     }
 
