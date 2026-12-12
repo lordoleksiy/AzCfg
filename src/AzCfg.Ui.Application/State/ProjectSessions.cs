@@ -1,9 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
+using AzCfg.Core.Security;
 
 namespace AzCfg.Ui.Application.State;
 
-/// <summary>The <see cref="ProjectSession"/> of every open project tab of one circuit, by project id (ordinal).</summary>
-public sealed class ProjectSessions
+/// <summary>
+/// The <see cref="ProjectSession"/> of every open project tab of one circuit, by project id (ordinal). A session's
+/// <see cref="InvalidationCause.Refresh"/> also clears the process-wide Key Vault fingerprint cache (ADR 0019 amendment), when given.
+/// </summary>
+public sealed class ProjectSessions(ISecretFingerprintCache? fingerprints = null)
 {
     private readonly Dictionary<string, ProjectSession> _sessions = new(StringComparer.Ordinal);
 
@@ -16,7 +20,7 @@ public sealed class ProjectSessions
             return session;
         }
 
-        session = new ProjectSession(projectId);
+        session = new ProjectSession(projectId, fingerprints is null ? null : fingerprints.Clear);
         _sessions[projectId] = session;
         Changed?.Invoke();
         return session;

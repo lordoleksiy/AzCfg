@@ -3,6 +3,7 @@ using AzCfg.Core.Duplicates;
 using AzCfg.Core.Mapping;
 using AzCfg.Core.Model;
 using AzCfg.Core.Remotes;
+using AzCfg.Core.Security;
 using AzCfg.Core.Sync;
 
 namespace AzCfg.Core.UseCases;
@@ -23,8 +24,11 @@ public sealed class SyncService(
     IUserStateStore state,
     ISecretFingerprinter fingerprinter,
     IEnumerable<ILocalTarget> targets,
-    IEnumerable<IRemoteConfigProvider>? remotes = null) : ISyncService
+    IEnumerable<IRemoteConfigProvider>? remotes = null,
+    SecretFingerprints? fingerprints = null) : ISyncService
 {
+    private readonly SecretFingerprints _fingerprints = fingerprints ?? new SecretFingerprints(secretStore, fingerprinter);
+
     public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, IProgress<SyncProgress>? progress, bool force, CancellationToken ct) =>
         PullAsync(binding, env, new PullOptions(force), progress, ct);
 
@@ -1061,9 +1065,11 @@ public sealed class SyncService(
     private async Task<(ConfigState Base, ConfigState Remote, IReadOnlyList<ConfigEntry> Raw, IReadOnlyList<SyncWarning> Warnings)> ToRemoteReadAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyList<ConfigEntry> raw, IReadOnlyList<SyncWarning> warnings, CancellationToken ct)
     {
         var items = new Dictionary<string, StateItem>(StringComparer.Ordinal);
-        foreach (var entry in ScopeMerger.Merge(raw))
+        var merged = ScopeMerger.Merge(raw);
+        var fingerprints = await _fingerprints.FingerprintAsync(merged.Select(e => e.Value).OfType<ConfigValue.KeyVaultRef>().Select(r => r.SecretUri), ct);
+        foreach (var entry in merged)
         {
-            if (await ToStateItemAsync(entry, ct) is { } item)
+            if (ToStateItem(entry, fingerprints) is { } item)
             {
                 items[entry.Key] = item;
             }
@@ -1072,11 +1078,14 @@ public sealed class SyncService(
         return (await state.LoadSnapshotAsync(binding.RepoPath, env.DisplayName, ct) ?? new(new Dictionary<string, StateItem>()), new(items), raw, warnings);
     }
 
-    /// <summary>Normalized remote item; a Key Vault reference is resolved only to fingerprint it. Other values → null.</summary>
-    private async Task<StateItem?> ToStateItemAsync(ConfigEntry entry, CancellationToken ct) => entry.Value switch
+    /// <summary>Normalized remote item; a Key Vault reference is fingerprinted through the cache (<see cref="SecretFingerprints"/>). Other values → null.</summary>
+    private async Task<StateItem?> ToStateItemAsync(ConfigEntry entry, CancellationToken ct) =>
+        ToStateItem(entry, entry.Value is ConfigValue.KeyVaultRef reference ? await _fingerprints.FingerprintAsync([reference.SecretUri], ct) : new Dictionary<Uri, string>());
+
+    private static StateItem? ToStateItem(ConfigEntry entry, IReadOnlyDictionary<Uri, string> fingerprints) => entry.Value switch
     {
         ConfigValue.Plain plain => new StateItem(entry.Key, entry.Scope, new StateValue.Plain(plain.Value)),
-        ConfigValue.KeyVaultRef reference => new StateItem(entry.Key, entry.Scope, new StateValue.Secret(reference.SecretUri, fingerprinter.Fingerprint(new SecretString(await secretStore.GetAsync(reference.SecretUri, ct))))),
+        ConfigValue.KeyVaultRef reference => new StateItem(entry.Key, entry.Scope, new StateValue.Secret(reference.SecretUri, fingerprints[reference.SecretUri])),
         _ => null,
     };
 

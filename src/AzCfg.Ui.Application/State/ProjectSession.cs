@@ -11,8 +11,9 @@ namespace AzCfg.Ui.Application.State;
 /// comparison, the drafts and the Sync baskets (ADR 0021 D3) per environment (OrdinalIgnoreCase). Caches are cleared on environment change and
 /// <see cref="Invalidate"/>; drafts survive both. Layers (ADR 0017 D6): <see cref="RuntimeEnvironment"/> for the inspector's
 /// Layers section, the cached <see cref="Layers"/>, and <see cref="LayerFilter"/> for file rows that are not a bound target.
+/// <paramref name="onRefresh"/> runs on every <see cref="InvalidationCause.Refresh"/> (the Key Vault fingerprint cache is cleared).
 /// </summary>
-public sealed class ProjectSession(string projectId)
+public sealed class ProjectSession(string projectId, Action? onRefresh = null)
 {
     private readonly Dictionary<string, RemoteDraft> _drafts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _pending = new(StringComparer.OrdinalIgnoreCase);
@@ -340,6 +341,11 @@ public sealed class ProjectSession(string projectId)
     /// </summary>
     public void Invalidate(InvalidationCause cause) => Update(() =>
     {
+        if (cause == InvalidationCause.Refresh)
+        {
+            onRefresh?.Invoke();
+        }
+
         DropView();
         DropComparison();
         ExternalChange = null;

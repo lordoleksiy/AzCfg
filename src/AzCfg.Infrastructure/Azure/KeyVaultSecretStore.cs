@@ -62,7 +62,7 @@ public sealed class KeyVaultSecretStore(Func<Uri, SecretClient> clientFactory) :
         List<SecretNameInfo> names = [];
         await foreach (var properties in Client(vaultUri).GetPropertiesOfSecretsAsync(ct))
         {
-            names.Add(new(properties.Name, properties.Enabled != false));
+            names.Add(new(properties.Name, properties.Enabled != false) { UpdatedOn = properties.UpdatedOn });
         }
 
         return [.. names.OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase)];

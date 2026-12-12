@@ -21,6 +21,9 @@ namespace AzCfg.Core.UseCases;
 /// as they are. The active environment, ignore patterns, snapshots and vaults of environments the manifest does not name stay per
 /// user. A manifest that cannot be read or is invalid fails the resolution with its <see cref="ManifestException"/>: it is never
 /// silently ignored, since the per-user fallback could write to other targets than the team's.
+/// Without a manifest and a binding of its own, <see cref="ResolveAsync"/> uses the <see cref="BindingLookup"/> rule shared with
+/// the UI (the binding of the project folder, or of the one bound project under a repository root) before offering the wizard;
+/// several differently bound projects under the folder are an <see cref="InvalidOperationException"/>.
 /// </summary>
 public sealed class ProjectService(
     IUserStateStore state,
@@ -52,6 +55,11 @@ public sealed class ProjectService(
         }
 
         var projects = await detector.DetectAsync(repoPath, ct);
+        if (await BindingLookup.FindForFolderAsync(state, repoPath, projects, ct) is { } found)
+        {
+            return new([], true, [], found);
+        }
+
         var profile = await state.LoadProfileAsync(ct);
         IReadOnlyList<ConfigEnvironment> environments = profile is null ? [] : resolver.Resolve(profile);
         var dev = environments.FirstOrDefault(e => e.Name.Equals("dev", StringComparison.OrdinalIgnoreCase))

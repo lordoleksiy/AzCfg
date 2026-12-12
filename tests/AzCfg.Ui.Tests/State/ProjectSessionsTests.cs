@@ -1,3 +1,4 @@
+using AzCfg.Core.Security;
 using AzCfg.Ui.Application.State;
 using static AzCfg.Ui.Tests.State.StateFixtures;
 
@@ -41,5 +42,27 @@ public sealed class ProjectSessionsTests
         Assert.Null(a.View);
         Assert.Null(b.View);
         Assert.Equal(1, b.TotalPending);
+    }
+
+    [Theory]
+    [InlineData(InvalidationCause.Refresh, 1)]
+    [InlineData(InvalidationCause.Binding, 0)]
+    [InlineData(InvalidationCause.RemoteWrite, 0)]
+    [InlineData(InvalidationCause.LocalWrite, 0)]
+    public void Refresh_ClearsTheKeyVaultFingerprintCache(InvalidationCause cause, int clears)
+    {
+        var cache = new CountingCache();
+        var session = new ProjectSessions(cache).GetOrCreate("p");
+
+        session.Invalidate(cause);
+
+        Assert.Equal(clears, cache.Clears);
+    }
+
+    private sealed class CountingCache : ISecretFingerprintCache
+    {
+        public int Clears { get; private set; }
+
+        public void Clear() => Clears++;
     }
 }

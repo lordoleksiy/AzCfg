@@ -18,7 +18,11 @@ internal sealed class FakeUserStateStore : IUserStateStore
         return Task.CompletedTask;
     }
 
-    public Task<ProjectBinding?> LoadBindingAsync(string repoPath, CancellationToken ct) => Task.FromResult(Binding);
+    /// <summary>Bindings keyed by folder (full path, ignoring case); when empty every path loads <see cref="Binding"/>.</summary>
+    public Dictionary<string, ProjectBinding> Bindings { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<ProjectBinding?> LoadBindingAsync(string repoPath, CancellationToken ct) =>
+        Task.FromResult(Bindings.Count > 0 ? Bindings.GetValueOrDefault(Path.GetFullPath(repoPath)) : Binding);
 
     public Task SaveBindingAsync(ProjectBinding binding, CancellationToken ct)
     {
