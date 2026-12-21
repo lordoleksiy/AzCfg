@@ -70,8 +70,10 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
 - Model: sealed records, immutable; async methods take a `CancellationToken`.
 
 ## Documentation
-- **Plan: `docs/development-plan.md`** — S1–S8 and the 1.4.1 patch done (0.8.0–1.4.1, current release 1.4.1); next
-  (owner 2026-12-12): S10 1.5.0 secret actions on push, S11 1.6.0 JSON keys; S9 deletion journal is **postponed** (2026-12-08); known gaps after 1.4.0 are listed there.
+- **Plan: `docs/development-plan.md`** — S1–S8 and the 1.4.1 patch done (0.8.0–1.4.1, current release 1.4.1). Re-planned
+  2026-12-21 around the **environment map**: S12 one binding resolver, S13 service as the primary entity, S14 read-only map,
+  S15 edit and transfer (former S10), S16 MCP server, S17 clean-up; S11 JSON keys any time after S13; S9 deletion journal
+  **postponed**. Owner decisions 17–26 bind this work; known gaps after 1.4.0 are listed there.
   *How to run a session* is the protocol when work resumes. Released history: `CHANGELOG.md`.
   Where a plan differs from an ADR, the ADR wins.
 - Architecture, models, ports, CLI, sync behaviour: `docs/architecture.md`

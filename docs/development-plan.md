@@ -1,48 +1,50 @@
-# AzCfg — development plan (0.8.0 → 1.6.0; deletion journal postponed)
+# AzCfg — development plan (1.4.1 → environment map; deletion journal postponed)
 
-The only active plan. Decided with the owner on 2026-12-01 (S1–S4), extended 2026-12-03 (S5) and 2026-12-04 (S6–S8:
-key-centric configuration model + File lens, from the UI architecture review of 2026-12-04), extended 2026-12-12
-(1.4.1 patch, S10 secret actions, S11 JSON keys — owner remarks of 2026-12-12).
-Goal: make AzCfg comfortable for a workspace with several services (web apps **and** Function Apps), then turn the UI into
-one key-centric configuration environment: every key shows its sync state, where it lives and its runtime value; local
-files are visible as they are and changed only by structural, format-preserving operations.
+The only active plan. Decided with the owner on 2026-12-01 (S1–S4), extended 2026-12-03 (S5), 2026-12-04 (S6–S8) and
+2026-12-12 (1.4.1, S10, S11). **Re-planned 2026-12-21** after the owner's concept review: AzCfg in daily use is too
+project-centric; the owner needs one place to see and change configuration across services and environments without
+opening the Azure portal, and moving configuration between environments is the most valuable operation.
+Goal from 2026-12-21: an **environment map** — rows are services and their keys (also services not cloned locally),
+columns are `local`, `dev`, `stage`, `prod`; editing and moving configuration between any two columns happen on the map;
+an AI agent reads and plans through the same Core (MCP), and every write is confirmed by the person.
 Where this plan differs from an ADR, the ADR wins; each session's first step writes or amends the ADR it needs.
 
 ## State
 
-| Session | Release | Theme | Owner's remarks covered | Status |
-| --- | --- | --- | --- | --- |
-| S0 | — | Smoke of 0.7.2, remote branch clean-up | — | superseded: every release is smoked by the owner; stale remote branches cleaned up by the owner 2026-12-08 |
-| S1 | 0.8.0 | Workspace explorer and key grid (UI) | 1, 5, file highlighting | done (PR #73–#76) |
-| S2 | 0.9.0 | Local files: App Configuration values in `appsettings*.json`, layers, conventions | 2, 4 | done (PR #78–#82, #83) |
-| S3 | 0.10.0 | App Service / Function App settings as remotes + migration (Core, CLI) | 3 | done (PR #84–#87, #88) |
-| S4 | 1.0.0 | Remotes and migration in the UI, finalization | 3 (UI), finalization | done (release PR, see git) |
-| S5 | 1.1.0 | Secrets on push: new user-secrets keys → Key Vault, references to existing secrets, deleting global keys; local-edit defects D1–D4 | 6, 7, 8, review D1–D4 | done (PR #97) |
-| S6 | 1.2.0 | Foundations: format-preserving patch for every local target, safe writes, one read per view | review §4, §3 | done (release PR, see git) |
-| S7 | 1.3.0 | Key model in Browse, project file set, duplicate values across local files | review §1, §2, owner 1/6/7/8 | done (release PR, see git) |
-| S8 | 1.4.0 | File lens (read-only real files) + Sync as review → apply basket | review §4–§5 | done (PR #102, #103, release PR, see git) |
-| S9 | next free minor | Deletion journal: what was deleted, where, when, the original value; restore locally and/or remotely | owner 2026-12-07 | **postponed** (owner 2026-12-08) |
-| 1.4.1 | 1.4.1 | Patch: `azcfg ui [PATH]` opens the current folder and project, single instance, app window; one binding lookup for CLI and UI; Key Vault fingerprint cache | 2026-12-12: 3, 4, 5, CLI pull | done (release PR, see git) |
-| S10 | 1.5.0 | Explicit secret actions on push: new secret / new version / link to existing, rename recognised by fingerprint | 2026-12-12: 1 | not started |
-| S11 | 1.6.0 | JSON keys: a section stored as one App Configuration key (`application/json`) | 2026-12-12: 2 | not started |
+| Session | Release | Theme | Status |
+| --- | --- | --- | --- |
+| S1–S8 | 0.8.0–1.4.0 | Workspace and key grid, `appsettings*.json` values and layers, App Service remotes and migration, secrets on push, format-preserving writes, key model, File lens, Sync basket | done (see git and `CHANGELOG.md`) |
+| 1.4.1 | 1.4.1 | `azcfg ui [PATH]`, single instance, app window; one binding lookup for environment commands; Key Vault fingerprint cache | done |
+| S12 | 1.4.2 | One binding resolver for every client (CLI, UI, MCP) | not started |
+| S13 | 1.5.0 | The service is the primary entity: service settings move out of the project binding | not started |
+| — | — | Owner experiment (no code): release check by an agent through the skill and `--json` | before S16 |
+| S14 | 1.6.0 | Environment map, **read-only** | not started |
+| — | — | Checkpoint: one week of real use of the read-only map | after S14 |
+| S15 | 1.7.0 | Edit and transfer on the map, explicit secret actions (former S10) | not started |
+| S16 | 1.8.0 | MCP server `azcfg mcp` (ADR 0022, amended) | not started |
+| S11 | next free minor | JSON keys (`application/json`) | not started; any time after S13 |
+| S17 | next free minor | Clean-up: remove what the map replaced | after S15 |
+| S9 | — | Deletion journal | **postponed** (owner 2026-12-08) |
 
-**Next action:** S10, then S11 (owner 2026-12-12); 1.4.1 is done. S9 stays postponed by the owner (2026-12-08):
-its draft stays below and is taken up only on the owner's decision, starting with the open questions in §S9; it takes the
-next free minor version when resumed. The known gaps after 1.4.0 (§Known gaps) are fixed only when the owner asks.
-(When S11 is done and S9 is done or dropped, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
+**Next action:** S12, then S13 and S14. S10 is folded into S15 (its contract is kept there). S11 keeps its content and
+can run any time after S13. S9 stays postponed; its draft is kept below. The known gaps after 1.4.0 are fixed only when
+the owner asks or when a session touches that code anyway.
+(When S17 is done and S9 is done or dropped, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
 
-**Order and dependencies:** S5 → S6 → S7 → S8 → 1.4.1 → S10 → S11 (S9 postponed), strictly sequential (each builds on the previous release's types); inside a
-session the agents run in parallel on disjoint files. Four sessions are the minimum: S5 is already planned and owns the
-code D4 lives in; S6 is the base every structural operation and view needs; S7 and S8 are split only because together
-they would need four agents on the same Browse files.
+**Order and dependencies:** S12 → S13 → S14 → (checkpoint) → S15 → S16 → S17; S11 after S13 at any point. Strictly
+sequential where listed: each builds on the previous release's types. Inside a session the agents run in parallel on
+disjoint files.
 
-Decided and **not** in this plan: filtering the JSON view or the File lens text (dropped by the owner — the views always
-show the whole document); free-text editing of local files (File lens is read-only; structural operations + "Open in
-IDE"); platform keys of App Settings and deployment slots in the key model; a file watcher (hash/mtime check before every
-write instead); multi-root workspaces; user-configurable convention profiles (ADR 0012 "Never"); scanning
-`launchSettings.json` or code to classify settings, or to learn the real configuration load order (`Program.cs` structure —
-`docs/backlog.md` candidate). Manifest v2 / key layout / team environments stay in `docs/backlog.md`. CLI contracts do not
-change, except the additive `--json` values named in S5.
+**Estimate** (owner request, 2026-12-21) in agent tasks of about 40 minutes — one task is one PR with tests:
+S12 ≈ 2, S13 ≈ 5–6, S14 ≈ 8–10, S15 ≈ 5–7, S16 ≈ 4–5, S11 ≈ 3–4, S17 ≈ 2–3; total ≈ 30–37 tasks (20–25 hours).
+The estimate is from the pace of S5–S8 and is re-checked after S13.
+
+Decided and **not** in this plan (2026-12-21, see the owner decisions below): one read/write contract shared by local
+files and Azure; a Roslyn analysis of configuration usage; code generation of options classes from JSON; removing
+existing features before the map replaces them. Still not in the plan (earlier decisions): filtering the JSON view or the
+File lens text; free-text editing of local files; platform keys of App Settings and deployment slots in the key model; a
+file watcher; multi-root workspaces; convention profiles; scanning `launchSettings.json`. Manifest v2 / key layout / team
+environments stay in `docs/backlog.md`. CLI contracts change only additively.
 
 **Owner decisions (2026-12-04), binding for S5–S8:**
 1. A key duplicated **within one runtime layer** (values ↔ secrets target, `appsettings.json` ↔ `appsettings.local.json`
@@ -79,6 +81,41 @@ change, except the additive `--json` values named in S5.
     dialogs or distribution without the .NET SDK are needed.
 16. Key Vault: secret **values** are never cached; fingerprints may be cached in memory for the process lifetime.
 
+**Owner decisions (2026-12-21), binding for S12–S17** (concept review; they supersede decision 13's "no new commands"
+only for `azcfg mcp`):
+17. **The map is a display, not a new engine.** `local`, `dev`, `stage` and `prod` look the same on the map, but Core keeps
+    two write paths: local ↔ environment is the existing pull / push (3-way diff with the snapshot, conflicts, format-preserving
+    patch); environment ↔ environment is the existing plan of edited JSON with a base (`PushSource.EditedJson(Json, BaseJson)`,
+    2-way, etags). No common source/target interface over `ILocalTarget`, `IConfigStore` and `IRemoteConfigProvider`.
+18. **The service is the primary entity.** Settings that belong to a service in an environment — the Key Vault for new
+    secrets, App Service / Function App remotes and their Keep patterns — move from `ProjectBinding` (keyed by the repository
+    path) to per-user service settings keyed by the service name; `azcfg.json` carries their shared part. `ProjectBinding` keeps
+    only what belongs to the local clone: service name, local targets, file set, ignore patterns, active environment, snapshots.
+19. **One binding resolver.** Only Core finds and reads a project's binding (`BindingLookup` / `ProjectService`); CLI, UI and
+    MCP call it and never call `IUserStateStore.LoadBindingAsync` by a path themselves. A UI-source-rules test enforces it.
+20. **Local differs per service.** The `local` column is the effective local value from the configuration layers
+    (`ConfigLayersService`); a project whose app also reads App Configuration at runtime marks it in its binding, and that
+    environment becomes the lowest layer of `local`. AzCfg never guesses it from code.
+21. **Transfer between environments** works on selected keys, a key group or a whole service, and covers missing, changed
+    and `global` keys. Every secret row names its action: *link to an existing secret* in the target vault (`{"@kv": name}`),
+    *create a new secret* with a value the person types, or *copy the value* from the source secret. A copied value is read and
+    written inside Core only (the edit JSON in memory); it never reaches the UI, logs, plans, `--json` or an agent.
+22. **Changes per environment are the drafts.** The pending changes of an environment are its `RemoteDraft` (and the local
+    files for `local`), shown as a counter on the column header and applied from there. No new "changes" concept; the Sync
+    basket gets no new features.
+23. **Agent writes:** through MCP an agent may plan and apply in every environment, always with the person's confirmation in
+    the client form (elicitation); a protected environment needs its name typed in that form. Without elicitation, writes to a
+    protected environment, `force`, deletes and global keys are refused with the CLI command to run. An agent never sees a
+    secret value.
+24. **Nothing is removed before the map replaces it.** Browse, Compare, Sync, the basket, the File lens and Problems stay as
+    they are but get no new features; S17 removes what the map replaced and what the owner did not use (criterion: not used
+    since S15).
+25. **Code analysis and class generation are not built now.** An agent analyses code per task (skill / MCP). If the map later
+    needs a "used in code" mark, the first version is a text search of key segments (extending `ProjectSourceProbe`), and "not
+    found" is never shown as "unused". JSON → options class generation is not built (IDEs have "Paste JSON as classes").
+26. **Stop rule:** after S14 the owner uses the read-only map for about a week. If it does not replace the Azure portal for
+    daily reading, S15 is re-planned before any code.
+
 ## How to run a session (every session)
 One session = one orchestrator run = one release. Use `/issue-orchestrator` with the session section below as the issue.
 1. **Start:** `git fetch`; read this file, the docs listed under *Read first*, `docs/ui-components.md` before UI code.
@@ -111,39 +148,162 @@ Shipped behaviour that differs from the contract or was left out; not scheduled 
 
 ---
 
-## S10. Explicit secret actions on push (1.5.0)
-Today (`ThreeWayDiff.SecretName`, `SyncService` push plan) a local secret without a known secret URI becomes
-`CreateSecret` named after the key in the fallback vault: a renamed key creates a duplicate secret, and an existing name
-gets a silent new version (`SetAsync`); the row shows neither vault nor secret name.
+## Owner experiment (no code) — release check by an agent
+Before S16: in a real task, Claude Code with the shipped skill runs `azcfg diff dev stage --missing --json` and
+`azcfg diff local dev --json`, reads the PR's code and answers "are all configuration keys this change needs present in
+stage?". Record what was missing (a tool, a field, the confirmation) in S16 *Carried over*. If the CLI is enough for
+reading, S16 keeps only what reading through the CLI cannot give: confirmed writes.
+
+---
+
+## S12. One binding resolver (1.4.2)
+
+### Read first
+ADR 0006, 0012 (amendment 2), 0014 (project settings), 0016 amendment 1; `BindingLookup`, `ProjectService`,
+`ProjectSettingsService`, `HealthService`, `WorkspaceService`, `RemoteService`.
 
 ### Carried over from 1.4.1
 - `config get|set|list`, `ignore add|remove|list` and `status --check` (health) still look the binding up by the exact
-  `--project` path; only the environment commands (`pull`, `push`, `plan`, `status`, `diff`, `use`, `edit`, `promote`) use the
-  shared `BindingLookup`. Move them when the owner asks.
+  `--project` path; only the environment commands use `BindingLookup`.
 - `azcfg ui --demo` ignores `PATH` and never reuses a running host.
 
-### Step 0 — contract (orchestrator)
-ADR 0018 amendment (decisions 11–13): Core gives every secret change a `SecretAction` — `NewSecret` (the name does not
-exist: `ExistsAsync`, properties only), `NewVersion` (the name exists: warning, never silent), `LinkExisting` (the local
-value's fingerprint equals a known secret's from base/remote state: an App Configuration reference only, no Key Vault
-write) — plus the target vault and secret name. A local key deleted + a new key with the same fingerprint is shown as a
-rename pair (link for the new key; the delete stays explicit). A row can be switched between "create new" and "link to
-existing" (the 1.1.1 name picker). Shared types merged first: `SecretAction` and its fields on the plan change.
+### Work (one agent, decision 19)
+- Every CLI command, `HealthService`, `ProjectSettingsService`, `WorkspaceService` and `RemoteService` resolve the binding
+  through one Core entry point (from a repository root or any project folder, the same project as the UI).
+- A UI-source-rules test: no `LoadBindingAsync` call outside Core use cases and the state store.
+- Scenario test: bind in the UI layer, then `config list`, `ignore add` and `status --check` from the repository root see
+  the same binding.
+
+### Done when
+- `dotnet build` + `dotnet test`; scenario test; release PR 1.4.2.
+
+---
+
+## S13. The service is the primary entity (1.5.0)
+
+### Read first
+ADR 0005, 0006, 0012 (amendment 2), 0014 (amendments 2–3), 0018; `ProjectBinding`, `ProjectManifest`, `JsonUserStateStore`,
+`SyncService` (`ReadEntriesAsync`, vault fallback), `ConfigComparisonService`, `MigrationService`, `ResourcesSection`.
+
+### Step 0 — contract (orchestrator): ADR 0023 "Service settings and the environment map" (decisions 17–20)
+- `ServiceSettings(Service, VaultByEnvironment, Remotes, …)` stored per user by service name (state folder, never the
+  repository); the shared part in `azcfg.json` as today. Precedence as today: flag > personal > `azcfg.json` > detection.
+- `ProjectBinding` loses `VaultByEnvironment` and `Remotes` (read through the service); a migration of `projects.json`
+  moves them on first load, idempotently; two projects of one service with different vaults → the newest wins and a
+  warning names both.
+- Read paths that need no local clone take a service name: reading an environment, comparing two environments, listing
+  secret names, migration proposal. Local paths keep taking `ProjectBinding`.
+- The binding records "the app reads App Configuration `<env>` at runtime" (decision 20), unset by default.
+- CLI contracts unchanged: `config set project.vault.<env>` and `project.remote.*` write the service settings.
 
 ### Agents
 | Agent | Area | Work |
 | --- | --- | --- |
-| S10a | Core + CLI | Classification in `SyncService` (fingerprint match, `ExistsAsync`, rename pair), `PlanView` text, additive `--json` fields (`secretAction`, `vault`, `secretName`) + JSON regression test |
-| S10b | UI (Sync review) | Secret rows show the action + `vault/secret`, the *New version* warning, the "create new / link to existing" switch |
+| S13a | Core + Infrastructure | `ServiceSettings`, store, `projects.json` migration, service-name overloads of the read and compare paths, CLI `config` mapping, scenario test (bind → vault set → second project of the same service sees it) |
+| S13b | UI | Resources and binding dialogs read and write service settings; a service without a cloned project can be opened for Compare (read-only) |
 
 ### Done when
-- A renamed secret key plans as *Link to existing secret* (no Key Vault write, scenario test); an existing secret name
-  plans as *New version* with a warning; a new name as *New secret* with `vault/secret` shown.
-- `dotnet build` + `dotnet test`; `azcfg ui --demo` screen of the review rows; release PR 1.5.0.
+- Existing tests pass unchanged except the moved fields; migration test of an old `projects.json`; release PR 1.5.0.
 
 ---
 
-## S11. JSON keys (1.6.0)
+## S14. Environment map, read-only (1.6.0)
+
+### Read first
+ADR 0010, 0017 D6, 0019, 0020, 0023; `EnvironmentComparer`, `ConfigComparisonService`, `ConfigLayersService`,
+`AppConfigStore.ListServicePrefixesAsync`, `ISecretStore.ListNamesAsync`; `KeyTreeGrid`, `CompareMatrix`; `docs/ui-components.md`.
+
+### Step 0 — contract (orchestrator): ADR 0023 amendment "Map read model"
+- `EnvironmentMap` (Core): services of the stores (prefixes, plus `global`) × the profile's environments, plus `local` for
+  services with a bound project. A cell is the effective value (plain value, or secret name + vault, never a value), its
+  origin (store and label, App Service remote, local file / layer) and its relation to the row's other cells (missing,
+  same, different).
+- Reads: one store read per environment for all services (not one per service), Key Vault names once per vault
+  (fingerprint cache of ADR 0019 amendment 1); `local` from `ConfigLayersService` with the runtime-App-Configuration layer
+  of decision 20.
+- **Unreferenced secrets:** per vault, secret names no App Configuration entry and no bound App Service references. Shown
+  as "not referenced by App Configuration or bound apps" — never "unused" (an app may read the vault directly).
+- Port additions only if a read cannot be built from existing ports (expected: a store read without a service filter).
+
+### Agents
+| Agent | Area | Work |
+| --- | --- | --- |
+| S14a | Core + Infrastructure | `EnvironmentMap` builder, all-services store read, unreferenced secrets, performance test on a seeded in-memory store (100 services × 3 environments) |
+| S14b | UI | The map as the home screen: grid of services/keys × columns, cell inspector (origin, layers), column JSON (read-only export), filters (differences, missing, secrets); a service row opens its project tab when cloned |
+| S14c | Launch + demo | `azcfg ui --install-shortcut` (Start menu / desktop shortcut that starts or reuses the UI), demo world seeded for the map; docs/ui.md screens |
+
+### Done when
+- The demo shows services without a local project, differences across columns and unreferenced secrets; `dotnet test`;
+  release PR 1.6.0. Then the checkpoint (decision 26).
+
+---
+
+## S15. Edit and transfer on the map (1.7.0)
+
+### Read first
+ADR 0011, 0018, 0019, 0021, 0023; `DraftService`, `RemoteDraft`, `CompareCopier`, `SyncService.PlanPushAsync`
+(`EditedJson` with `BaseJson`, `ResolveReferenceAsync`), `ExportPromoteJsonAsync`, `PromoteCommand`.
+
+### Carried over from S10 (explicit secret actions)
+Today a local secret without a known secret URI becomes `CreateSecret` named after the key in the fallback vault: a
+renamed key creates a duplicate secret and an existing name gets a silent new version; the row shows neither vault nor
+secret name. Decisions 11–13 stand: every secret change has a `SecretAction` — `NewSecret` (the name does not exist),
+`NewVersion` (the name exists: warning, never silent), `LinkExisting` (fingerprint equals a known secret's: a reference
+only, no Key Vault write) — with the target vault and secret name; a local delete + a new key with the same fingerprint is a
+rename pair; a row can switch between "create new" and "link to existing".
+
+### Step 0 — contract (orchestrator): ADR 0018 amendment + ADR 0023 amendment "Transfer"
+- `SecretAction` as above, plus `CopyValue` for transfers between environments (decision 21).
+- `TransferPlanner` (Core): from selected source cells (keys, a key prefix or a whole service) builds the target's edit JSON
+  on top of its export (`BaseJson`) — missing, changed and `global` keys (global still needs the global confirmation); secret
+  rows get the chosen action; the result is planned and applied by the existing `PlanPushAsync` / `ApplyAsync`. `local` as a
+  source is a push, `local` as a target is a pull of the selected keys (`PullSelectedAsync`).
+- Editing a cell puts the change into the column's draft (decision 22).
+
+### Agents
+| Agent | Area | Work |
+| --- | --- | --- |
+| S15a | Core + CLI | `SecretAction` classification in push plans (former S10a), `TransferPlanner`, `CopyValue` inside Core, `promote` gains changed and global keys (`--changed`, `--global` additive), `PlanView` text, additive `--json` fields (`secretAction`, `vault`, `secretName`) + JSON regression test, scenario test dev → stage with all three secret actions |
+| S15b | UI | Cell edit into drafts, column change counter and apply, "Transfer to…" on a selection with the per-secret action picker (names from the target vault), review → typed confirmation for protected environments |
+
+### Done when
+- A renamed secret key plans as *Link to existing secret*; an existing name as *New version* with a warning; a new name as
+  *New secret* with `vault/secret` shown; a dev → stage transfer of a whole service plans missing + changed + global keys
+  and the three secret actions; no secret value in any plan, log or `--json` (canary test); release PR 1.7.0.
+
+---
+
+## S16. MCP server (1.8.0)
+
+### Read first
+ADR 0022 (proposed), 0023; the owner experiment's notes; `skills/azcfg/SKILL.md`; `CliJson`.
+
+### Step 0 — contract (orchestrator): ADR 0022 accepted with amendment (decision 23)
+- Tools mirror the map and the transfer: read (`map`, `status`, `diff`, `missing_keys`, `export`), plan (`plan_push`,
+  `plan_edit`, `plan_transfer`), apply (`push`, `edit`, `transfer`, `pull`) — every apply re-plans and asks the person by
+  elicitation; protected environment → typed name in the form. No `confirm` / `yes` / `force` parameters.
+- The binding comes from the S12 resolver only; the server never stores its own binding.
+
+### Agents
+| Agent | Area | Work |
+| --- | --- | --- |
+| S16a | MCP host + tools | `src/AzCfg.Mcp`, `azcfg mcp` over stdio, tools over Core, tool ↔ `--json` parity tests |
+| S16b | Confirmation + docs | Elicitation forms, fallback without elicitation, skill update, README *AI agents*, `.mcp/server.json` |
+
+### Done when
+- A scenario on in-memory fakes: plan transfer → elicitation accept → applied; decline → nothing written; protected
+  environment without the typed name → refused; release PR 1.8.0.
+
+---
+
+## S17. Clean-up (next free minor)
+Decision 24. Step 0: the owner lists what was used since S15. Candidates in order: the Sync basket (replaced by the map's
+selection and drafts), Compare pairwise / matrix (replaced by the map), Problems as a separate panel (findings as marks on
+map cells), File lens. Each removal: its ADR amended, tests removed with it, README and `docs/ui.md` updated; release PR.
+
+---
+
+## S11. JSON keys (next free minor; any time after S13)
 
 ### Read first
 ADR 0004, 0006, 0017, 0019, 0020; `JsonProjection`, `KeyMapper`, the App Configuration store, every `ILocalTarget`.
@@ -169,7 +329,7 @@ ADR 0023 "JSON keys" (decision 14):
 
 ### Done when
 - `EdmConfig:EdmRecipients:AllowedEdrpou = ["123","456"]` (content type JSON) pulls as an array, pushes back as one key
-  unchanged; a new local array pushes as one JSON key; scenario test; `azcfg ui --demo` screen; release PR 1.6.0.
+  unchanged; a new local array pushes as one JSON key; scenario test; `azcfg ui --demo` screen; release PR (next free minor).
 
 ---
 

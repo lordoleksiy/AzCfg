@@ -60,11 +60,14 @@ No breaking changes: every new field defaults to today's behaviour. ADR 0015 (st
   `docs/development-plan.md` §S9.
 
 ## Candidates (only with a concrete user and a separate ADR)
-- Binding without local targets (the app reads App Configuration at runtime; azcfg only `edit`/`diff`/`status`).
+- Binding without local targets — covered by the plan of 2026-12-21 (S13 service settings, S14 map of services not cloned locally).
 - Key Vault as a standalone remote (`AddAzureKeyVault` without App Configuration) — needs an ADR 0014 amendment.
 - Container Apps as a remote.
-- `promote --changed`, git remote as a service-matching signal, vault ranking via Resource Graph, creating Key Vaults.
-- MCP server `azcfg mcp` for AI agents with confirmation by elicitation (ADR 0022, proposed 2026-12-08).
+- `promote --changed` (planned in S15), git remote as a service-matching signal, vault ranking via Resource Graph, creating Key Vaults.
+- MCP server `azcfg mcp` — planned in S16 (ADR 0022 accepted with amendment at step 0).
+- "Used in code" mark on the map: first a text search of key segments (`ProjectSourceProbe`), never shown as "unused";
+  a Roslyn analysis of `IConfiguration` / `IOptions<T>` only if the text search is not enough (owner decision 25, 2026-12-21).
+- Options class → expected keys (class as the source of truth, missing / extra keys) — only if needed after S15.
 - VS Code extension over `azcfg --json`; a desktop host over the same Core.
 - Reading the project's C# configuration setup (`Program.cs` / host builder) to learn the real load order of config
   files instead of the ADR 0017 D6 model (deferred by the owner, 2026-12-04; would revisit the "never scan code" line).
@@ -72,6 +75,8 @@ No breaking changes: every new field defaults to today's behaviour. ADR 0015 (st
   keys are never read today, ADR 0014 amendment 2 rule 3).
 
 ## Never
+- From the review of 2026-12-21: one read/write interface shared by local files and Azure sources (decision 17);
+  generating options classes from JSON (IDEs already do it, decision 25).
 - From ADR 0012 (amendment 2): `adopt`, discovery scanners (`launchSettings`, `.env*`, `docker-compose*`,
   `.github/workflows`), drift report, secret sources/tiers/`KeySpec` in the manifest, convention profiles and `standardize`,
   CI/CD model and GitHub Actions generation, `pull`/`push` driven by a full manifest.
