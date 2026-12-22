@@ -3,6 +3,7 @@ using AzCfg.Ui.Application.Layout;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Components.Layout;
 using AzCfg.Ui.Tests.Components.KeyTree;
+using AzCfg.Ui.Tests.Features.Workspace;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -32,6 +33,24 @@ public sealed class WorkbenchTests : WorkbenchContext
         Assert.Contains("status-item", cut.Markup);
         Assert.Contains("Welcome to AzCfg", cut.Markup);
         Assert.Contains("TESTS", cut.Markup);
+    }
+
+    [Fact]
+    public void Render_WithEnvironments_StartsOnTheMapAndWelcomeStaysReachable()
+    {
+        EnvService.Snapshot = new EnvironmentsSnapshot(ShellFixtures.Profile(ShellFixtures.Dev), [ShellFixtures.Dev]);
+        var cut = Render<Workbench>();
+        cut.WaitForAssertion(() => Assert.Equal([TabKind.Map], Tabs.Tabs.Select(t => t.Descriptor.Kind)));
+        cut.InvokeAsync(() => Services.GetRequiredService<AzCfg.Ui.Shared.ICommandRegistry>().ExecuteAsync(AzCfg.Ui.Shared.CommandIds.WelcomeOpen));
+        cut.WaitForAssertion(() => Assert.Contains("Welcome to AzCfg", cut.Markup));
+    }
+
+    [Fact]
+    public void Render_EnvironmentsCannotBeRead_StartsOnWelcome()
+    {
+        EnvService.LoadFailure = new InvalidOperationException("broken profile");
+        var cut = Render<Workbench>();
+        cut.WaitForAssertion(() => Assert.Contains("Welcome to AzCfg", cut.Markup));
     }
 
     [Fact]

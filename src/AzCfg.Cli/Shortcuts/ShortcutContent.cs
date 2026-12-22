@@ -10,6 +10,9 @@ public static class ShortcutContent
 
     public const string BundleExecutable = "AzCfg";
 
+    /// <summary>The script inside the bundle that Terminal runs.</summary>
+    public const string TerminalScript = "azcfg-ui.command";
+
     /// <summary>The <c>.desktop</c> entry: a terminal application, because the host is a console process that Ctrl+C stops.</summary>
     public static string DesktopEntry(string target) =>
         string.Join('\n',
@@ -79,8 +82,14 @@ public static class ShortcutContent
 
         """.ReplaceLineEndings("\n");
 
-    /// <summary>The bundle's executable: a POSIX shell script that replaces itself with the tool; the path is single-quoted.</summary>
-    public static string MacLauncher(string target)
+    /// <summary>
+    /// The bundle's executable: opens <see cref="TerminalScript"/> in Terminal, because the host is a console process that Ctrl+C stops;
+    /// started directly by Finder it would run without a window.
+    /// </summary>
+    public static string MacLauncher() => $"#!/bin/sh\nexec /usr/bin/open -a Terminal \"$(dirname \"$0\")/{TerminalScript}\"\n";
+
+    /// <summary>What Terminal runs: a POSIX shell script that replaces itself with the tool; the path is single-quoted.</summary>
+    public static string MacTerminalScript(string target)
     {
         RejectLineBreaks(target);
         return $"#!/bin/sh\nexec {SingleQuote(target)} ui\n";

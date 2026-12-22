@@ -66,11 +66,16 @@ public sealed class ShortcutInstaller(ShortcutFolders folders, Func<string?> fin
         var macOs = Path.Combine(bundle, "Contents", "MacOS");
         Directory.CreateDirectory(macOs);
         File.WriteAllText(Path.Combine(bundle, "Contents", "Info.plist"), ShortcutContent.InfoPlist());
-        var launcher = Path.Combine(macOs, ShortcutContent.BundleExecutable);
-        File.WriteAllText(launcher, ShortcutContent.MacLauncher(target));
+        WriteScript(Path.Combine(macOs, ShortcutContent.BundleExecutable), ShortcutContent.MacLauncher());
+        WriteScript(Path.Combine(macOs, ShortcutContent.TerminalScript), ShortcutContent.MacTerminalScript(target));
+    }
+
+    private static void WriteScript(string path, string content)
+    {
+        File.WriteAllText(path, content);
         if (!OperatingSystem.IsWindows())
         {
-            File.SetUnixFileMode(launcher, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
         }
     }
 }

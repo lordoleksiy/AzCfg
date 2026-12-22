@@ -1,6 +1,7 @@
 @using AzCfg.Core.Environments
 @using AzCfg.Core.Model
 @using AzCfg.Ui.Application.State
+@using Microsoft.AspNetCore.Components.Web.Virtualization
 
 <div class="az-map-scroll" style="--az-map-cols: @Cols; --az-map-min: @(KeyWidth + (Map.Columns.Count * ColumnWidth))px">
     <div class="az-map-inner" role="table" aria-label="Environment map" aria-rowcount="@_items.Count">

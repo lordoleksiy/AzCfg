@@ -1,5 +1,7 @@
+using AzCfg.Core.Map;
 using AzCfg.Core.Model;
 using AzCfg.Ui.Application.Environments;
+using AzCfg.Ui.Application.Map;
 using AzCfg.Ui.Application.Operations;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Features.Workspace;
@@ -21,6 +23,7 @@ public sealed partial class MapTab : IDisposable
     private readonly MapViewState _view = new();
     private IReadOnlyList<ConfigEnvironment>? _loadedFor;
     private int _version;
+    private int _secretsVersion;
     private bool _loading;
     private bool _loadingSecrets;
     private bool _unreferenced;
@@ -66,6 +69,8 @@ public sealed partial class MapTab : IDisposable
             _map = null;
             _listing = null;
             _secrets = null;
+            _secretsVersion++;
+            _loadingSecrets = false;
             _error = null;
             _secretsError = null;
             _detail = null;
@@ -116,13 +121,13 @@ public sealed partial class MapTab : IDisposable
     private async Task LoadSecretsAsync()
     {
         var environments = Environments;
-        var version = _version;
+        var version = ++_secretsVersion;
         _loadingSecrets = true;
         _secretsError = null;
         StateHasChanged();
         var result = await Runner.RunAsync("List unreferenced secrets", OperationKind.Read,
             ct => MapService.GetAsync(environments, new EnvironmentMapOptions(Secrets: true), ct), _cts.Token);
-        if (version != _version)
+        if (version != _secretsVersion)
         {
             return;
         }

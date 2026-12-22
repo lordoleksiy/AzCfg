@@ -27,7 +27,7 @@ public sealed class ShortcutContentTests
     public void A_path_with_a_line_break_is_refused()
     {
         Assert.Throws<InvalidOperationException>(() => ShortcutContent.DesktopEntry("/a\nExec=evil"));
-        Assert.Throws<InvalidOperationException>(() => ShortcutContent.MacLauncher("/a\rb"));
+        Assert.Throws<InvalidOperationException>(() => ShortcutContent.MacTerminalScript("/a\rb"));
     }
 
     [Fact]
@@ -45,6 +45,6 @@ public sealed class ShortcutContentTests
     [InlineData("/Users/my user/azcfg", "#!/bin/sh\nexec '/Users/my user/azcfg' ui\n")]
     [InlineData("/Users/o'neil/azcfg", "#!/bin/sh\nexec '/Users/o'\\''neil/azcfg' ui\n")]
     [InlineData("/Users/$x/`y`/azcfg", "#!/bin/sh\nexec '/Users/$x/`y`/azcfg' ui\n")]
-    public void Mac_launcher_single_quotes_the_path(string path, string expected) =>
-        Assert.Equal(expected, ShortcutContent.MacLauncher(path));
+    public void Mac_terminal_script_single_quotes_the_path(string path, string expected) =>
+        Assert.Equal(expected, ShortcutContent.MacTerminalScript(path));
 }

@@ -75,7 +75,9 @@ public sealed class ShortcutInstallerTests : IDisposable
         Assert.Equal(Path.Combine(_root, "home", "Applications", "AzCfg.app"), bundle);
         Assert.Equal(ShortcutContent.InfoPlist(), File.ReadAllText(Path.Combine(bundle, "Contents", "Info.plist")));
         var launcher = Path.Combine(bundle, "Contents", "MacOS", "AzCfg");
-        Assert.Equal("#!/bin/sh\nexec '/Users/o'\\''neil/.dotnet/tools/azcfg' ui\n", File.ReadAllText(launcher));
+        Assert.Equal("#!/bin/sh\nexec /usr/bin/open -a Terminal \"$(dirname \"$0\")/azcfg-ui.command\"\n", File.ReadAllText(launcher));
+        var script = Path.Combine(bundle, "Contents", "MacOS", "azcfg-ui.command");
+        Assert.Equal("#!/bin/sh\nexec '/Users/o'\\''neil/.dotnet/tools/azcfg' ui\n", File.ReadAllText(script));
         if (!OperatingSystem.IsWindows())
         {
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute, File.GetUnixFileMode(launcher));
