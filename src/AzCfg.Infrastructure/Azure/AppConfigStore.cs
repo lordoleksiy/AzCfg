@@ -43,6 +43,21 @@ public sealed class AppConfigStore(TokenCredential credential) : IConfigStore
         }
     }
 
+    public async IAsyncEnumerable<StoreEntry> ReadAllAsync(ConfigEnvironment env, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var client = Client(env.StoreEndpoint);
+        foreach (var label in ReadLabels(env))
+        {
+            await foreach (var setting in client.GetConfigurationSettingsAsync(CreateSelector(keyFilter: null, label), ct))
+            {
+                if (ToStoreEntry(setting) is { } entry)
+                {
+                    yield return entry;
+                }
+            }
+        }
+    }
+
     public async IAsyncEnumerable<string> ListServicePrefixesAsync(
         ConfigEnvironment env, [EnumeratorCancellation] CancellationToken ct)
     {
@@ -182,6 +197,10 @@ public sealed class AppConfigStore(TokenCredential credential) : IConfigStore
                 Tags = setting.Tags.Count == 0 ? null : new Dictionary<string, string>(setting.Tags),
             }
             : null;
+
+    /// <summary>As <see cref="ToEntry"/> for a setting of any service; <c>null</c> for a key without a service prefix.</summary>
+    internal static StoreEntry? ToStoreEntry(ConfigurationSetting setting) =>
+        KeyMapper.TrySplitStoreKey(setting.Key, out var service, out _) && ToEntry(setting, service ?? "") is { } entry ? new(service, entry) : null;
 
     private ConfigurationClient Client(Uri storeEndpoint) =>
         _clients.GetOrAdd(storeEndpoint, endpoint => new ConfigurationClient(endpoint, credential));

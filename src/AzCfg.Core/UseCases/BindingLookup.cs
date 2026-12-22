@@ -104,6 +104,9 @@ public static class BindingLookup
     public static Task<ProjectBinding?> ReloadAsync(IUserStateStore state, ProjectBinding binding, CancellationToken ct) =>
         state.LoadBindingAsync(binding.RepoPath, ct);
 
+    /// <summary>Every bound project of this user, ordered by path (ADR 0023 D7).</summary>
+    public static Task<IReadOnlyList<ProjectBinding>> ListAsync(IUserStateStore state, CancellationToken ct) => state.ListBindingsAsync(ct);
+
     private static bool PointsAt(ProjectBinding binding, string csprojPath) =>
         Same(binding.ValuesTarget.ProjectPath, csprojPath) || Same(binding.SecretsTarget.ProjectPath, csprojPath);
 

@@ -2,6 +2,7 @@ using AzCfg.Core.Abstractions;
 using AzCfg.Core.Environments;
 using AzCfg.Core.Health;
 using AzCfg.Core.Layers;
+using AzCfg.Core.Map;
 using AzCfg.Core.Remotes;
 using AzCfg.Core.Security;
 using AzCfg.Core.UseCases;
@@ -67,6 +68,7 @@ public static class DependencyInjection
         services.AddSingleton<ITrackedSettingsReader, GitTrackedSettingsReader>();
         services.AddSingleton<IHealthService, HealthService>();
         services.AddSingleton<IConfigLayersService, ConfigLayersService>();
+        services.AddSingleton<IEnvironmentMapService, EnvironmentMapService>();
         return services;
     }
 }

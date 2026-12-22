@@ -24,7 +24,7 @@ public static class EnvironmentComparer
             {
                 (null, _) => ComparisonKind.OnlyRight,
                 (_, null) => ComparisonKind.OnlyLeft,
-                _ => Equal(a.Value, b.Value) ? ComparisonKind.Same : ComparisonKind.Different,
+                _ => SameValue(a.Value, b.Value) ? ComparisonKind.Same : ComparisonKind.Different,
             };
             return new ComparisonItem(key, kind, a, b);
         })];
@@ -45,7 +45,8 @@ public static class EnvironmentComparer
         return byKey;
     }
 
-    private static bool Equal(ConfigValue a, ConfigValue b) => (a, b) switch
+    /// <summary>The value rule of <see cref="Compare"/>: plain values ordinally, references by secret name.</summary>
+    public static bool SameValue(ConfigValue a, ConfigValue b) => (a, b) switch
     {
         (ConfigValue.Plain x, ConfigValue.Plain y) => string.Equals(x.Value, y.Value, StringComparison.Ordinal),
         _ when SecretUri(a) is { } x && SecretUri(b) is { } y =>
