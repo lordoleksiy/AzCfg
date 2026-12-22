@@ -2,6 +2,7 @@ using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Environments;
 using AzCfg.Ui.Application.Health;
 using AzCfg.Ui.Application.Layout;
+using AzCfg.Ui.Application.Map;
 using AzCfg.Ui.Application.Operations;
 using AzCfg.Ui.Application.Remotes;
 using AzCfg.Ui.Application.State;
@@ -28,5 +29,6 @@ public static class ApplicationServices
             .AddScoped<ProjectSessions>()
             .AddScoped<ProtectedUnlockState>()
             .AddScoped<TabsState>()
-            .AddScoped<WorkbenchNavigator>();
+            .AddScoped<WorkbenchNavigator>()
+            .AddScoped<MapProjectOpener>();
 }
