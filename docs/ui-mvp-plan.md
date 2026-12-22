@@ -90,7 +90,7 @@ Compare
 - FR-C3 [MVP] JSON diff (Monaco diff editor) of both sides; secrets as references (Azure) or `***` (local).
 - FR-C4 [MVP] Secrets compared without exposing values: local ↔ Azure by fingerprint, Azure ↔ Azure by secret name.
 - FR-C5 [MVP] "Copy to <right env>" for plain values (adds to the right environment's draft) — UX2.
-- FR-C6 [MVP] Consistency matrix: keys × all environments, gaps only, copy from another environment — UX2.
+- FR-C6 Consistency matrix: removed in 1.6.0, replaced by the environment map (ADR 0023).
 
 Health
 - FR-H1 [MVP] Problems panel: the `status --check` report (sign-in, access, unsafe targets, dead references, missing
@@ -245,6 +245,11 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
 - **Layers filter (0.9.0):** with `LayerFilter` set, rows are limited to that file's keys, keys only the file has (e.g.
   `AllowedHosts`) are added, the file's values show in their own column; a chip clears it.
 
+### 2.5a Environment map (1.6.0, ADR 0023)
+The home tab when environments are set up. Columns `local` + every environment, services as expandable groups (`global` first), a multi-select
+of services, combinable filters (Differences, Missing, Secrets, text), a cell inspector and the *Unreferenced secrets* view, loaded on demand.
+Secrets show their name and "same reference", never a value or "unused". Read-only: *Open project* leads to where a change is made.
+
 ### 2.6 Compare mode
 - **Toolbar:** Left [Local │ dev │ stage │ prod ▾] ⇄ Right [… ▾], swap; default Local ⇄ selected env when it is
   active, else active env ⇄ selected env; "Differences only" (on); search; Tree │ JSON diff.
@@ -254,7 +259,7 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
   reference name ("values not compared"). Ignored keys are excluded (count shown as a hint).
 - **JSON diff:** read-only Monaco diff editor of `LeftJson` / `RightJson`.
 - **Inspector:** both values side by side with scope/label/vault; Open in Browse; [S] Copy to ‹right env›.
-- **Link existing (1.5.0):** a missing or different secret (inspector and Matrix) can be linked to a secret of the target vault; names only,
+- **Link existing (1.5.0):** a missing or different secret (inspector) can be linked to a secret of the target vault; names only,
   the source's name is preselected when the target vault has it. A name the vault does not list is refused in the panel; when the
   vault cannot be listed, any name can be typed and Core checks it in the plan. The link is a pending edit.
 - Loading local ↔ Azure fingerprints remote secrets: indeterminate progress "Reading secrets…".
@@ -819,16 +824,7 @@ public interface ICompareService
     /// ISecretFingerprinter.Fingerprint(local) == remote fingerprint; ignored keys excluded (IgnoredCount).
     /// Local↔Local → ArgumentException. JSON per IConfigurationService.ToJson rules.
     Task<ComparisonView> CompareAsync(ProjectBinding binding, CompareSide left, CompareSide right, CancellationToken ct);
-    /// UX2. Consistency matrix: ReadRemoteConfigAsync per environment (ignored keys dropped, as `diff --missing --all`) +
-    /// MissingKeysReport.Compute for the gaps. Every key is a row; cells hold plain values or the secret name, never a
-    /// secret value; a row is Global when any entry is global (not copied).
-    Task<MissingKeysView> MissingKeysAsync(ProjectBinding binding, IReadOnlyList<ConfigEnvironment> environments, CancellationToken ct);
 }
-/// Cells follow Environments; null = missing there. Value only for plain values.
-public sealed record MatrixCell(string? Value, bool IsSecret, string? SecretName);
-public sealed record MatrixRow(string Key, ConfigScope Scope, bool HasGap, IReadOnlyList<MatrixCell?> Cells);
-public sealed record MissingKeysView(ProjectBinding Binding, IReadOnlyList<ConfigEnvironment> Environments,
-    IReadOnlyList<MatrixRow> Rows, int IgnoredCount, DateTimeOffset LoadedAt)   // GapCount = Rows.Count(HasGap)
 public interface ILocalValuesService
 {
     /// Writes through ILocalTarget.ReadAsync/WriteAsync (full rewrite, ADR 0009 formatting) and keeps the key's scope
@@ -980,7 +976,7 @@ public sealed class ProtectedUnlockState                         // key: env nam
     public void Lock(string environment);
     public event Action? Changed;
 }
-public enum TabKind { Welcome, Project, Settings }
+public enum TabKind { Welcome, Project, Settings, Map }
 public sealed record TabDescriptor(TabKind Kind, string? ProjectId = null);   // dedupe key
 public sealed record WorkbenchTab(Guid Id, TabDescriptor Descriptor, string Title, bool IsDirty, bool IsLoaded);
 public sealed class TabsState
