@@ -28,6 +28,9 @@ public sealed class PromoteCommandTests
         public List<(string From, string To)> Exports { get; } = [];
         public List<(ConfigEnvironment Env, PushSource Source)> Planned { get; } = [];
         public List<SyncPlan> Applied { get; } = [];
+        public string BaseExport { get; init; } = """{"Db":{"Host":"stage-before"}}""";
+        public List<string> Events { get; } = [];
+        public List<PromoteOptions> Options { get; } = [];
     }
 
     private sealed class StubEditor(Stubs s) : IEditorLauncher
@@ -35,6 +38,7 @@ public sealed class PromoteCommandTests
         public async Task EditAsync(string path, CancellationToken ct)
         {
             s.EditorPaths.Add(path);
+            s.Events.Add("editor");
             var content = await File.ReadAllTextAsync(path, ct);
             s.ContentSeenByEditor.Add(content);
             if (s.EditorFails is { } ex)
@@ -75,6 +79,16 @@ public sealed class PromoteCommandTests
         public Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, CancellationToken ct)
         {
             s.Exports.Add((from.Name, to.Name));
+            s.Options.Add(new());
+            s.Events.Add("export");
+            return Task.FromResult(s.Export);
+        }
+
+        public Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, PromoteOptions options, CancellationToken ct)
+        {
+            s.Exports.Add((from.Name, to.Name));
+            s.Options.Add(options);
+            s.Events.Add("export");
             return Task.FromResult(s.Export);
         }
 
@@ -90,7 +104,12 @@ public sealed class PromoteCommandTests
             return Task.FromResult(new ApplyResult(1, []));
         }
 
-        public Task<string> ExportJsonAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) => throw new NotSupportedException();
+        public Task<string> ExportJsonAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
+        {
+            s.Events.Add($"base:{env.Name}");
+            return Task.FromResult(s.BaseExport);
+        }
+
         public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, IProgress<SyncProgress>? progress, bool force, CancellationToken ct) => throw new NotSupportedException();
         public Task<ConfigDiff> DiffAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) => throw new NotSupportedException();
         public Task<SyncSummary> StatusAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) => throw new NotSupportedException();
@@ -240,5 +259,97 @@ public sealed class PromoteCommandTests
 
         Assert.Contains("protected", ex.Message);
         Assert.Empty(s.Applied);
+    }
+
+    // ADR 0018 amendment 2, B5: transfer
+
+    [Fact]
+    public async Task Transfer_flags_take_the_options_and_export_the_targets_base_before_the_editor_opens()
+    {
+        var s = new Stubs();
+
+        var (exit, _) = await Run(s, "dev", "stage", "--changed", "--with-global", "--yes");
+
+        Assert.Equal(0, exit);
+        Assert.Equal(new PromoteOptions(IncludeChanged: true, IncludeGlobal: true), Assert.Single(s.Options));
+        Assert.Equal(["base:stage", "export", "editor"], s.Events);
+        var promote = Assert.IsType<PushSource.Promote>(Assert.Single(s.Planned).Source);
+        Assert.Equal(s.BaseExport, promote.BaseJson);
+    }
+
+    [Fact]
+    public async Task Transfer_with_in_file_exports_the_base_at_that_moment_and_no_promote_export()
+    {
+        var s = new Stubs();
+
+        var (exit, _) = await WithFile(file => Run(s, "dev", "stage", "--changed", "--in", file, "--yes"));
+
+        Assert.Equal(0, exit);
+        Assert.Equal(["base:stage"], s.Events);
+        Assert.Equal((Edited, s.BaseExport), (Assert.IsType<PushSource.Promote>(Assert.Single(s.Planned).Source) is { Json: var json, BaseJson: var baseJson } ? (json, baseJson) : default));
+    }
+
+    [Fact]
+    public async Task Transfer_json_prints_the_export_and_reads_no_base()
+    {
+        var s = new Stubs();
+
+        var (exit, _) = await Run(s, "dev", "stage", "--changed", "--json");
+
+        Assert.Equal(0, exit);
+        Assert.Equal(["export"], s.Events);
+        Assert.Equal(new PromoteOptions(IncludeChanged: true), Assert.Single(s.Options));
+    }
+
+    [Fact]
+    public async Task Without_the_transfer_flags_there_is_no_base_and_the_options_are_empty()
+    {
+        var s = new Stubs();
+
+        await Run(s, "dev", "stage", "--yes");
+
+        Assert.Equal(new PromoteOptions(), Assert.Single(s.Options));
+        Assert.DoesNotContain("base:stage", s.Events);
+        Assert.Null(Assert.IsType<PushSource.Promote>(Assert.Single(s.Planned).Source).BaseJson);
+    }
+
+    [Theory]
+    [InlineData("global:G", """{"@global":{"G":"2"}}""")]
+    [InlineData("A", """{"A":"1"}""")]
+    [InlineData("G", """{"G":"s","@global":{"G":"2"}}""")]
+    [InlineData("global:*", """{"@global":{"G":"2","H":"3"}}""")]
+    [InlineData("Nope", "{}")]
+    public async Task Key_filter_selects_keys_under_global_and_never_treats_global_as_a_key_segment(string pattern, string expected)
+    {
+        var s = new Stubs { Export = """{"A":"1","G":"s","@global":{"G":"2","H":"3"}}""" };
+
+        var (exit, output) = await Run(s, "dev", "stage", "--with-global", "--key", pattern, "--json");
+
+        Assert.Equal(0, exit);
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(expected), System.Text.Json.Nodes.JsonNode.Parse(output)), output);
+    }
+
+    [Theory]
+    [InlineData("--with-global", "--global")]
+    [InlineData("--changed", "--delete")]
+    [InlineData("--with-global", "--delete")]
+    public async Task Transfer_flags_are_refused_with_global_or_delete(string flag, string other)
+    {
+        var s = new Stubs();
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => Run(s, "dev", "stage", flag, other));
+
+        Assert.Contains(other, ex.Message);
+        Assert.Empty(s.Exports);
+    }
+
+    [Fact]
+    public async Task Transfer_flags_are_refused_for_a_remote_source()
+    {
+        var s = new Stubs();
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => Run(s, "dev@app", "stage", "--changed"));
+
+        Assert.Contains("ENV@REMOTE", ex.Message);
     }
 }
