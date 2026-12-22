@@ -48,8 +48,8 @@ they switch modes.
 - Lanes (`SyncLane`): `Push` (⇡ local → active environment), `Edits` (✎ the existing draft → its environment), `Pull`
   (⇣ active environment → local). Migrate stays its own two-step view, outside the basket.
 - The basket is a **selection for the next sync**, not a trash: it never holds deleted keys or values, and removing a key from
-  it restores nothing. Tracking and restoring deletions is a separate feature (deletion journal, `docs/development-plan.md`
-  §S9, postponed by the owner 2026-12-08).
+  it restores nothing. Tracking and restoring deletions is a separate feature (deletion journal, `docs/backlog.md`,
+  postponed by the owner 2026-12-08).
 - The basket holds **keys only** (no values), per environment (OrdinalIgnoreCase) and lane, keys ordinal (as sync). It
   lives in `ProjectSession` for the session's lifetime: it survives mode switches, environment switches and every
   `Invalidate` cause, like drafts.

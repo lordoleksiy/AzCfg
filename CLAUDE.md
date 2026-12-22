@@ -71,9 +71,9 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
 
 ## Documentation
 - **Plan: `docs/development-plan.md`** — S1–S8 and the 1.4.1 patch done (0.8.0–1.4.1, current release 1.4.1). Re-planned
-  2026-12-21 around the **environment map**: S12 one binding resolver, S13 service as the primary entity, S14 read-only map,
-  S15 edit and transfer (former S10), S16 MCP server, S17 clean-up; S11 JSON keys any time after S13; S9 deletion journal
-  **postponed**. Owner decisions 17–26 bind this work; known gaps after 1.4.0 are listed there.
+  2026-12-21, revised 2026-12-22: S12 (1.4.2) data safety, one binding resolver, discoverable agent skill; S13 (1.5.0) transfer and
+  secret actions; S14 (1.6.0) read-only environment map of all services, launch shortcut; S15 (1.7.0) edit on the map. Owner
+  decisions 17–27 bind this work; MCP server, JSON keys, service settings and the deletion journal wait in `docs/backlog.md`.
   *How to run a session* is the protocol when work resumes. Released history: `CHANGELOG.md`.
   Where a plan differs from an ADR, the ADR wins.
 - Architecture, models, ports, CLI, sync behaviour: `docs/architecture.md`
