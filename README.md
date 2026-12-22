@@ -164,6 +164,12 @@ Writes use etags, so a key changed remotely since your last pull is reported ins
 - **Existing secrets.** When a new secret's name already exists in the vault (or that cannot be checked), the plan has a
   `secretExists` warning with the vault and secret name. Writing a new version of it needs `--overwrite-secrets` (`push`, `edit`,
   `promote`) or a separate answer to the prompt; `--yes` alone is refused with exit code 1.
+  A disabled secret counts as existing.
+- **Secret actions.** The plan names what happens to every secret, with `vault/secret`: *new secret*, *new version* or *link to existing
+  secret* (only a reference is written). When a new version changes other keys too, a `secretShared` warning names them.
+- **Renamed keys.** A new local secret with the same value as a secret this service or `global` already references in the environment is
+  linked to that secret instead of being copied. To create a separate one, use `azcfg edit` with `{ "@kv": "<new name>", "value": "..." }`
+  or switch the row in the UI. The old key is deleted only with `--delete`.
 - **Global deletes.** A global key deleted locally is never deleted by accident: `azcfg push --delete --key global:Logging:Level`
   (or removing it from `@global` in the edit JSON) plans the delete, which needs the global confirmation (`--yes` or the prompt).
   Without the explicit `global:` key it is only reported (`deleteSkipped`).
@@ -190,8 +196,14 @@ a name that is not in the list can still be typed and is checked before the plan
 
 ```bash
 azcfg promote dev stage                       # keys present in dev but missing in stage, via your editor
+azcfg promote dev stage --changed             # also keys whose value differs
+azcfg promote dev stage --with-global         # also dev's global keys (asks for the global confirmation)
 azcfg promote dev stage --in promote.json     # plan and apply an edited promote file, no editor
 ```
+
+Secret values are never copied between vaults: a secret arrives as `{ "@kv": "name", "value": null }`. Type a value to create it, or
+remove `"value"` to link to the secret of that name in the target vault. `--changed` compares secrets by name, not by value. Keys you
+remove in the editor stay as they are in the target.
 
 ### 6. Keep some keys local
 

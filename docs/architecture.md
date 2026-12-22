@@ -118,6 +118,9 @@
   secret-like ключ — теж новий секрет; `LocalFiles.KeepPlain` (`--plain`) лишає його plain (ADR 0018 amendment 1).
   Секрет, чиє імʼя вже є у vault (або перевірка не вдалася), дає `SyncWarning(SecretExists)` і блокується
   `ApplyBlocker.ExistingSecretNotConfirmed` без `ApplyOptions.ConfirmExistingSecrets` (`--overwrite-secrets`).
+  Кожна зміна секрету має `Change.SecretAction` (`NewSecret` / `NewVersion` / `LinkExisting`), `Vault` і `SecretName`; новий локальний
+  секрет із fingerprint відомого секрету стає посиланням на нього (`RenamedFrom` — для перейменованого ключа); вимкнений секрет
+  (`ISecretStore.GetPresenceAsync` → `Disabled`) — це `NewVersion`, а не новий; спільний секрет дає `SecretShared` (ADR 0018 amendment 2).
   Update зберігає теги та content type налаштування.
   Правило scope для push: локальна зміна ключа, що прийшов з `global`, створює override у scope сервісу (global
   ніколи не перезаписується мовчки); видалення global-ключа (ADR 0018 D3) — лише явне: прибраний з `@global` в edit
@@ -177,9 +180,10 @@
   Команди без `--env` працюють з ним. `azcfg use <env>` = pull цього середовища + запам'ятати його активним.
 - **Promote** (`azcfg promote dev stage`): беремо ключі сервісу, які є в `dev`, але відсутні в `stage`;
   відкриваємо їх як edit JSON для `stage`; розробник правиться під stage; plan → push у `stage`.
-  Promote лише **додає** ключі — ніколи не оновлює й не видаляє існуючі. Секрети не копіюються: вони приходять
-  як `{ "@kv": "<name>", "value": null }`, і розробник мусить вписати значення для stage або прибрати ключ.
-  `global:*` не промоутиться.
+  За замовчуванням Promote лише **додає** ключі; `--changed` додає ключі з іншим значенням (план — проти `Promote.BaseJson`,
+  експорту цілі до редагування). Ключі ніколи не видаляються. Секрети не копіюються: вони приходять
+  як `{ "@kv": "<name>", "value": null }`, і розробник вписує значення для stage, прибирає `"value"` (посилання на наявний секрет) або прибирає ключ.
+  `global:*` промоутиться лише з `--with-global`.
 
 ## Архітектура
 
@@ -376,7 +380,7 @@ PullResult pulled = await sync.PullAsync(b, env, progress, force: false, ct); //
 // 1.4.2: без snapshot і з локальними ключами, які pull видалив би чи змінив, → Blocked, UnmanagedLocalKeys (ADR 0013 amendment 2).
 
 // push: бібліотечний дефолт — з локальних файлів (upsert; Delete: true додає видалення);
-// edit — push відредагованого JSON; promote — лише Add ключів, яких нема в цільовому середовищі.
+// edit — push відредагованого JSON; promote — нові ключі, з BaseJson також змінені.
 SyncPlan plan = await sync.PlanPushAsync(b, env, new PushSource.LocalFiles(Delete: false), ct);
 SyncPlan editPlan = await sync.PlanPushAsync(b, env, new PushSource.EditedJson(json), ct);
 SyncPlan promotePlan = await sync.PlanPushAsync(b, stage, new PushSource.Promote(json, "dev"), ct);
@@ -412,7 +416,8 @@ azcfg ignore add|remove <pattern> | list     локальний ігнор кл�
 azcfg plan [--delete] / push [--delete]      локальні файли → App Config (за замовчуванням upsert);
            [--key <p>] [--force]          --key — лише вибрані; push --key K --force — конфлікт на користь local
 azcfg edit [--set K=V] [--unset K]           JSON у $EDITOR (або патч без редактора) → plan → підтвердження → push
-azcfg promote <from> <to> [--in <file>]      нові ключі <from> → <to> через редактор
+azcfg promote <from> <to> [--in <file>]      нові ключі <from> → <to> через редактор;
+           [--changed] [--with-global]       також змінені ключі / global-ключі джерела
 (без adopt/standardize/validate: azcfg.json — через майстер і project.shared, перевірки — status --check)
 azcfg ui                                     локальний веб-UI (0.6.0, ADR 0016)
 Глобальні: --env, --json, --yes, --project <path>
