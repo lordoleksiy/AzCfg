@@ -2,6 +2,7 @@ using AzCfg.Ui.Components.KeyTree;
 using AzCfg.Ui.Tests.Support;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AzCfg.Ui.Tests.Components.KeyTree;
 
@@ -22,6 +23,19 @@ public sealed class KeyTreeGridTests : UiTestContext
         });
 
     private static Item[] Sample() => [new("Db:Host", "localhost"), new("Db:Port", "5432"), new("Api", "on"), new("Api:Key", "k")];
+
+    [Fact]
+    public async Task Dispose_WhileTheScriptLoads_ReleasesTheModuleAndNeverAttaches()
+    {
+        var js = new PendingModuleJsRuntime();
+        Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(js);
+        var cut = RenderGrid(new KeyTreeModel<Item>(Sample(), i => i.Key));
+        Assert.True(js.ImportStarted);
+        await cut.InvokeAsync(async () => await cut.Instance.DisposeAsync());
+        await cut.InvokeAsync(js.Loaded.SetResult);
+        Assert.Empty(js.ModuleCalls);
+        Assert.True(js.ModuleDisposed);
+    }
 
     [Fact]
     public void Render_ShowsKeyColumnCellsAndHeaders()
