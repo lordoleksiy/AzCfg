@@ -25,10 +25,12 @@ public sealed class ProjectSettingsService(
     /// <summary>A manifest that cannot be read does not fail the list: <c>project.shared</c> is <c>invalid</c> with the file as its source.</summary>
     public async Task<IReadOnlyList<UserSetting>> ListAsync(string repoPath, CancellationToken ct)
     {
-        if (await state.LoadBindingAsync(repoPath, ct) is not { } binding)
+        if (await BindingLookup.FindForPathAsync(state, detector, repoPath, ct) is not { } binding)
         {
             return [];
         }
+
+        repoPath = binding.RepoPath;
 
         var profile = await state.LoadProfileAsync(ct);
         try
@@ -44,12 +46,14 @@ public sealed class ProjectSettingsService(
     public async Task<UserSetting> GetAsync(string repoPath, string key, CancellationToken ct)
     {
         var binding = await LoadAsync(repoPath, ct);
+        repoPath = binding.RepoPath;
         return Find(List(binding, await state.LoadProfileAsync(ct), await FindOwnAsync(repoPath, ct)), key);
     }
 
     public async Task<UserSetting> SetAsync(string repoPath, string key, string? value, CancellationToken ct)
     {
         var binding = await LoadAsync(repoPath, ct);
+        repoPath = binding.RepoPath; // everything below is keyed by the resolved binding, not by the path that was passed
         var profile = await state.LoadProfileAsync(ct);
         var shared = await FindOwnAsync(repoPath, ct);
 
@@ -399,7 +403,7 @@ public sealed class ProjectSettingsService(
         await manifests.FindAsync(repoPath, ct) is { } found && await ManifestBinding.AppliesToAsync(found, repoPath, detector, ct) ? found : null;
 
     private async Task<ProjectBinding> LoadAsync(string repoPath, CancellationToken ct) =>
-        await state.LoadBindingAsync(repoPath, ct) ?? throw new InvalidOperationException("This project is not bound yet. Run 'azcfg pull' first.");
+        await BindingLookup.FindForPathAsync(state, detector, repoPath, ct) ?? throw new InvalidOperationException("This project is not bound yet. Run 'azcfg pull' first.");
 
     private static List<UserSetting> List(ProjectBinding binding, UserProfile? profile, ManifestLocation? shared, UserSetting? sharedSetting = null)
     {

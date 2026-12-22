@@ -505,4 +505,35 @@ public sealed class ProjectSettingsServiceTests
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.SetAsync(Repo, "project.remote.app.keep", "A*", Ct));
     }
+
+    [Fact]
+    public async Task SetAsync_FromAFolderAboveTheProject_SavesTheResolvedBindingUnderItsRepoPath()
+    {
+        // The UI binds the project under src/App; 'config set' from the repository root must not create a second binding.
+        var app = Build("dev") with { RepoPath = "/repo/src/App" };
+        var state = new FakeUserStateStore { Profile = Profile };
+        state.Bindings[Full("/repo/src/App")] = app;
+        state.Snapshots["dev"] = new(new Dictionary<string, StateItem>());
+        var service = new ProjectSettingsService(
+            state, new FakeProjectDetector(new ProjectInfo(Repo, "/repo/src/App/App.csproj", "App", false, null)), DefaultTargets(), new FakeProjectManifestStore());
+
+        await service.SetAsync(Repo, "project.service", "payments", Ct);
+
+        Assert.Equal("/repo/src/App", state.Binding!.RepoPath);
+        Assert.Equal("payments", state.Binding.Service);
+        Assert.Equal(1, state.DeleteSnapshotsCalls);
+    }
+
+    [Fact]
+    public async Task ListAsync_FromAFolderAboveTheProject_ListsTheResolvedBinding()
+    {
+        var app = Build("dev") with { RepoPath = "/repo/src/App" };
+        var state = new FakeUserStateStore { Profile = Profile };
+        state.Bindings[Full("/repo/src/App")] = app;
+        var service = new ProjectSettingsService(
+            state, new FakeProjectDetector(new ProjectInfo(Repo, "/repo/src/App/App.csproj", "App", false, null)), DefaultTargets(), new FakeProjectManifestStore());
+
+        Assert.NotEmpty(await service.ListAsync(Repo, Ct));
+        Assert.Equal("orders", (await service.GetAsync(Repo, "project.service", Ct)).Value);
+    }
 }

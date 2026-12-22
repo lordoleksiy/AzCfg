@@ -39,7 +39,7 @@ public sealed class HealthService(
     {
         var profile = await state.LoadProfileAsync(ct) ?? throw new InvalidOperationException("No profile found. Run 'azcfg init' first.");
         var environments = resolver.Resolve(profile);
-        var binding = await state.LoadBindingAsync(repoPath, ct);
+        var binding = await BindingLookup.FindForPathAsync(state, detector, repoPath, ct);
         List<HealthFinding> findings = [];
 
         var who = await ProbeAccountAsync(ct);
