@@ -59,7 +59,7 @@ with App Service / Function App settings, and is scheduled only when a user need
   → error «not bound yet, run `azcfg pull`».
 - Rules (Core, TDD):
   - Changing `project.service` sets `ActiveEnvironment = null` and drops the repo's snapshots (they describe the old
-    service). The next `use`/`pull` is a first activation, so the 0.4.0 G20 confirmation protects local files.
+    service). The next `use`/`pull` is a first activation: it is blocked (`UnmanagedLocalKeys`, the keys are named) until the person confirms the overwrite (`pull --yes`), see ADR 0013 amendment 2.
   - Changing `project.values`/`project.secrets` does **not** move data (moving is `standardize`, deferred by the ADR
     0012 amendment). The result carries a hint: run `azcfg pull --force` to fill the new target. Secret-safety rule of
     ADR 0006 still applies: a secrets target that is a git-tracked, non-ignored file is rejected.
