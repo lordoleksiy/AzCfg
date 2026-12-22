@@ -31,6 +31,11 @@
                 Include deletions
             </label>
         }
+        @if (_linkFor is { } linkRow)
+        {
+            <SecretLinkPanel Binding="CurrentBinding" Env="Environment" Preselect="@linkRow.SecretName" OnLink="LinkAsync" OnCancel="() => _linkFor = null"
+                             Title="@($"Link {linkRow.Key} to an existing secret in the vault of {Environment.Name}:")" />
+        }
         <BasketBar Session="Session" Environment="@Environment.Name" Lane="Lane" Review="_review" Disabled="@Busy" OnAddOutside="AddOutside" />
         <div class="az-sync-body">
             <div class="az-sync-list">
@@ -86,11 +91,11 @@
                                 {
                                     <tr class="@(row.Key == _selectedKey ? "selected" : null)" data-key="@row.Key" @onclick="() => _selectedKey = row.Key">
                                         <td @onclick:stopPropagation="true">
-                                            <input type="checkbox" class="az-sync-check" checked="@(row.AwaitsVault || _selected.Contains(row.Key))"
-                                                   disabled="@(Busy || row.AwaitsVault)" @onchange="e => Toggle(row.Key, e)" />
+                                            <input type="checkbox" class="az-sync-check" checked="@_selected.Contains(row.Key)"
+                                                   disabled="@Busy" @onchange="e => Toggle(row.Key, e)" />
                                         </td>
                                         <td><span class="az-sync-kind @SyncText.KindClass(row.Kind)">@SyncText.Kind(row)</span></td>
-                                        <td class="az-mono">@row.Key</td>
+                                        <td class="az-mono">@row.Key@if (row.RenamedFrom is not null){<span class="az-sync-renamed"> renamed from @row.RenamedFrom</span>}</td>
                                         <td class="az-mono az-sync-value">
                                             @if (row.IsSecret)
                                             {
@@ -111,6 +116,10 @@
                                                 {
                                                     <span>@row.After</span>
                                                 }
+                                            }
+                                            @if (row.Action is { } action)
+                                            {
+                                                <span class="az-sync-action">@SyncText.Action(action)@(row.Vault is null || row.SecretName is null ? "" : $" · {row.Vault}/{row.SecretName}")</span>
                                             }
                                         </td>
                                         <td>
@@ -133,6 +142,18 @@
                                                 <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Class="az-sync-makesecret" Disabled="@Busy"
                                                               Title="Create it as a Key Vault secret instead"
                                                               OnClick="() => SetKeepPlainAsync(row.Key, false)">Create as secret</FluentButton>
+                                            }
+                                            @if (CanCreateNew(row))
+                                            {
+                                                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Class="az-sync-createnew" Disabled="@Busy"
+                                                              Title="Write the local value to a new Key Vault secret instead of linking"
+                                                              OnClick="() => CreateNewAsync(row)">Create new secret</FluentButton>
+                                            }
+                                            else if (CanLink(row))
+                                            {
+                                                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Class="az-sync-link" Disabled="@Busy"
+                                                              Title="Point the key at a secret that already exists in Key Vault"
+                                                              OnClick="() => _linkFor = row">Link to existing</FluentButton>
                                             }
                                             <BasketRowActions Session="Session" Environment="@Environment.Name" Lane="Lane" Key="@row.Key" Disabled="@Busy"
                                                               OnRemove="() => RemoveFromBasket(row.Key)" OnDiscard="() => DiscardAsync(row)" />

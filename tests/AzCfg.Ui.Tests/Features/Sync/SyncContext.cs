@@ -1,4 +1,5 @@
 using AzCfg.Core.Model;
+using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Environments;
 using AzCfg.Ui.Application.Operations;
 using AzCfg.Ui.Application.Remotes;
@@ -13,6 +14,7 @@ using AzCfg.Ui.Tests.Support;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
+using FakeSecretNameCatalog = AzCfg.Ui.Tests.Features.Browse.Fakes.FakeSecretNameCatalog;
 
 namespace AzCfg.Ui.Tests.Features.Sync;
 
@@ -26,6 +28,7 @@ public abstract class SyncContext : UiTestContext
         Services.AddSingleton<IMigrationWorkflowService>(Migration);
         Services.AddSingleton<IRemoteService>(Remotes);
         Services.AddSingleton<IDraftService>(Drafts);
+        Services.AddSingleton<ISecretNameCatalog>(SecretNames);
         Services.AddSingleton<IWorkspaceService>(WorkspaceService);
         Services.AddScoped<WorkspaceState>();
         Services.AddScoped<ProjectSessions>();
@@ -50,6 +53,8 @@ public abstract class SyncContext : UiTestContext
     internal FakeRemoteService Remotes { get; } = new();
 
     internal FakeDraftService Drafts { get; } = new();
+
+    internal FakeSecretNameCatalog SecretNames { get; } = new();
 
     internal FakeWorkspaceService WorkspaceService { get; } = new();
 

@@ -1,4 +1,4 @@
-# AzCfg — development plan (1.4.1 → safe data, transfer, environment map)
+# AzCfg — development plan (environment map)
 
 The only active plan. Decided with the owner on 2026-12-01 (S1–S4), extended 2026-12-03 (S5), 2026-12-04 (S6–S8) and
 2026-12-12 (1.4.1). Re-planned 2026-12-21 around the environment map; **revised 2026-12-22** after an independent review and
@@ -13,12 +13,12 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | --- | --- | --- | --- |
 | S1–S8, 1.4.1 | 0.8.0–1.4.1 | Workspace and key grid, `appsettings*.json` values and layers, App Service remotes and migration, secrets on push, format-preserving writes, key model, File lens, Sync basket, `azcfg ui [PATH]`, Key Vault fingerprint cache | done (see git and `CHANGELOG.md`) |
 | S12 | 1.4.2 | Data safety, one binding resolver, discoverable agent skill | done (release PR, see git) |
-| S13 | 1.5.0 | Transfer between environments, explicit secret actions (former S10) | not started |
+| S13 | 1.5.0 | Transfer between environments, explicit secret actions (former S10) | done (release PR, see git) |
 | S14 | 1.6.0 | Environment map of all services, read-only; unreferenced secrets; launch shortcut | not started |
 | — | — | Checkpoint: one week of real use of the read-only map | after S14 |
 | S15 | 1.7.0 | Edit on the map: several services at once, services without a local project | not started |
 
-**Next action:** S13. **Order:** S12 → S13 → S14 → checkpoint → S15. Inside a session the agents run in parallel on
+**Next action:** S14. **Order:** S12 → S13 → S14 → checkpoint → S15. Inside a session the agents run in parallel on
 disjoint files. The known gaps after 1.4.0 are fixed only when the owner asks or a session touches that code anyway.
 (When S15 is done, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
 
@@ -132,58 +132,18 @@ Shipped behaviour that differs from the contract or was left out; not scheduled 
 
 ---
 
-## S13. Transfer between environments, secret actions (1.5.0)
-
-### Read first
-ADR 0011, 0018, 0019; `ThreeWayDiff`, `SyncService.PlanPushAsync` (`ResolveReferenceAsync`), `ExportPromoteJsonAsync`, `PromoteCommand`,
-`DraftService`, `CompareMatrix`, `CompareCopier`, `ApplyDialog`.
-
-### Carried over from S12
-- The guard of ADR 0018 amendment 1 **stays** (owner, 2026-12-22): `SecretAction` classifies the row, and `--overwrite-secrets` /
-  `ApplyBlocker.ExistingSecretNotConfirmed` / the `secretExists` warning remain the confirmation of *New version*. The CLI contract
-  shipped in 1.4.2 changes only additively.
-- `ISecretStore.ExistsAsync` reports a disabled secret as missing, so it is overwritten without a warning. Fixed in S13: a push to the
-  name of a disabled secret is *New version* and needs the same confirmation; a reference to a disabled secret stays invalid.
-- A new secret still waiting for a vault has no key on its `Change`: the UI offers *Keep as plain value* only after the vault is chosen.
-- Not verified in S12: an agent with only the installed skill against a real Azure store ("which keys are missing in stage?", two services).
-- Owner, repository settings: protect `master`.
-
-### Carried over from S10
-A renamed key creates a duplicate secret today, and plans do not name the vault (CLI and UI show only the secret name).
-Decisions 11–13 stand: every secret change has a `SecretAction` with its vault and secret name — `NewSecret` (the name does not
-exist), `NewVersion` (it exists: warning, never silent), `LinkExisting` (fingerprint equals a known secret's: a reference only, no
-Key Vault write). A local delete plus a new key with the same fingerprint is a rename pair; a row can switch between "create new"
-and "link to existing".
-
-### Step 0 — contract (orchestrator): ADR 0018 amendment "Secret actions and transfer"
-- `SecretAction` in the plan; additive `--json` fields `secretAction`, `vault`, `secretName`; `--overwrite-secrets` confirms `NewVersion`.
-- The secret store port tells a missing secret from a disabled one (state only, never a value).
-- Transfer builds the target's edit JSON on top of its export (`BaseJson`) and uses the existing `PlanPushAsync` / `ApplyAsync`.
-- CLI: `promote --changed` adds changed keys. `promote --global` keeps its meaning (write the keys into the global scope); taking the
-  source's own `global` keys gets a new flag, named in the ADR.
-
-### Agents
-| Agent | Area | Work |
-| --- | --- | --- |
-| S13a | Core + Infrastructure + CLI | `SecretAction` classification, disabled secrets, transfer of missing / changed / global keys, `promote` flags, `PlanView` text, JSON regression test, scenario dev → stage with every secret action, skill recipe |
-| S13b | UI | Compare and Matrix: link a missing or different secret to an existing one, names from the target vault ([#110](https://github.com/lordoleksiy/AzCfg/issues/110)); a larger Apply review where single changes can be removed ([#94](https://github.com/lordoleksiy/AzCfg/issues/94)) |
-
-### Done when
-- A renamed secret key plans as *Link to existing secret*, an existing name as *New version* with a warning, a new name as *New
-  secret*, all with `vault/secret`; dev → stage plans missing + changed + chosen global keys; no secret value in any plan, log or
-  `--json` (canary test).
-- A push to the name of a disabled secret plans as *New version* and is refused without the confirmation (test); the 1.4.2 scenarios of
-  `--overwrite-secrets` pass unchanged.
-- Issues #94 and #110 closed; release PR 1.5.0. For #94 removing single changes inside the larger Apply review is enough (owner,
-  2026-12-22): no separate selection step before it.
-
----
-
 ## S14. Environment map of all services, read-only (1.6.0)
 
 ### Read first
 ADR 0010, 0016, 0017 D6, 0019, 0020; `CompareService.MissingKeysAsync` and `CompareMatrix` (today's one-service map),
 `EnvironmentComparer`, `ConfigLayersService`, `AppConfigStore`, `ISecretStore.ListNamesAsync`; `KeyTreeGrid`; `docs/ui-components.md`.
+
+### Carried over from S13
+- Not verified against real Azure in S12 and S13: an agent with only the installed skill ("which keys are missing in stage?", two
+  services); pushes to disabled and shared secrets; `promote --changed --with-global`.
+- `PlanSelection` selects by key only: a service key and a global key of the same name are selected together.
+- Two unrelated secrets with an equal value are linked by default on push (ADR 0018 B3); the plan shows it, the UI can switch the row.
+- Owner, repository settings: protect `master`.
 
 ### Step 0 — contract (orchestrator): ADR 0023 "Environment map"
 - `EnvironmentMap` (Core): every service of the stores (prefixes) plus `global` × the profile's environments, plus `local` for

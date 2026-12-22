@@ -50,7 +50,8 @@ secret-like keys of a shared `local.settings.json` and the `"value"` of `{"@kv":
 ## Compare
 Environment ↔ environment or local ↔ environment, as a tree or a JSON diff; **Matrix** shows the consistency of a key
 across all environments. Between environments, secrets (Key Vault references) are compared by secret name, not by fingerprint, so a changed
-secret value is not a difference there. Values are never shown.
+secret value is not a difference there. Values are never shown. **Link existing** points a missing or different secret at a secret that
+is already in the target vault.
 
 ![Compare local with dev](images/ui-compare.png)
 
@@ -60,6 +61,7 @@ secret value is not a difference there. Values are never shown.
 keys in the basket only those are preselected and the rest is counted ("1 more change outside the basket [Add]").
 **Remove** takes a key out of the basket and changes nothing; **Discard** undoes the change. Writes to App Configuration
 use etags; protected environments (`prod` 🔒) need the environment name typed before apply.
+The Apply review lists every change with what happens to its secret; **✕** removes a change from this apply, and it stays pending.
 
 ![Push review with one key in the basket](images/ui-sync-basket.png)
 

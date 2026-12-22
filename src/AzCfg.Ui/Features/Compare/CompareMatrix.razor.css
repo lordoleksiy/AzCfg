@@ -6,8 +6,7 @@
     min-height: 0;
 }
 
-.az-matrix-toolbar,
-.az-matrix-secret {
+.az-matrix-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

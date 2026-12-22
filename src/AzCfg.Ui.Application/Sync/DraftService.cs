@@ -134,6 +134,17 @@ public sealed partial class DraftService(ISyncService sync, ISecretFingerprinter
     public async Task<RemoteDraft> ResolveConflictAsync(RemoteDraft draft, string key, ConflictChoice choice, CancellationToken ct)
     {
         var fresh = await sync.ExportJsonAsync(draft.Binding, draft.Environment, ct);
+        return Rebase(draft, fresh, key, choice);
+    }
+
+    public async Task<RemoteDraft> CompleteAsync(RemoteDraft draft, IReadOnlyCollection<string> appliedKeys, CancellationToken ct)
+    {
+        var fresh = await sync.ExportJsonAsync(draft.Binding, draft.Environment, ct);
+        return appliedKeys.Aggregate(draft, (d, key) => Rebase(d, fresh, key, ConflictChoice.KeepRemote));
+    }
+
+    private static RemoteDraft Rebase(RemoteDraft draft, string fresh, string key, ConflictChoice choice)
+    {
         var result = draft;
         foreach (var scope in new[] { ConfigScope.Service, ConfigScope.Global })
         {

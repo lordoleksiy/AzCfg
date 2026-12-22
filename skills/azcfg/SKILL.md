@@ -58,7 +58,37 @@ description: Read and change a .NET project's Azure App Configuration and Key Va
 | Remove a key in Azure | after OK `azcfg edit --unset Old:Key --json --yes` |
 | Reference an existing secret | after OK `azcfg edit --secret Db:Password=orders--Db--Password --json --yes` |
 | Copy new keys dev → stage | write the promote file, then after OK `azcfg promote dev stage --in promote.json --json --yes` |
+| Transfer missing, changed and global keys dev → stage | see *Transfer between environments* |
 | Keep keys local only | `azcfg ignore add "Logging:*" --json` (nothing is deleted) |
+
+## Transfer between environments
+
+`azcfg promote dev stage --json` prints the keys stage lacks (read only). Add `--changed` for keys whose value differs and
+`--with-global` for the global keys of dev (planned as global changes: the person must agree to them; `--global` is another
+thing and cannot be combined with `--with-global`; a global key that the service overrides in dev is not taken). Neither flag works with `dev@remote` or `--delete`.
+
+1. `azcfg promote dev stage --changed --with-global --json` → save the output as `promote.json`.
+2. Secrets come as `{"@kv": "name", "value": null}`: dev's secret value is never copied to stage's vault. For each one ask
+   the person which they want: **type a value** (they enter it; you never write a secret value into the file) or
+   **link** to the secret of that name that already exists in the stage vault (remove the `"value"` property). A `null`
+   value fails the plan.
+3. Remove from the file the keys the person does not want to transfer. A key removed there is never deleted in stage.
+4. `promote` has no dry run: show the person the file (keys and, per secret, type or link) and the target environment, and
+   after their OK run `azcfg promote dev stage --changed --with-global --in promote.json --json --yes`. A refusal (exit 1:
+   conflicts, an existing secret that needs `--overwrite-secrets`) prints the plan with every `secretAction`; show it and
+   ask again. The plan is made over stage as it is when you run the command; keys changed in Azure since are conflicts.
+
+## Secret actions in a plan
+
+Every change that touches a Key Vault secret names what it does: `changes[].secretAction`, with `vault` and `secretName`.
+
+- `newSecret`: the name does not exist in the vault; a new secret is created.
+- `newVersion`: the name exists (enabled or disabled) or could not be checked; a new version is written, and the
+  `secretExists` warning needs the person's `--overwrite-secrets`. A `secretShared` warning lists other keys that use the
+  same secret and change with it: show it.
+- `linkExisting`: only a reference to an existing secret is written; Key Vault is not changed. `renamedFrom` names the
+  locally deleted key whose secret a new key now references (a rename: the old key is removed only with `--delete`).
+- No `secretAction` yet and `pendingKey` set: no vault is known; the person must pick one (interactive push).
 
 ## Several services in one repository
 

@@ -125,7 +125,7 @@ Replaces the last-but-one bullet of D1 ("a shared target is unchanged").
 - `ApplyGuard.Check` returns `ApplyBlocker.ExistingSecretNotConfirmed` (last) when a change of the plan has that warning and
   `ApplyOptions.ConfirmExistingSecrets` is false. A plan restricted to other keys is not blocked.
 - CLI: `push`, `edit`, `promote` get `--overwrite-secrets`; without it an interactive run asks separately (default no), and `--yes` or
-  `--json` refuses with exit 1. The UI asks with its own checkbox in the apply dialog. S13 replaces this with `SecretAction`.
+  `--json` refuses with exit 1. The UI asks with its own checkbox in the apply dialog. (Kept by amendment 2.)
 
 ### A3. Metadata survives an update
 - `ConfigEntry.ContentType` / `Tags` are read by the store. On `ChangeKind.Update` the store writes the tags of `Change.Before`; the content
@@ -135,3 +135,52 @@ Replaces the last-but-one bullet of D1 ("a shared target is unchanged").
 - `push` of a Functions project may now plan Key Vault secrets where 1.4.1 planned plain values. `--json`: additive enum values
   (`secretExists`) and optional entry fields (`contentType`, `tags`), omitted when absent.
 - Known limit: `ExistsAsync` reports a disabled secret as missing, so it is not warned about.
+
+## Amendment 2 (2026-12-22, 1.5.0): secret actions and transfer (owner decisions 11-13, 21; session S13)
+
+### B1. Every secret change names its action
+- `Change.SecretAction` (`NewSecret`, `NewVersion`, `LinkExisting`), `Change.Vault` (host) and `Change.SecretName`, set for every planned
+  `CreateSecret` with a vault and for every `Add` / `Update` that writes a Key Vault reference. While no vault is known the action and vault
+  are `null` and `PendingKey` / `PendingScope` hold the key, so `PlanSelection` selects such a change by key.
+- `NewSecret`: `GetPresenceAsync` says `Missing`. `NewVersion`: the name exists, enabled or disabled, or it could not be checked, or the key
+  already references that very secret. `LinkExisting`: only a reference is written.
+- `--json`: additive fields `secretAction`, `vault`, `renamedFrom`, `pendingKey`, `pendingScope`, omitted when `null`; `secretName` is now
+  filled for references too. Plan text shows the action and `vault/secret`.
+- A change is matched to its diff item by key and scope, never by secret name: several keys may reference one secret.
+
+### B2. The guard of amendment 1 stays
+- `SecretExists`, `ExistingSecretNotConfirmed` and `--overwrite-secrets` are unchanged and confirm a `NewVersion` of a secret the key does
+  not reference yet. Updating the key's own secret needs no confirmation, as before.
+- A `NewVersion` of a secret that other keys of the environment (service or `global`) reference adds the non-blocking warning
+  `SecretShared`, naming those keys.
+
+### B3. A new secret equal to a known one is a link
+- Only `PushSource.LocalFiles`, only a key that base and remote do not know (D1, A1). When its fingerprint equals that of a secret referenced
+  by this service or `global` in the target environment, the plan has an `Add` with the same secret URI and `LinkExisting`. The vault is
+  never scanned for values. Several matches: a locally deleted key first, then service before global, then key order.
+- The matched key is deleted locally in the same diff: `Change.RenamedFrom` is that key. The delete itself stays explicit (`--delete`).
+- `PushSource.LocalFiles.SecretChoices` overrides the default per key: `LinkTo = null` writes the local value, a name or URI links to that
+  secret (resolved and checked as in D2). The UI review uses it; the CLI has no flag (decision 13), `azcfg edit` does the same.
+- Edited JSON is explicit already: `"value"` writes, no `"value"` links. It is never turned into a link by itself.
+
+### B4. A disabled secret is not a missing one
+- Port: `ISecretStore.GetPresenceAsync` → `SecretPresence { Missing, Enabled, Disabled }`; properties only.
+- Writing to the name of a disabled secret is a `NewVersion` with `SecretExists` (the message says it is disabled), so it needs the
+  confirmation. A reference to a disabled secret stays an error (the message says it is disabled). `ExistsAsync` and the health checks
+  are unchanged.
+
+### B5. Transfer between environments
+- `ExportPromoteJsonAsync(binding, from, to, PromoteOptions, ct)`: `IncludeChanged` adds keys whose value differs; secrets are compared **by
+  reference** (secret name, or plain against secret), never by value, because the vaults differ by design. `IncludeGlobal` adds the source's
+  `global` keys (missing, and with `IncludeChanged` changed) under `@global`, except one that the
+  source service overrides (edit JSON holds one entry per key: the service value is transferred). Secrets keep the `{"@kv": name, "value": null}` placeholder:
+  type a value to create it, or remove `"value"` to link to the secret of that name in the target vault.
+- `PushSource.Promote.BaseJson` = the target's export taken before the edit. With it the plan's base is that JSON restricted to the keys
+  present in `Json`: a changed key is an `Update`, a key changed in Azure meanwhile is a conflict, a key removed in the editor is left alone and
+  never deleted. Without it nothing changes.
+- CLI: `promote --changed` and `promote --with-global` (the global confirmation is needed as usual). `--global` keeps its meaning and cannot be
+  combined with `--with-global`; neither new flag works with `FROM = ENV@REMOTE` or `--delete`. With `--in` the base is exported at that moment.
+
+### Consequences
+- Renaming a secret key no longer creates a duplicate secret. Two unrelated secrets with the same value are linked by default; the plan shows it.
+- `--json` consumers see only new optional fields and one new warning kind (`secretShared`).

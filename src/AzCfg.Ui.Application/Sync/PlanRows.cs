@@ -28,17 +28,21 @@ public static class PlanRows
         var entry = change.After ?? change.Before;
         var isSecret = change.Kind == ChangeKind.CreateSecret || SecretPolicy.IsSecret(entry?.Key ?? string.Empty, null, entry, null, binding);
         return new(
-            entry?.Key ?? change.SecretName ?? string.Empty,
+            entry?.Key ?? change.PendingKey ?? change.SecretName ?? string.Empty,
             change.Kind,
-            entry?.Scope ?? ConfigScope.Service,
+            entry?.Scope ?? change.PendingScope ?? ConfigScope.Service,
             isSecret,
             PlainOf(change.Before),
             PlainOf(change.After),
-            isSecret ? change.SecretName ?? SecretNameOf(entry) : null,
+            isSecret || change.SecretAction is not null ? change.SecretName ?? SecretNameOf(entry) : null,
             change.Kind == ChangeKind.CreateSecret && change.After is null,
             change.Kind is ChangeKind.Add or ChangeKind.Update && change.After?.Value is ConfigValue.KeyVaultRef)
         {
-            CanKeepPlain = change is { Kind: ChangeKind.CreateSecret, Before: null, After: not null } && binding.SecretsTarget == binding.ValuesTarget,
+            CanKeepPlain = change is { Kind: ChangeKind.CreateSecret, Before: null } && (change.After is not null || change.PendingKey is not null) && binding.SecretsTarget == binding.ValuesTarget,
+            IsNewKey = change.Before is null,
+            Action = change.SecretAction,
+            Vault = change.SecretAction is null ? null : change.Vault ?? VaultOf(entry),
+            RenamedFrom = change.RenamedFrom,
         };
     }
 
@@ -76,6 +80,13 @@ public static class PlanRows
     private static string? PlainOf(ConfigEntry? entry) => (entry?.Value as ConfigValue.Plain)?.Value;
 
     private static string? PlainOf(StateItem? item) => (item?.Value as StateValue.Plain)?.Value;
+
+    private static string? VaultOf(ConfigEntry? entry) => entry?.Value switch
+    {
+        ConfigValue.KeyVaultRef r => r.SecretUri.Host,
+        ConfigValue.ResolvedSecret r => r.SecretUri.Host,
+        _ => null,
+    };
 
     private static string? SecretNameOf(ConfigEntry? entry) => entry?.Value switch
     {

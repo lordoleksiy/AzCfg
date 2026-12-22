@@ -398,13 +398,39 @@ public sealed class SyncService(
         await state.SaveSnapshotAsync(binding.RepoPath, env.DisplayName, new ConfigState(items), ct);
     }
 
-    public async Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, CancellationToken ct)
+    public Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, CancellationToken ct) =>
+        ExportPromoteJsonAsync(binding, from, to, new PromoteOptions(), ct);
+
+    /// <summary>
+    /// The service keys of <paramref name="from"/> that <paramref name="to"/> lacks at service scope; with <see cref="PromoteOptions.IncludeChanged"/>
+    /// also those whose value differs, with <see cref="PromoteOptions.IncludeGlobal"/> the source's global keys that the target lacks at global scope
+    /// (and, with both, those that differ), under <c>@global</c> (ADR 0018 amendment 2, B5). Secrets are compared by reference (secret name, or plain
+    /// against secret), never by value: the vaults differ by design. A global key that the source service overrides is left out: edit JSON
+    /// holds one entry per key. Secrets are exported as <c>{"@kv": name, "value": null}</c>.
+    /// </summary>
+    public async Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, PromoteOptions options, CancellationToken ct)
     {
-        var existing = (await ReadEntriesAsync(to, binding.Service, ct)).Entries
-            .Where(e => e.Scope == ConfigScope.Service).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
-        var added = (await ReadEntriesAsync(from, binding.Service, ct)).Entries
-            .Where(e => e.Scope == ConfigScope.Service && !existing.Contains(e.Key));
-        return JsonProjection.ToEditJson(added, secretPlaceholders: true).ToJsonString(new() { WriteIndented = true });
+        ArgumentNullException.ThrowIfNull(options);
+        var target = (await ReadEntriesAsync(to, binding.Service, ct)).Entries;
+        var source = (await ReadEntriesAsync(from, binding.Service, ct)).Entries;
+        var overridden = source.Where(e => e.Scope == ConfigScope.Service).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
+        var taken = source.Where(e =>
+            (e.Scope == ConfigScope.Service || (options.IncludeGlobal && !overridden.Contains(e.Key)))
+            && (target.FirstOrDefault(t => t.Scope == e.Scope && t.Key == e.Key) is not { } existing || (options.IncludeChanged && Differs(e.Value, existing.Value))));
+        return JsonProjection.ToEditJson(taken, secretPlaceholders: true).ToJsonString(new() { WriteIndented = true });
+
+        static bool Differs(ConfigValue a, ConfigValue b) => (SecretNameOf(a), SecretNameOf(b)) switch
+        {
+            (null, null) => a is ConfigValue.Plain x && b is ConfigValue.Plain y && !string.Equals(x.Value, y.Value, StringComparison.Ordinal),
+            var (x, y) => !string.Equals(x, y, StringComparison.Ordinal),
+        };
+
+        static string? SecretNameOf(ConfigValue value) => value switch
+        {
+            ConfigValue.KeyVaultRef r => KeyMapper.SecretNameOf(r.SecretUri),
+            ConfigValue.ResolvedSecret r => KeyMapper.SecretNameOf(r.SecretUri),
+            _ => null,
+        };
     }
 
     /// <summary>
@@ -491,7 +517,9 @@ public sealed class SyncService(
 
     /// <summary>
     /// Plans local changes against <paramref name="env"/>. <see cref="PushSource.Promote"/> plans only new service keys
-    /// (<c>Add</c>/<c>CreateSecret</c>, empty base, global ignored); <see cref="PushSource.EditedJson"/> uses its <see cref="PushSource.EditedJson.BaseJson"/>
+    /// (<c>Add</c>/<c>CreateSecret</c>, empty base, global ignored) — with <see cref="PushSource.Promote.BaseJson"/> it is planned like
+    /// <see cref="PushSource.EditedJson"/> over that base restricted to the keys of its JSON (ADR 0018 amendment 2, B5: changed keys, <c>@global</c>,
+    /// conflicts; a key removed in the editor is never deleted); <see cref="PushSource.EditedJson"/> uses its <see cref="PushSource.EditedJson.BaseJson"/>
     /// (parsed with the known secrets) as base, else the current remote state (it was exported from it); a key already in <paramref name="env"/> at service scope is a conflict (a global-only key gets a service override).
     /// <see cref="PushSource.LocalFiles"/> skips ignored keys; without <see cref="PushSource.LocalFiles.Delete"/> (upsert) a local
     /// deletion is not planned but returned as <see cref="SyncWarningKind.DeleteSkipped"/>. Edited and promoted JSON ignore neither.
@@ -499,22 +527,25 @@ public sealed class SyncService(
     /// ADR 0018: from local files with a separate secrets target, a key read from it that base and remote do not know is a new
     /// Key Vault secret (D1; a plain one keeps its type and adds <see cref="SyncWarningKind.SecretKeyStoredPlain"/>); a secret without
     /// a value is a reference to an existing secret (D2, existence checked; throws <see cref="ArgumentException"/> naming the key
-    /// when it is missing or no vault is known); a global delete from local files needs <see cref="PushSource.LocalFiles.Delete"/>
+    /// when it is missing, disabled or no vault is known); a global delete from local files needs <see cref="PushSource.LocalFiles.Delete"/>
     /// and a <c>global:</c> pattern in <see cref="PushSource.LocalFiles.DeleteGlobal"/>, else it is <see cref="SyncWarningKind.DeleteSkipped"/>
     /// (D3); a key in both local targets adds <see cref="SyncWarningKind.DuplicateLocalKey"/> (D4, see <see cref="ApplyGuard"/>).
     /// </summary>
     public async Task<SyncPlan> PlanPushAsync(ProjectBinding binding, ConfigEnvironment env, PushSource source, CancellationToken ct)
     {
         var (snapshot, merged, raw, readWarnings) = await ReadRemoteAsync(binding, env, ct);
-        var promote = source is PushSource.Promote;
-        var @base = source switch
-        {
-            PushSource.Promote => new ConfigState(new Dictionary<string, StateItem>()),
-            PushSource.EditedJson { BaseJson: { } baseJson } => JsonProjection.FromEditJson(baseJson, fingerprinter, KnownSecrets(merged, merged)).State,
-            PushSource.EditedJson => merged,
-            PushSource.LocalFiles { KeepLocal: { Count: > 0 } keep } => KeepLocal(snapshot, merged, keep),
-            _ => snapshot,
-        };
+        var promote = source is PushSource.Promote { BaseJson: null };
+        var baseJson = source switch { PushSource.EditedJson e => e.BaseJson, PushSource.Promote p => p.BaseJson, _ => null };
+        var @base = promote
+            ? new ConfigState(new Dictionary<string, StateItem>())
+            : baseJson is not null
+                ? JsonProjection.FromEditJson(baseJson, fingerprinter, KnownSecrets(merged, merged)).State
+                : source switch
+                {
+                    PushSource.EditedJson => merged,
+                    PushSource.LocalFiles { KeepLocal: { Count: > 0 } keep } => KeepLocal(snapshot, merged, keep),
+                    _ => snapshot,
+                };
         var remote = promote ? Service(merged) : merged;
         var json = source switch { PushSource.EditedJson e => e.Json, PushSource.Promote p => p.Json, _ => null };
         LocalRead? files = null;
@@ -548,6 +579,11 @@ public sealed class SyncService(
         {
             local = local with { State = Service(local.State) };
         }
+        else if (source is PushSource.Promote)
+        {
+            // ADR 0018 amendment 2, B5: only the keys of the edited promote JSON are compared; one removed in the editor is left alone.
+            @base = new(@base.Items.Where(i => local.State.Items.ContainsKey(i.Key)).ToDictionary(i => i.Key, i => i.Value, StringComparer.Ordinal));
+        }
 
         var secretKeys = SecretKeysOf(binding, files, source, local.State);
         var compared = NewSecrets(local.State, secretKeys, @base, remote);
@@ -562,6 +598,7 @@ public sealed class SyncService(
         var plan = ThreeWayDiff.Plan(diff, raw, binding, planEnv);
 
         var fallback = binding.VaultByEnvironment.GetValueOrDefault(env.Name) is { } bound ? Vault(bound) : MostFrequentVault(raw, ConfigScope.Service) ?? MostFrequentVault(raw, ConfigScope.Global);
+        var links = source is PushSource.LocalFiles localFiles ? await SecretLinksAsync(binding, localFiles, local.State, compared, @base, remote, fallback, ct) : [];
         var changes = new List<Change>();
         List<SyncWarning> skipped = [];
         var requiresVaultChoice = false;
@@ -593,33 +630,54 @@ public sealed class SyncService(
                 continue;
             }
 
-            var item = diff.Items.First(i => i.Local?.Value is StateValue.Secret && ThreeWayDiff.SecretName(i, binding.Service) == change.SecretName);
+            var item = diff.Items.First(i => i.Key == change.PendingKey && i.Local?.Value is StateValue.Secret);
             var scope = item.Local!.Scope;
             var created = local.NewSecrets.FirstOrDefault(n => n.Key == item.Key && n.Scope == scope);
             var value = created?.Value ?? (local.State.Items[item.Key].Value is StateValue.Plain plain ? new SecretString(plain.Value) : null);
-            if (value is null)
+            if (links.TryGetValue((item.Key, scope), out var link) || value is null)
             {
-                // ADR 0018 D2: a reference to an existing secret, never a secret write.
+                // ADR 0018 D2 and amendment 2, B3: a reference to an existing secret, never a secret write.
                 var reference = local.References.FirstOrDefault(r => r.Key == item.Key && r.Scope == scope);
-                var uri = (item.Local.Value as StateValue.Secret)?.SecretUri
+                var uri = link?.Uri
+                    ?? (item.Local.Value as StateValue.Secret)?.SecretUri
                     ?? await ResolveReferenceAsync(item.Key, reference?.Name ?? change.SecretName!, fallback, ct);
-                changes.Add(new(change.Before is null ? ChangeKind.Add : ChangeKind.Update, change.Before,
-                    new(item.Key, scope, new ConfigValue.KeyVaultRef(uri), Label: change.Before?.Label ?? planEnv.WriteLabel)));
+                changes.Add(new Change(change.Before is null ? ChangeKind.Add : ChangeKind.Update, change.Before,
+                    new(item.Key, scope, new ConfigValue.KeyVaultRef(uri), Label: change.Before?.Label ?? planEnv.WriteLabel), KeyMapper.SecretNameOf(uri))
+                {
+                    SecretAction = SecretAction.LinkExisting,
+                    Vault = uri.Host,
+                    RenamedFrom = link?.RenamedFrom,
+                });
                 continue;
             }
 
             var name = created?.Name ?? change.SecretName;
             var vault = (item.Local.Value as StateValue.Secret)?.SecretUri is { } known ? Vault(known) : fallback;
             requiresVaultChoice |= vault is null;
-            if (vault is not null && await ExistingSecretWarningAsync(item.Key, vault, name!, change.Before, ct) is { } exists)
+            SecretAction? action = null;
+            if (vault is not null)
             {
-                existing.Add(exists);
+                var (decided, exists) = await SecretActionAsync(item.Key, vault, name!, change.Before, ct);
+                action = decided;
+                if (exists is not null)
+                {
+                    existing.Add(exists);
+                }
+
+                if (decided == SecretAction.NewVersion && SharedSecretWarning(item.Key, scope, vault, name!, raw) is { } shared)
+                {
+                    existing.Add(shared);
+                }
             }
 
             changes.Add(change with
             {
                 SecretName = name,
                 SecretValue = value,
+                SecretAction = action,
+                Vault = vault?.Host,
+                PendingKey = vault is null ? change.PendingKey : null,
+                PendingScope = vault is null ? change.PendingScope : null,
                 After = vault is null ? null : new(item.Key, scope, new ConfigValue.KeyVaultRef(new($"{vault.AbsoluteUri.TrimEnd('/')}/secrets/{name}")), Label: change.Before?.Label ?? planEnv.WriteLabel),
             });
         }
@@ -1092,29 +1150,98 @@ public sealed class SyncService(
     }
 
     /// <summary>
-    /// ADR 0018 amendment 1, A2: a <see cref="SyncWarningKind.SecretExists"/> warning when the secret a new write would target exists in
-    /// the vault (properties only) or cannot be checked; <c>null</c> when it is new or is the very secret the key already references
-    /// (a normal value update). Never contains a value.
+    /// ADR 0018 amendment 2, B1: what writing <paramref name="name"/> does in <paramref name="vault"/> (properties only, never the value).
+    /// A missing name is <see cref="SecretAction.NewSecret"/>; an existing (enabled or disabled) or unchecked name, or the very secret the key
+    /// already references, is <see cref="SecretAction.NewVersion"/>. The warning (amendment 1, A2) is <see cref="SyncWarningKind.SecretExists"/>
+    /// unless the secret is new or is the key's own; it names the vault and the secret, never a value.
     /// </summary>
-    private async Task<SyncWarning?> ExistingSecretWarningAsync(string key, Uri vault, string name, ConfigEntry? before, CancellationToken ct)
+    private async Task<(SecretAction Action, SyncWarning? Warning)> SecretActionAsync(string key, Uri vault, string name, ConfigEntry? before, CancellationToken ct)
     {
-        var uri = new Uri($"{vault.AbsoluteUri.TrimEnd('/')}/secrets/{name}");
-        if (before?.Value is ConfigValue.KeyVaultRef current && Uri.Compare(Vault(current.SecretUri), vault, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0
-            && string.Equals(KeyMapper.SecretNameOf(current.SecretUri), name, StringComparison.OrdinalIgnoreCase))
+        if (before?.Value is ConfigValue.KeyVaultRef current && RefersTo(current.SecretUri, vault, name))
         {
-            return null;
+            return (SecretAction.NewVersion, null);
         }
 
         try
         {
-            return await secretStore.ExistsAsync(uri, ct)
-                ? new(SyncWarningKind.SecretExists, key, $"Key Vault secret '{name}' already exists in {vault.Host}; applying writes a new version of it.")
-                : null;
+            return await secretStore.GetPresenceAsync(new($"{vault.AbsoluteUri.TrimEnd('/')}/secrets/{name}"), ct) switch
+            {
+                SecretPresence.Missing => (SecretAction.NewSecret, null),
+                SecretPresence.Disabled => (SecretAction.NewVersion, new SyncWarning(SyncWarningKind.SecretExists, key, $"Key Vault secret '{name}' in {vault.Host} is disabled; applying writes a new version of it.")),
+                _ => (SecretAction.NewVersion, new SyncWarning(SyncWarningKind.SecretExists, key, $"Key Vault secret '{name}' already exists in {vault.Host}; applying writes a new version of it.")),
+            };
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            return new(SyncWarningKind.SecretExists, key, $"Could not check whether Key Vault secret '{name}' exists in {vault.Host}; applying may write a new version of an existing secret.");
+            return (SecretAction.NewVersion, new SyncWarning(SyncWarningKind.SecretExists, key, $"Could not check whether Key Vault secret '{name}' exists in {vault.Host}; applying may write a new version of an existing secret."));
         }
+    }
+
+    private static bool RefersTo(Uri secretUri, Uri vault, string name) =>
+        Uri.Compare(Vault(secretUri), vault, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0
+        && string.Equals(KeyMapper.SecretNameOf(secretUri), name, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// ADR 0018 amendment 2, B2: <see cref="SyncWarningKind.SecretShared"/> when other keys of the environment (service or <c>global</c>) reference
+    /// the secret that a new version is written to; <c>null</c> when none does. Names keys, never values.
+    /// </summary>
+    private static SyncWarning? SharedSecretWarning(string key, ConfigScope scope, Uri vault, string name, IReadOnlyList<ConfigEntry> raw)
+    {
+        var others = raw
+            .Where(e => !(e.Key == key && e.Scope == scope) && (e.Value switch { ConfigValue.KeyVaultRef r => r.SecretUri, ConfigValue.ResolvedSecret r => r.SecretUri, _ => null }) is { } uri && RefersTo(uri, vault, name))
+            .Select(e => e.Scope == ConfigScope.Global ? $"global:{e.Key}" : e.Key)
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        return others.Count == 0
+            ? null
+            : new(SyncWarningKind.SecretShared, key, $"Key Vault secret '{name}' is also used by {string.Join(", ", others)}; a new version changes their value too.");
+    }
+
+    /// <summary>A planned link of a new key to an existing secret (ADR 0018 amendment 2, B3); <see cref="RenamedFrom"/> = the locally deleted key it replaces.</summary>
+    private sealed record SecretLink(Uri Uri, string? RenamedFrom);
+
+    /// <summary>
+    /// ADR 0018 amendment 2, B3: for every new secret of a push from local files, the existing secret it links to, by key and scope. A
+    /// <see cref="PushSource.LocalFiles.SecretChoices"/> entry decides first (<c>LinkTo</c> is resolved and checked as in D2; <c>null</c> means create).
+    /// Without a choice, a fingerprint equal to that of a secret the environment's keys (service or <c>global</c>) already reference links to it:
+    /// a locally deleted key first, then service before global, then key order. Only the fingerprints the plan already holds are compared; an empty
+    /// fingerprint never matches and the vault is never scanned.
+    /// </summary>
+    private async Task<Dictionary<(string Key, ConfigScope Scope), SecretLink>> SecretLinksAsync(
+        ProjectBinding binding, PushSource.LocalFiles source, ConfigState local, ConfigState compared, ConfigState @base, ConfigState remote, Uri? vault, CancellationToken ct)
+    {
+        Dictionary<(string, ConfigScope), SecretLink> links = [];
+        var deleted = @base.Items.Values
+            .Where(b => b.Value is StateValue.Secret && !local.Items.ContainsKey(b.Key) && !IgnoreRules.IsIgnored(binding.Ignore, b.Key, b.Scope))
+            .Select(b => b.Key).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> claimed = new(StringComparer.Ordinal);
+        foreach (var item in compared.Items.Values.Where(i => i.Value is StateValue.Secret { SecretUri: null } && local.Items[i.Key].Value is StateValue.Plain).OrderBy(i => i.Key, StringComparer.Ordinal))
+        {
+            var choice = source.SecretChoices?.FirstOrDefault(c => c.Key == item.Key && c.Scope == item.Scope);
+            if (choice?.LinkTo is { } target)
+            {
+                links[(item.Key, item.Scope)] = new(await ResolveReferenceAsync(item.Key, target, vault, ct), null);
+                continue;
+            }
+
+            var fingerprint = ((StateValue.Secret)item.Value).Fingerprint;
+            if (choice is not null || fingerprint.Length == 0)
+            {
+                continue;
+            }
+
+            var match = remote.Items.Values
+                .Where(r => r.Value is StateValue.Secret { SecretUri: not null } known && known.Fingerprint == fingerprint)
+                .OrderBy(r => deleted.Contains(r.Key) && !claimed.Contains(r.Key) ? 0 : 1)
+                .ThenBy(r => r.Scope == ConfigScope.Service ? 0 : 1)
+                .ThenBy(r => r.Key, StringComparer.Ordinal)
+                .FirstOrDefault();
+            if (match is not null)
+            {
+                links[(item.Key, item.Scope)] = new(((StateValue.Secret)match.Value).SecretUri!, deleted.Contains(match.Key) && claimed.Add(match.Key) ? match.Key : null);
+            }
+        }
+
+        return links;
     }
 
     /// <summary>
@@ -1138,7 +1265,8 @@ public sealed class SyncService(
 
     /// <summary>
     /// The URI of an existing secret referenced by <c>{"@kv": name}</c> (ADR 0018 D2): <paramref name="name"/> itself when it is an
-    /// absolute <c>https</c> URI, else <c>&lt;vault&gt;/secrets/&lt;name&gt;</c>. Its existence is checked without reading the value.
+    /// absolute <c>https</c> URI, else <c>&lt;vault&gt;/secrets/&lt;name&gt;</c>. Its presence is checked without reading the value; a missing
+    /// or disabled secret throws <see cref="ArgumentException"/> (amendment 2, B4).
     /// </summary>
     private async Task<Uri> ResolveReferenceAsync(string key, string name, Uri? vault, CancellationToken ct)
     {
@@ -1156,12 +1284,12 @@ public sealed class SyncService(
             uri = new($"{vault.AbsoluteUri.TrimEnd('/')}/secrets/{name}");
         }
 
-        if (!await secretStore.ExistsAsync(uri, ct))
+        return await secretStore.GetPresenceAsync(uri, ct) switch
         {
-            throw new ArgumentException($"Key '{key}' references Key Vault secret '{name}', which was not found in {Vault(uri).Host}.");
-        }
-
-        return uri;
+            SecretPresence.Missing => throw new ArgumentException($"Key '{key}' references Key Vault secret '{name}', which was not found in {Vault(uri).Host}."),
+            SecretPresence.Disabled => throw new ArgumentException($"Key '{key}' references Key Vault secret '{name}', which is disabled in {Vault(uri).Host}."),
+            _ => uri,
+        };
     }
 
     /// <summary>Drops items matched by <see cref="ProjectBinding.Ignore"/>; the scope matched is the provenance (remote, else base, else local).</summary>

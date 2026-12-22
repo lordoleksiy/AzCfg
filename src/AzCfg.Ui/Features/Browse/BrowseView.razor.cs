@@ -579,22 +579,14 @@ public sealed partial class BrowseView : IDisposable
             return;
         }
 
-        var result = await Runner.RunAsync($"List secret names of {env.DisplayName}", OperationKind.Read, ct => SecretNames.GetAsync(binding, env, false, ct), _cts.Token);
+        var choices = await SecretNameChoices.LoadAsync(Runner, SecretNames, binding, env, _cts.Token);
         if (_disposed)
         {
             return;
         }
 
-        switch (result)
-        {
-            case OperationResult<SecretNameList>.Success { Value: var list }:
-                _secretNames = [.. list.Names.Where(n => n.Enabled).Select(n => n.Name)];
-                break;
-            case OperationResult<SecretNameList>.Failed failed:
-                _secretNames = [];
-                _secretNamesError = failed.Message;
-                break;
-        }
+        _secretNames = choices.Names;
+        _secretNamesError = choices.Error;
     }
 
     private async Task AddAsync(ConfigurationView view)

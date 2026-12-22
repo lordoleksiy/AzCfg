@@ -137,7 +137,11 @@ public sealed class MigrationServiceTests
         Assert.Empty(plan.Conflicts);
         Assert.Equal(
             [
-                new Change(ChangeKind.Add, null, new ConfigEntry("Bus", ConfigScope.Service, new ConfigValue.KeyVaultRef(new Uri("https://kv.vault.azure.net/secrets/bus")))),
+                new Change(ChangeKind.Add, null, new ConfigEntry("Bus", ConfigScope.Service, new ConfigValue.KeyVaultRef(new Uri("https://kv.vault.azure.net/secrets/bus"))), "bus")
+                {
+                    SecretAction = SecretAction.LinkExisting,
+                    Vault = "kv.vault.azure.net",
+                },
                 new Change(ChangeKind.Add, null, Plain("Fresh:Url", "f")),
             ],
             plan.Changes);

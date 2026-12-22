@@ -6,6 +6,31 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+## [1.5.0]
+
+### Added
+- `promote --changed` also takes keys whose value differs in the target; `promote --with-global` also takes the source's `global`
+  keys (the global confirmation applies). A key removed in the editor is left alone in the target, never deleted.
+- Every secret change of a push plan names its action (*new secret*, *new version*, *link to existing secret*) with the vault and secret
+  name. `--json` gets the optional fields `secretAction`, `vault`, `renamedFrom`, `pendingKey` and `pendingScope`; `secretName` is
+  also filled for references.
+- Warning `secretShared`: a new version of a secret that other keys reference names those keys.
+- UI, Compare: *Link existing* points a missing or different secret at a secret of the target vault, with name suggestions
+  ([#110](https://github.com/lordoleksiy/AzCfg/issues/110)).
+- UI, Apply review: larger, shows key, scope, value and secret action, and single changes can be removed from this apply and restored
+  ([#94](https://github.com/lordoleksiy/AzCfg/issues/94)). A new secret in the push review can be switched between a new secret and a link.
+
+### Changed
+- **Behaviour change:** a new local secret whose value equals a secret that this service or `global` already references in the environment
+  is pushed as a link to that secret, so renaming a key no longer creates a duplicate secret. The plan shows it; `azcfg edit` or
+  the UI creates a separate secret instead.
+- **Behaviour change:** a disabled Key Vault secret is no longer treated as missing: writing to its name is a new version and needs
+  `--overwrite-secrets`; the error for a reference to it says that it is disabled.
+
+### Fixed
+- Two keys referencing one secret: a push could attribute the change to the wrong key.
+- UI: applying a part of the pending edits no longer drops the rest of them.
+
 ## [1.4.2]
 
 ### Changed

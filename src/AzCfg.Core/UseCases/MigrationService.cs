@@ -64,10 +64,15 @@ public sealed class MigrationService(IConfigStore store, IEnumerable<IRemoteConf
             .. settings
                 .Where(e => !existing.Contains(e.Key) && KeySelector.IsSelected(patterns, e.Key, ConfigScope.Service))
                 .OrderBy(e => e.Key, StringComparer.Ordinal)
-                .Select(e => new Change(ChangeKind.Add, null, new ConfigEntry(e.Key, scope, e.Value, Label: appConfigurationEnv.WriteLabel))),
+                .Select(e => Copy(new ConfigEntry(e.Key, scope, e.Value, Label: appConfigurationEnv.WriteLabel))),
         ];
         return new SyncPlan(binding, appConfigurationEnv, changes, [], false, global && changes.Count > 0);
     }
+
+    /// <summary>An <c>Add</c> of the setting; a Key Vault reference names its vault and secret as a link to an existing secret (ADR 0018 amendment 2, B1).</summary>
+    private static Change Copy(ConfigEntry entry) => entry.Value is ConfigValue.KeyVaultRef reference
+        ? new(ChangeKind.Add, null, entry, KeyMapper.SecretNameOf(reference.SecretUri)) { SecretAction = SecretAction.LinkExisting, Vault = reference.SecretUri.Host }
+        : new(ChangeKind.Add, null, entry);
 
     public async Task<SyncPlan> PlanRemoveMigratedAsync(ProjectBinding binding, ConfigEnvironment appEnv, ConfigEnvironment appConfigurationEnv, IReadOnlyCollection<string>? keyPatterns, CancellationToken ct)
     {

@@ -70,9 +70,8 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
 - Model: sealed records, immutable; async methods take a `CancellationToken`.
 
 ## Documentation
-- **Plan: `docs/development-plan.md`** — S1–S8, 1.4.1 and S12 done (0.8.0–1.4.2, current release 1.4.2). Re-planned
-  2026-12-21, revised 2026-12-22: next S13 (1.5.0) transfer and
-  secret actions; S14 (1.6.0) read-only environment map of all services, launch shortcut; S15 (1.7.0) edit on the map. Owner
+- **Plan: `docs/development-plan.md`** — S1–S8, 1.4.1, S12 and S13 done (0.8.0–1.5.0, current release 1.5.0). Re-planned
+  2026-12-21, revised 2026-12-22: next S14 (1.6.0) read-only environment map of all services, launch shortcut; S15 (1.7.0) edit on the map. Owner
   decisions 17–27 bind this work; MCP server, JSON keys, service settings and the deletion journal wait in `docs/backlog.md`.
   *How to run a session* is the protocol when work resumes. Released history: `CHANGELOG.md`.
   Where a plan differs from an ADR, the ADR wins.
@@ -95,7 +94,7 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
   0017 values in tracked `appsettings*.json` (values-only `AppSettings` target, managed keys, in-place patch), layers,
   target conventions,
   0018 secrets on push: new user-secrets keys → Key Vault, `@kv` references to existing secrets, explicit global deletes,
-  duplicate local keys, one local secrecy rule,
+  duplicate local keys, one local secrecy rule (amendment 2: secret actions, links for renamed keys, transfer between environments),
   0019 format-preserving patch for every local target, file stamps, one remote read per view (amendment 1: Key Vault
   fingerprint cache),
   0020 key-centric model as a projection, project file set, same-layer local duplicates,

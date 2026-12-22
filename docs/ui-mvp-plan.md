@@ -254,6 +254,9 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
   reference name ("values not compared"). Ignored keys are excluded (count shown as a hint).
 - **JSON diff:** read-only Monaco diff editor of `LeftJson` / `RightJson`.
 - **Inspector:** both values side by side with scope/label/vault; Open in Browse; [S] Copy to ‹right env›.
+- **Link existing (1.5.0):** a missing or different secret (inspector and Matrix) can be linked to a secret of the target vault; names only,
+  the source's name is preselected when the target vault has it. A name the vault does not list is refused in the panel; when the
+  vault cannot be listed, any name can be typed and Core checks it in the plan. The link is a pending edit.
 - Loading local ↔ Azure fingerprints remote secrets: indeterminate progress "Reading secrets…".
 - **Remotes (1.0.0):** side pickers also list `env@remote` for every remote bound for that env (name = `DisplayName`);
   "Copy to ‹right›" is disabled when the right side is an app. Preset `CompareLeft/Right` (from Migrate or Problems) win
@@ -273,7 +276,8 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
   Pull selected (+ secondary Pull all…) / Apply edits to ‹env›. When disabled, a tooltip lists the reasons (nothing
   selected, vault required → "Choose vault…", confirmation needed). When the plan `RequiresVaultChoice`, the vault picker
   is shown above the list first.
-- **Apply dialog:** summary table; protected → "Type ‘prod’ to confirm" (button enabled only on a case-insensitive
+- **Apply dialog (1.5.0: up to 960 px):** one row per change with scope, value and secret action (`vault/secret`); ✕ removes a row from
+  this apply, Restore brings it back; removed rows stay pending. A partial apply of a draft keeps the rest of the draft. Protected → "Type ‘prod’ to confirm" (button enabled only on a case-insensitive
   match, Enter does not submit); touches global → checkbox "I understand this changes global keys shared by all
   services". Result: toast "Applied 3 changes to dev" or message bar "1 change failed: ‹key› changed in Azure (412)
   [Refresh plan]".

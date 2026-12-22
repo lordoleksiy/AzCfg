@@ -23,14 +23,18 @@ public sealed class SyncWorkflowService(
     public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, CancellationToken ct) =>
         PreviewPushAsync(binding, env, includeDeletes, includeLocalOnly, deleteGlobal, [], ct);
 
-    public async Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, IReadOnlyList<string> keepPlain, CancellationToken ct)
+    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, IReadOnlyList<string> keepPlain, CancellationToken ct) =>
+        PreviewPushAsync(binding, env, includeDeletes, includeLocalOnly, deleteGlobal, keepPlain, [], ct);
+
+    public async Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, IReadOnlyList<string> keepPlain, IReadOnlyList<SecretChoice> secretChoices, CancellationToken ct)
     {
         EnsureActive(binding, env);
         var source = new PushSource.LocalFiles(
             includeDeletes,
             IncludeLocalOnly: includeLocalOnly.Count == 0 ? null : includeLocalOnly,
             DeleteGlobal: includeDeletes && deleteGlobal.Count > 0 ? [.. deleteGlobal.Select(k => $"global:{k}")] : null,
-            KeepPlain: keepPlain.Count == 0 ? null : keepPlain);
+            KeepPlain: keepPlain.Count == 0 ? null : keepPlain,
+            SecretChoices: secretChoices.Count == 0 ? null : secretChoices);
         return PlanRows.Preview(await sync.PlanPushAsync(binding, env, source, ct), PushOrigin.LocalFiles);
     }
 
