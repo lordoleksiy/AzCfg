@@ -70,9 +70,10 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
 - Model: sealed records, immutable; async methods take a `CancellationToken`.
 
 ## Documentation
-- **Plan: `docs/development-plan.md`** — S1–S8, 1.4.1, S12–S14 done (0.8.0–1.6.0, current release 1.6.0). Next: the owner uses the read-only
-  environment map for about a week (checkpoint), then S15 (1.7.0) edit on the map. Owner decisions 17–27 bind this work; MCP
-  server, JSON keys, service settings and the deletion journal wait in `docs/backlog.md`.
+- **Plan: `docs/development-plan.md`** — S1–S8, 1.4.1, S12–S14 done (0.8.0–1.6.0, current release 1.6.0). Next: 1.6.1 (two UI
+  defects, Promote entry point), then S15 (1.7.0) the plan file: an agent prepares, a person completes, stale plans are refused; then a check on
+  real Azure (1.7.x) and S16 (1.8.0) a simpler UI. Owner decisions 17–35 bind this work; editing on the map, MCP server, JSON keys, service
+  settings and the deletion journal wait in `docs/backlog.md`.
   *How to run a session* is the protocol when work resumes. Released history: `CHANGELOG.md`.
   Where a plan differs from an ADR, the ADR wins.
 - Architecture, models, ports, CLI, sync behaviour: `docs/architecture.md`

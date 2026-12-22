@@ -57,9 +57,23 @@ No breaking changes: every new field defaults to today's behaviour. ADR 0015 (st
 ## After the plan (contracts kept, not committed)
 Taken only on the owner's decision after S15 of `docs/development-plan.md`.
 
+### Editing on the map (former S15, moved here 2026-12-23)
+Decided in S16 from real use. Cell edit and "Transfer to…" on a selection across services, with one grouped review. The drafted contract (would be
+an ADR 0023 amendment); apply goes through the plan file and its stale check (S15):
+- **Services without a local project are editable.** Reading, planning and applying take a service name; without a binding there is no
+  snapshot to read or save, and the plan is 2-way against `BaseJson` with etags. The vault for a new secret is the most frequent one
+  among the service's references, then among `global` ones, else it is chosen in the review (not remembered).
+- **Several services at once.** Drafts are kept per service and environment; `global` keys have their own draft, so two services
+  cannot change the same global key twice. The column header counts the pending changes of all services.
+- **Apply** shows one review grouped by service, then applies one plan per service; the typed confirmation of a protected
+  environment and the global confirmation are asked once per apply. A failure in one service is reported, does not stop or
+  roll back the others, and its draft stays.
+- An unreferenced secret can be linked to a key (a reference, no Key Vault write). Deleting secrets is out of scope.
+- The `local` column is edited through the existing local edit, and only for services with a bound project.
+
 ### Per-user service settings
 Vaults for new secrets and App Service / Function App remotes keyed by service name instead of `ProjectBinding`. Needed only if
-choosing the vault in each review (S15) or binding remotes per clone proves annoying. Before code: an ADR amending 0006 / 0014, an
+choosing the vault in each review or binding remotes per clone proves annoying. Before code: an ADR amending 0006 / 0014, an
 idempotent migration of `projects.json`, and **no "newest wins"** — two projects of one service with different vaults must ask the
 person, because the choice decides where secrets are written.
 
@@ -67,7 +81,8 @@ person, because the choice decides where secrets are written.
 `SecretAction.CopyValue`: read and written inside Core only; the value never reaches the UI, logs, plans, `--json` or an agent.
 
 ### MCP server `azcfg mcp`
-ADR 0022 (proposed). Decided after the owner experiment. Open before accepting it: without elicitation ADR 0022 D3 lets writes to
+ADR 0022 (proposed). Not now (decision 34). When the plan file of S15 is stable, it is a thin layer over it: read a diff, make a plan, hand it to
+the person, read the result, with no business logic of its own. Open before accepting it: without elicitation ADR 0022 D3 lets writes to
 non-protected environments rely on the client's own approval, which is weaker than "every write is confirmed by the person".
 
 ### JSON keys (former S11)
@@ -162,7 +177,9 @@ ADR 0007 (secret safety), 0011 (AD-6, AD-7), 0018 (global deletes), 0019 (patch,
 - Git remote as a service-matching signal, vault ranking via Resource Graph, creating Key Vaults.
 - "Used in code" mark on the map: first a text search of key segments (`ProjectSourceProbe`), never shown as "unused";
   a Roslyn analysis of `IConfiguration` / `IOptions<T>` only if the text search is not enough (owner decision 25, 2026-12-21).
-- Options class → expected keys (class as the source of truth, missing / extra keys) — only if needed after S15.
+- Options class → expected keys (class as the source of truth, missing / extra keys) — only if needed after S15; its
+  result could be a plan file with values to fill in.
+- Code templates (e.g. options classes for `appsettings`) as a **separate project**, not a part of azcfg (owner idea, 2026-12-23).
 - VS Code extension over `azcfg --json`; a desktop host over the same Core.
 - Reading the project's C# configuration setup (`Program.cs` / host builder) to learn the real load order of config
   files instead of the ADR 0017 D6 model (deferred by the owner, 2026-12-04; would revisit the "never scan code" line).
