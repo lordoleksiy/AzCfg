@@ -10,10 +10,10 @@ namespace AzCfg.Ui.Application.Configuration;
 /// </summary>
 public sealed record SecretNameChoices(IReadOnlyList<string> Names, string? Error)
 {
-    /// <summary>The names of <paramref name="env"/>'s vault through <paramref name="catalog"/>, run as a read operation named for <paramref name="env"/>.</summary>
-    public static async Task<SecretNameChoices> LoadAsync(IOperationRunner runner, ISecretNameCatalog catalog, ProjectBinding binding, ConfigEnvironment env, CancellationToken ct)
+    /// <summary>The names of <paramref name="env"/>'s vault through <paramref name="catalog"/>, run as a read operation named for <paramref name="env"/>; <paramref name="refresh"/> lists the vault again.</summary>
+    public static async Task<SecretNameChoices> LoadAsync(IOperationRunner runner, ISecretNameCatalog catalog, ProjectBinding binding, ConfigEnvironment env, CancellationToken ct, bool refresh = false)
     {
-        var result = await runner.RunAsync($"List secret names of {env.DisplayName}", OperationKind.Read, c => catalog.GetAsync(binding, env, false, c), ct);
+        var result = await runner.RunAsync($"List secret names of {env.DisplayName}", OperationKind.Read, c => catalog.GetAsync(binding, env, refresh, c), ct);
         return result switch
         {
             OperationResult<SecretNameList>.Success { Value.Vault: null } => new([], $"no Key Vault is known for {env.DisplayName} yet"),

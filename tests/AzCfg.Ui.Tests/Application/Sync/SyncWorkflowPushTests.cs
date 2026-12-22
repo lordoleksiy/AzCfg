@@ -110,7 +110,7 @@ public sealed class SyncWorkflowPushTests
         Assert.Equal(PushOrigin.Draft, preview.Origin);
         Assert.True(preview.Plan.RequiresVaultChoice);
         var row = Assert.Single(preview.Changes);
-        Assert.Equal(new ChangeRow("Api:Token", ChangeKind.CreateSecret, ConfigScope.Service, true, null, null, "crm--Api--Token", true) { IsNewKey = true }, row);
+        Assert.Equal(new ChangeRow("Api:Token", ChangeKind.CreateSecret, ConfigScope.Service, true, null, null, "crm--Api--Token", true) { IsNewKey = true, CanKeepPlain = true }, row);
         Assert.Contains(ApplyBlock.VaultChoiceRequired, w.Workflow.Check(preview, new ApplyConfirmation(null, false)));
         Assert.DoesNotContain(SyncWorld.Sentinel, JsonSerializer.Serialize(preview));
         Assert.DoesNotContain(SyncWorld.Sentinel, preview.ToString());

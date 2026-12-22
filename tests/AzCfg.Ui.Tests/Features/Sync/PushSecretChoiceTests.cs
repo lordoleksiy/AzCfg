@@ -89,8 +89,23 @@ public sealed class PushSecretChoiceTests : SyncContext
     }
 
     [Fact]
+    public void LinkExisting_NameTheVaultDoesNotList_IsRefusedInThePanel()
+    {
+        Workflow.PushPlan = (b, _) => Plan(b, Dev, [NewSecret()]);
+        var cut = RenderSync(Seed(WithVault()));
+
+        Link(cut).Click();
+        cut.WaitForAssertion(() => cut.Find("input[aria-label='Secret name']").Input("typo"));
+        Click(cut, "Link secret");
+
+        cut.WaitForAssertion(() => Assert.Contains("No enabled secret 'typo'", cut.Find(".az-secret-link-unknown").TextContent));
+        Assert.DoesNotContain(Workflow.SecretChoices, c => c.Count > 0);
+    }
+
+    [Fact]
     public void LinkExisting_ThatCannotBePlanned_IsUndone_AndTheReviewStaysUsable()
     {
+        SecretNames.Failure = new InvalidOperationException("403 forbidden");
         Workflow.PushPlan = (b, _) => Plan(b, Dev, [NewSecret()]);
         Workflow.SecretChoicePlan = (b, e, choices) => choices.Count > 0 ? throw new ArgumentException("secret 'typo' was not found") : Plan(b, e, [NewSecret()]);
         var cut = RenderSync(Seed(WithVault()));
