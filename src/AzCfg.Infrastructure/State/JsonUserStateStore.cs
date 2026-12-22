@@ -131,11 +131,6 @@ public sealed class JsonUserStateStore(string root) : IUserStateStore
         return await JsonSerializer.DeserializeAsync<T>(stream, Options, ct);
     }
 
-    private static async Task WriteAsync(string path, byte[] content, CancellationToken ct)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        await File.WriteAllBytesAsync(temp, content, ct);
-        File.Move(temp, path, overwrite: true);
-    }
+    /// <summary>Owner-only on Linux and macOS (<see cref="PrivateFile"/>): the fingerprint key and the snapshots are not for other users.</summary>
+    private static Task WriteAsync(string path, byte[] content, CancellationToken ct) => PrivateFile.ReplaceAsync(path, content, ct);
 }

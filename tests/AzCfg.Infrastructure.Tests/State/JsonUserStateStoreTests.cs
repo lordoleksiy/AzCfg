@@ -22,6 +22,32 @@ public sealed class JsonUserStateStoreTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Files_OnUnix_AreOwnerOnly_AlsoWhenTheyExisted()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        await _store.GetOrCreateFingerprintKeyAsync(CancellationToken.None);
+        await _store.SaveSnapshotAsync(Repo, "dev", State(), CancellationToken.None);
+        var files = Directory.GetFiles(_root, "*", SearchOption.AllDirectories);
+        Assert.Contains(files, f => Path.GetFileName(f) == "fingerprint.key");
+        Assert.Contains(files, f => Path.GetFileName(f) == "dev.json");
+        foreach (var file in files)
+        {
+            Assert.Equal(ownerOnly, File.GetUnixFileMode(file));
+        }
+
+        var snapshot = files.Single(f => Path.GetFileName(f) == "dev.json");
+        File.SetUnixFileMode(snapshot, ownerOnly | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        await _store.SaveSnapshotAsync(Repo, "dev", State(), CancellationToken.None);
+
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(snapshot));
+    }
+
     private static ProjectBinding Binding(string repo = Repo, string service = "orders") => new(
         repo,
         service,

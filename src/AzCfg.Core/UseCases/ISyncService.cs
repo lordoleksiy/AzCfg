@@ -71,13 +71,6 @@ public interface ISyncService
     Task ResolveConflictAsync(ProjectBinding binding, ConfigEnvironment env, string key, ConflictResolution resolution, CancellationToken ct);
 
     /// <summary>
-    /// Keys found in the local targets (sorted, distinct) while <c>binding.ActiveEnvironment</c> is <c>null</c> — nothing has
-    /// been pulled yet, so a first pull would overwrite them (G20). Empty (and nothing is read) when an environment is active.
-    /// Keys only, never values.
-    /// </summary>
-    Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct);
-
-    /// <summary>
     /// Names of the secrets in the vault new Key Vault references of <paramref name="env"/> point at: the bound vault, else the
     /// most frequent vault of the environment's references (service, then global) — the vault a plan resolves a bare secret name
     /// against. Names and enabled flags only, never values. No known vault → <c>Vault = null</c>, no names, nothing listed. A missing

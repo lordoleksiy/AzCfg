@@ -51,7 +51,7 @@ public sealed class SyncServicePullSelectedTests
     {
         var s = Create([Plain("A", "9"), Plain("B", "2"), Plain("C", "3")], values: [new("A", "1"), new("B", "mine"), new("Local", "x")]);
 
-        var result = await s.Service.PullSelectedAsync(Binding(), Env, ["A"], Ct);
+        var result = await s.Service.PullSelectedAsync(Binding(), Env, ["A"], new PullOptions(ConfirmUnmanaged: true), Ct);
 
         Assert.Equal([new LocalValue("A", "9"), new LocalValue("B", "mine"), new LocalValue("Local", "x")], Assert.Single(s.ValuesTarget.Writes).Values);
         Assert.Empty(s.SecretsTarget.Writes);
@@ -84,7 +84,7 @@ public sealed class SyncServicePullSelectedTests
     {
         var s = Create([Secret("Db:Password")], values: [new("Db:Password", "plain"), new("A", "1")]);
 
-        var result = await s.Service.PullSelectedAsync(Binding(), Env, ["Db:Password"], Ct);
+        var result = await s.Service.PullSelectedAsync(Binding(), Env, ["Db:Password"], new PullOptions(ConfirmUnmanaged: true), Ct);
 
         Assert.Equal([new LocalValue("A", "1")], Assert.Single(s.ValuesTarget.Writes).Values);
         Assert.Equal([new LocalValue("Db:Password", SecretText)], Assert.Single(s.SecretsTarget.Writes).Values);
@@ -96,7 +96,7 @@ public sealed class SyncServicePullSelectedTests
     {
         var s = Create([Plain("Db:Password", "plain")], values: [new("A", "1")], secrets: [new("Db:Password", "old"), new("Other", "o")]);
 
-        await s.Service.PullSelectedAsync(Binding(), Env, ["Db:Password"], Ct);
+        await s.Service.PullSelectedAsync(Binding(), Env, ["Db:Password"], new PullOptions(ConfirmUnmanaged: true), Ct);
 
         Assert.Equal([new LocalValue("A", "1"), new LocalValue("Db:Password", "plain")], Assert.Single(s.ValuesTarget.Writes).Values);
         Assert.Equal([new LocalValue("Other", "o")], Assert.Single(s.SecretsTarget.Writes).Values);
@@ -107,7 +107,7 @@ public sealed class SyncServicePullSelectedTests
     {
         var s = Create([Secret("Db:Password"), Plain("A", "9")], secrets: [new("A", "1"), new("B", "2")]);
 
-        await s.Service.PullSelectedAsync(Binding(values: Secrets), Env, ["A", "Db:Password"], Ct);
+        await s.Service.PullSelectedAsync(Binding(values: Secrets), Env, ["A", "Db:Password"], new PullOptions(ConfirmUnmanaged: true), Ct);
 
         Assert.Empty(s.ValuesTarget.Writes);
         Assert.Equal([new LocalValue("A", "9"), new LocalValue("B", "2"), new LocalValue("Db:Password", SecretText)], Assert.Single(s.SecretsTarget.Writes).Values);
@@ -118,7 +118,7 @@ public sealed class SyncServicePullSelectedTests
     {
         var s = Create([Plain("G", "g", ConfigScope.Global)], values: [new("G", "old")]);
 
-        await s.Service.PullSelectedAsync(Binding(), Env, ["G"], Ct);
+        await s.Service.PullSelectedAsync(Binding(), Env, ["G"], new PullOptions(ConfirmUnmanaged: true), Ct);
 
         Assert.Equal([new LocalValue("G", "g", ConfigScope.Global)], Assert.Single(s.ValuesTarget.Writes).Values);
         Assert.Equal(ConfigScope.Global, s.State.SavedSnapshot!.Value.State.Items["G"].Scope);
@@ -129,7 +129,7 @@ public sealed class SyncServicePullSelectedTests
     {
         var s = Create([Plain("A", "9"), Plain("B", "9")], values: [new("A", "1"), new("B", "1")]);
 
-        var result = await s.Service.PullSelectedAsync(Binding(ignore: ["A"]), Env, ["B", "A"], Ct);
+        var result = await s.Service.PullSelectedAsync(Binding(ignore: ["A"]), Env, ["B", "A"], new PullOptions(ConfirmUnmanaged: true), Ct);
 
         Assert.Equal([new LocalValue("A", "1"), new LocalValue("B", "9")], Assert.Single(s.ValuesTarget.Writes).Values);
         Assert.Equal(["A"], result.Ignored);
@@ -154,7 +154,7 @@ public sealed class SyncServicePullSelectedTests
     {
         var s = Create([Plain("A", "9")], values: [new("A", "1")]);
 
-        await s.Service.PullSelectedAsync(Binding("DEV"), Env, ["A"], Ct);
+        await s.Service.PullSelectedAsync(Binding("DEV"), Env, ["A"], new PullOptions(ConfirmUnmanaged: true), Ct);
 
         Assert.Single(s.ValuesTarget.Writes);
     }

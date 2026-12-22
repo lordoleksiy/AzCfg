@@ -220,13 +220,16 @@ public sealed class SyncServicePullTests
     [Theory]
     [InlineData(null)]
     [InlineData("dev")]
-    public async Task PullAsync_NoActiveEnvironmentOrSnapshot_DoesNotBlock(string? active)
+    public async Task PullAsync_NoActiveEnvironmentOrSnapshot_BlocksWithUnmanagedLocalKeys(string? active)
     {
         var s = Create([Plain("A", "remote")]);
         s.ValuesTarget.Contents = [new("A", "local")];
 
-        Assert.False((await s.Service.PullAsync(Binding(Values, Secrets, active), Env, null, false, Ct)).Blocked);
-        Assert.Single(s.ValuesTarget.Writes);
+        var result = await s.Service.PullAsync(Binding(Values, Secrets, active), Env, null, false, Ct);
+
+        Assert.Equal(PullBlockReason.UnmanagedLocalKeys, result.BlockReason);
+        Assert.Equal(["A"], result.LocalChanges);
+        Assert.Empty(s.ValuesTarget.Writes);
     }
 
     [Fact]
@@ -248,7 +251,7 @@ public sealed class SyncServicePullTests
         s.ValuesTarget.Contents = [new("Logging:Level", "Debug"), new("Local:Only", "x")];
         s.SecretsTarget.Contents = [new("Db:Password", "mine")];
 
-        var result = await s.Service.PullAsync(Binding(Values, Secrets, ignore: ["logging:*", "Db:*"]), Env, null, false, Ct);
+        var result = await s.Service.PullAsync(Binding(Values, Secrets, ignore: ["logging:*", "Db:*"]), Env, new PullOptions(ConfirmUnmanaged: true), null, Ct);
 
         Assert.Equal([new LocalValue("A", "1"), new LocalValue("Logging:Level", "Debug")], s.ValuesTarget.Writes.Single().Values);
         Assert.Equal([new LocalValue("Db:Password", "mine")], s.SecretsTarget.Writes.Single().Values);
@@ -275,7 +278,7 @@ public sealed class SyncServicePullTests
         var s = Create([Plain("G", "1", ConfigScope.Global), Plain("S", "2"), Plain("O", "g", ConfigScope.Global), Plain("O", "s")]);
         s.ValuesTarget.Contents = [new("G", "mine"), new("S", "old"), new("O", "old")];
 
-        var result = await s.Service.PullAsync(Binding(Values, Secrets, ignore: ["global:*"]), Env, null, false, Ct);
+        var result = await s.Service.PullAsync(Binding(Values, Secrets, ignore: ["global:*"]), Env, new PullOptions(ConfirmUnmanaged: true), null, Ct);
 
         Assert.Equal([new LocalValue("O", "s"), new LocalValue("S", "2"), new LocalValue("G", "mine")], s.ValuesTarget.Writes.Single().Values);
         Assert.Equal(["G"], result.Ignored);
@@ -287,7 +290,7 @@ public sealed class SyncServicePullTests
         var s = Create([Plain("A", "r"), Plain("C", "c")]);
         s.SecretsTarget.Contents = [new("A", "mine"), new("B", "x")];
 
-        await s.Service.PullAsync(Binding(Secrets, Secrets, ignore: ["A"]), Env, null, false, Ct);
+        await s.Service.PullAsync(Binding(Secrets, Secrets, ignore: ["A"]), Env, new PullOptions(ConfirmUnmanaged: true), null, Ct);
 
         Assert.Equal([new LocalValue("C", "c"), new LocalValue("A", "mine")], Assert.Single(s.SecretsTarget.Writes).Values);
         Assert.Equal(1, s.SecretsTarget.Reads);

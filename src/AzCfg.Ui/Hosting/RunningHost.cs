@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
+using AzCfg.Infrastructure.State;
 
 namespace AzCfg.Ui.Hosting;
 
@@ -22,10 +23,7 @@ public static class RunningHost
     public static void Write(string stateRoot, RunningHostInfo info)
     {
         var file = FilePath(stateRoot);
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        var temp = $"{file}.{Guid.NewGuid():N}.tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(info, Json));
-        File.Move(temp, file, overwrite: true);
+        PrivateFile.Replace(file, System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(info, Json))); // holds the login token: owner-only
     }
 
     public static RunningHostInfo? Read(string stateRoot)

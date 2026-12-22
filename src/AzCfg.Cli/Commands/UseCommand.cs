@@ -2,6 +2,7 @@ using AzCfg.Core.Abstractions;
 using AzCfg.Core.Environments;
 using AzCfg.Core.Model;
 using AzCfg.Core.Remotes;
+using AzCfg.Core.Sync;
 using AzCfg.Core.UseCases;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -11,8 +12,8 @@ namespace AzCfg.Cli.Commands;
 /// <summary>
 /// Pulls the given environment and makes it the project's active one; a blocked pull leaves the active environment unchanged.
 /// Guards run before anything is written: local changes that would be overwritten (lists the keys, exit 1; <c>--force</c> overrides),
-/// a protected environment (confirmation by typing its name, or <c>--confirm &lt;ENV&gt;</c>) and the first activation with unmanaged
-/// local keys (confirmation, or <c>--yes</c>). <c>--json</c> never prompts: a refusal is written as <see cref="UseRefusal"/> with exit 1.
+/// a protected environment (confirmation by typing its name, or <c>--confirm &lt;ENV&gt;</c>) and the first activation (or one without a
+/// snapshot) with unmanaged local keys, which Core blocks (confirmation, or <c>--yes</c>). <c>--json</c> never prompts: a refusal is written as <see cref="UseRefusal"/> with exit 1.
 /// </summary>
 public sealed class UseCommand : PullCommandBase<UseSettings>
 {
@@ -59,23 +60,6 @@ public sealed class UseCommand : PullCommandBase<UseSettings>
         if (EnvironmentRules.KindOf(env) == EnvironmentKind.Production && !ConfirmedProtected(settings, env.Name))
         {
             return Refuse(settings, new(env.Name, "protected", [], $"Secrets of '{env.Name}' will be written to local files; pass --confirm {env.Name}."), false);
-        }
-
-        if (!settings.Yes && await sync.UnmanagedLocalKeysAsync(binding, ct) is { Count: > 0 } unmanaged)
-        {
-            var refusal = new UseRefusal(env.Name, "unmanaged", unmanaged, "These local keys are not managed by azcfg yet and will be overwritten; pass --yes to continue.");
-            if (settings.Json)
-            {
-                return Refuse(settings, refusal, false);
-            }
-
-            console.MarkupLineInterpolated($"[yellow]First activation: {unmanaged.Count} local key(s) are not managed by azcfg and will be overwritten:[/]");
-            unmanaged.ToList().ForEach(k => console.MarkupLineInterpolated($"  {k}"));
-            if (!console.Confirm("Continue?", false))
-            {
-                console.MarkupLine("Cancelled.");
-                return 1;
-            }
         }
 
         return await base.ExecuteAsync(context, settings, ct);
@@ -144,6 +128,11 @@ public sealed class UseCommand : PullCommandBase<UseSettings>
     /// <summary>The name typed for the protected-environment prompt above is reused (one prompt per <c>use</c>).</summary>
     protected override string? ConfirmedEnvironment(ProjectBinding binding, ConfigEnvironment env, UseSettings settings) =>
         typed ?? base.ConfirmedEnvironment(binding, env, settings);
+
+    /// <summary>A first activation blocked by unmanaged local keys keeps the <see cref="UseRefusal"/> shape of <c>use --json</c>.</summary>
+    protected override object JsonResult(PullResult result, ConfigEnvironment env) => result is { BlockReason: PullBlockReason.UnmanagedLocalKeys }
+        ? new UseRefusal(env.Name, "unmanaged", result.LocalChanges, "These local keys are not managed by azcfg yet and will be removed or changed; pass --yes to continue.")
+        : result;
 
     private int Refuse(UseSettings settings, UseRefusal refusal, bool listKeys)
     {

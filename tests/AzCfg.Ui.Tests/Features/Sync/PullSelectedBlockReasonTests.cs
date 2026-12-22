@@ -45,6 +45,22 @@ public sealed class PullSelectedBlockReasonTests : SyncContext
     }
 
     [Fact]
+    public void UnmanagedLocalKeys_ListsTheKeys_ConfirmRetriesWithConfirmation()
+    {
+        Workflow.PullPreview = Pull(Binding(), Dev);
+        Workflow.SelectedResults.Enqueue(new PullResult("dev", 0, 0, true, ["Db:Host"]) { BlockReason = PullBlockReason.UnmanagedLocalKeys });
+        var providers = Providers;
+        var cut = RenderSync(Seed(Binding(), view: SyncView.Pull));
+
+        Click(cut, "Pull selected");
+        providers.WaitForAssertion(() => Assert.Contains("Db:Host", providers.Markup));
+        Click(providers, "Continue");
+
+        providers.WaitForAssertion(() => Assert.Contains("Pulled 3 keys from dev", providers.Markup));
+        Assert.Equal(2, Workflow.PulledSelected.Count);
+    }
+
+    [Fact]
     public void TargetNotPatchable_ShowsTheReason_NoRetry()
     {
         Workflow.PullPreview = Pull(Binding(), Dev);

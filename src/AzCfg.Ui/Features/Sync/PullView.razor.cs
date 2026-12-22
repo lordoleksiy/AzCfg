@@ -149,7 +149,7 @@ public sealed partial class PullView : IDisposable
         Session.Invalidate(InvalidationCause.Refresh);
         switch (result)
         {
-            case OperationResult<PullResult>.Success { Value.Blocked: true, Value.BlockReason: not (PullBlockReason.EnvironmentNotConfirmed or PullBlockReason.TargetNotPatchable) } blocked:
+            case OperationResult<PullResult>.Success { Value.Blocked: true, Value.BlockReason: not (PullBlockReason.EnvironmentNotConfirmed or PullBlockReason.TargetNotPatchable or PullBlockReason.UnmanagedLocalKeys) } blocked:
                 await Notifications.ToastAsync($"Pull blocked by local changes: {string.Join(", ", blocked.Value.LocalChanges)}", ToastIntent.Warning);
                 break;
             case OperationResult<PullResult>.Success { Value.Blocked: false, Value: var pulled }:

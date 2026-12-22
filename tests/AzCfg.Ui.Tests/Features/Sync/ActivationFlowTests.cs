@@ -34,7 +34,7 @@ public sealed class ActivationFlowTests : SyncContext
         Seed(Binding(active: null));
         var providers = Providers;
         var task = Flow.MakeActiveAsync(ProjectId, Dev);
-        providers.WaitForAssertion(() => Assert.Contains("2 local keys will be replaced by dev.", providers.Markup));
+        providers.WaitForAssertion(() => Assert.Contains("2 local keys azcfg never wrote would be removed or changed by dev: Db:Host, Api:Url.", providers.Markup));
         Click(providers, "Cancel");
         Assert.False(await task);
         Assert.Empty(Workflow.Pulls);
@@ -48,9 +48,11 @@ public sealed class ActivationFlowTests : SyncContext
         Seed(Binding(active: null));
         var providers = Providers;
         var task = Flow.MakeActiveAsync(ProjectId, Dev);
-        Click(providers, "Replace");
+        providers.WaitForAssertion(() => Assert.Contains("Db:Host", providers.Markup));
+        Click(providers, "Continue");
         Assert.True(await task);
         Assert.Equal("dev", CurrentBinding!.ActiveEnvironment);
+        Assert.Single(Workflow.Pulls);
     }
 
     [Fact]

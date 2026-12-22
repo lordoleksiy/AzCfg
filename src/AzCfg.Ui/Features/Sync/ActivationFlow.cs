@@ -11,8 +11,8 @@ using Microsoft.FluentUI.AspNetCore.Components;
 namespace AzCfg.Ui.Features.Sync;
 
 /// <summary>
-/// Make active (= <c>azcfg use</c>, FR-S6) and Pull all. Before anything is written: a first pull with local keys asks
-/// "N local keys will be replaced" (G20), a protected environment warns that its secrets go to local files (AD-7). A pull
+/// Make active (= <c>azcfg use</c>, FR-S6) and Pull all. Before anything is written: a pull without a snapshot that would remove or change local keys is
+/// blocked by Core and asks for confirmation listing them (G20, ADR 0013 amendment 2), a protected environment warns that its secrets go to local files (AD-7). A pull
 /// blocked by local changes writes nothing and asks: Push first (opens Sync › Push), Discard local changes (force) or Cancel.
 /// ADR 0017 D5: a pull blocked because a protected environment would change a tracked <c>appsettings*.json</c> asks for the typed
 /// environment name once and retries with it; a file that cannot be patched in place shows the reason and is never retried.
@@ -46,7 +46,7 @@ public sealed class ActivationFlow(
             return false;
         }
 
-        if (!await ConfirmUnmanagedAsync(binding, env) || !await ConfirmProtectedPullAsync(env))
+        if (!await ConfirmProtectedPullAsync(env))
         {
             return false;
         }
@@ -102,28 +102,6 @@ public sealed class ActivationFlow(
                 default:
                     return false;
             }
-        }
-    }
-
-    private async Task<bool> ConfirmUnmanagedAsync(ProjectBinding binding, ConfigEnvironment env)
-    {
-        if (binding.ActiveEnvironment is not null)
-        {
-            return true;
-        }
-
-        var result = await runner.RunAsync("Read local keys", OperationKind.Read, ct => sync.UnmanagedLocalKeysAsync(binding, ct), CancellationToken.None);
-        switch (result)
-        {
-            case OperationResult<IReadOnlyList<string>>.Success { Value.Count: 0 }:
-                return true;
-            case OperationResult<IReadOnlyList<string>>.Success { Value: var keys }:
-                return await dialogs.ConfirmAsync($"Make {env.Name} active", $"{keys.Count} local {(keys.Count == 1 ? "key" : "keys")} will be replaced by {env.Name}.", "Replace");
-            case OperationResult<IReadOnlyList<string>>.Failed failed:
-                await notifications.ToastAsync($"Could not read the local keys: {failed.Message}", ToastIntent.Error);
-                return false;
-            default:
-                return false;
         }
     }
 

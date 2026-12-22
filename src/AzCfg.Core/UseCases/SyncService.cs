@@ -107,6 +107,26 @@ public sealed class SyncService(
             }
         }
 
+        if (snapshot is null && !force && !options.ConfirmUnmanaged)
+        {
+            // No snapshot, so azcfg never wrote the local keys: block before the first write (ADR 0013 amendment 2).
+            var pulled = new Dictionary<string, PulledValue>(StringComparer.Ordinal);
+            foreach (var v in values)
+            {
+                pulled[v.Key] = new(v.Value, false);
+            }
+
+            foreach (var v in secrets)
+            {
+                pulled[v.Key] = new(v.Value, true);
+            }
+
+            if (await UnmanagedChangesAsync(binding, pulled, true, v => Ignored(v.Key) || (!remoteScopes.ContainsKey(v.Key) && IgnoreRules.IsIgnored(binding.Ignore, v.Key, v.Scope)), ct) is { Count: > 0 } unmanaged)
+            {
+                return new(env.Name, 0, 0, true, unmanaged) { BlockReason = PullBlockReason.UnmanagedLocalKeys };
+            }
+        }
+
         var (valuesWritten, secretsWritten) = (values.Count, secrets.Count);
         if (ignore)
         {
@@ -252,6 +272,7 @@ public sealed class SyncService(
         List<string> ignored = [];
         var (valuesWritten, secretsWritten) = (0, 0);
         var selected = keys.ToHashSet(StringComparer.Ordinal);
+        var secretValues = new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (var key in selected.Order(StringComparer.Ordinal))
         {
@@ -273,6 +294,7 @@ public sealed class SyncService(
                     break;
                 case ConfigValue.KeyVaultRef reference:
                     var secret = new SecretString(await secretStore.GetAsync(reference.SecretUri, ct));
+                    secretValues[key] = secret.Reveal();
                     Put(values, key, null); // a tracked file keeps its (ignored) value: ADR 0017 D2
                     Put(shared ? values : secrets, key, new(key, secret.Reveal(), entry.Scope));
                     items[key] = new(key, entry.Scope, new StateValue.Secret(reference.SecretUri, fingerprinter.Fingerprint(secret)));
@@ -288,6 +310,25 @@ public sealed class SyncService(
 
                     items.Remove(key);
                     break;
+            }
+        }
+
+        if (snapshot is null && !options.Force && !options.ConfirmUnmanaged)
+        {
+            var pulled = new Dictionary<string, PulledValue>(StringComparer.Ordinal);
+            foreach (var key in selected.Where(k => !ignored.Contains(k)))
+            {
+                pulled[key] = remote.GetValueOrDefault(key)?.Value switch
+                {
+                    ConfigValue.Plain plain => new(plain.Value, false),
+                    ConfigValue.KeyVaultRef => new(secretValues[key], true),
+                    _ => new(null, false),
+                };
+            }
+
+            if (UnmanagedChanges(binding, (local.Values, local.Secrets), pulled, false, _ => false) is { Count: > 0 } unmanaged)
+            {
+                return new(env.Name, 0, 0, true, unmanaged) { BlockReason = PullBlockReason.UnmanagedLocalKeys };
             }
         }
 
@@ -334,7 +375,7 @@ public sealed class SyncService(
         EnsureActive(binding, env);
         if (resolution == ConflictResolution.KeepRemote)
         {
-            if (await PullSelectedAsync(binding, env, [key], ct) is { Blocked: true } blocked)
+            if (await PullSelectedAsync(binding, env, [key], new PullOptions(ConfirmUnmanaged: true), ct) is { Blocked: true } blocked)
             {
                 throw new InvalidOperationException($"Cannot keep the remote value of '{key}': {blocked.BlockDetail}");
             }
@@ -916,21 +957,45 @@ public sealed class SyncService(
         }
     }
 
+    /// <summary>A value a pull is about to write; <see cref="Value"/> is <c>null</c> for a key the pull removes.</summary>
+    private sealed record PulledValue(string? Value, bool Secret);
+
+    private async Task<IReadOnlyList<string>> UnmanagedChangesAsync(
+        ProjectBinding binding, IReadOnlyDictionary<string, PulledValue> pulled, bool removeUnpulled, Func<LocalValue, bool> skip, CancellationToken ct) =>
+        UnmanagedChanges(binding, await ReadTargetsAsync(binding, ct), pulled, removeUnpulled, skip);
+
     /// <summary>
-    /// See <see cref="ISyncService.UnmanagedLocalKeysAsync"/>. The keys of a tracked <c>appsettings*.json</c> are never listed: a pull
-    /// never removes its unmanaged keys and reports every change of the file (<see cref="SyncWarningKind.TrackedFileChanged"/>).
+    /// Local keys (sorted, never values) that a pull without a snapshot would remove or change (ADR 0013 amendment 2). Every local copy
+    /// in the values and the secrets target counts; a key that only moves between the targets with the same value does not. Secrets are
+    /// compared by fingerprint. Unmanaged keys of a tracked <c>appsettings*.json</c> and its Key Vault keys are never touched, so they
+    /// are not listed. With <paramref name="removeUnpulled"/> a key absent from <paramref name="pulled"/> is removed (full pull),
+    /// else it is untouched (selected keys only).
     /// </summary>
-    public async Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct)
+    private IReadOnlyList<string> UnmanagedChanges(
+        ProjectBinding binding, (IReadOnlyList<LocalValue> Values, IReadOnlyList<LocalValue> Secrets) local,
+        IReadOnlyDictionary<string, PulledValue> pulled, bool removeUnpulled, Func<LocalValue, bool> skip)
     {
-        if (binding.ActiveEnvironment is not null)
+        var tracked = TrackedFile.IsTracked(binding.ValuesTarget);
+        HashSet<string> keys = new(StringComparer.Ordinal);
+        foreach (var (copy, inValuesFile) in local.Values.Select(v => (v, true)).Concat(local.Secrets.Select(v => (v, false))))
         {
-            return [];
+            if (skip(copy) || (inValuesFile && tracked && !(pulled.TryGetValue(copy.Key, out var managed) && managed is { Value: not null, Secret: false })))
+            {
+                continue;
+            }
+
+            if (pulled.TryGetValue(copy.Key, out var after) ? after.Value is null || !SameValue(copy.Value, after) : removeUnpulled)
+            {
+                keys.Add(copy.Key);
+            }
         }
 
-        var (values, secrets) = await ReadTargetsAsync(binding, ct);
-        var overwritten = TrackedFile.IsTracked(binding.ValuesTarget) ? secrets : values.Concat(secrets);
-        return [.. overwritten.Select(v => v.Key).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        return [.. keys.Order(StringComparer.Ordinal)];
     }
+
+    private bool SameValue(string local, PulledValue after) => after.Secret
+        ? fingerprinter.Fingerprint(new SecretString(local)) == fingerprinter.Fingerprint(new SecretString(after.Value!))
+        : string.Equals(local, after.Value, StringComparison.Ordinal);
 
     /// <summary>Reads the values target and the secrets target separately; a shared target is read once (as values).</summary>
     private async Task<(IReadOnlyList<LocalValue> Values, IReadOnlyList<LocalValue> Secrets)> ReadTargetsAsync(ProjectBinding binding, CancellationToken ct) => (
