@@ -124,7 +124,8 @@ public sealed class AppConfigStore(TokenCredential credential) : IConfigStore
     /// <summary>
     /// Builds the setting for an Add/Update (from <c>After</c>) or Delete (from <c>Before</c>) change; the key and
     /// label come from that entry, the ETag from <c>Before</c>. Key Vault values become secret references; secret
-    /// text is never written.
+    /// text is never written. An update keeps the tags of <c>Before</c> and, when both sides are plain values, its content type
+    /// (ADR 0018 amendment 1, A3); a reference always has the reference content type.
     /// </summary>
     internal static ConfigurationSetting ToSetting(Change change, string service)
     {
@@ -136,13 +137,27 @@ public sealed class AppConfigStore(TokenCredential credential) : IConfigStore
         var entry = (change.Kind == ChangeKind.Delete ? change.Before : change.After)!;
         var key = KeyMapper.ToStoreKey(entry.Scope, service, entry.Key);
         var eTag = change.Before?.ETag is { } tag ? new ETag(tag) : default;
-        return entry.Value switch
+        ConfigurationSetting setting = entry.Value switch
         {
             ConfigValue.KeyVaultRef reference => ConfigurationModelFactory.SecretReferenceConfigurationSetting(key, reference.SecretUri, entry.Label, eTag),
             ConfigValue.ResolvedSecret secret => ConfigurationModelFactory.SecretReferenceConfigurationSetting(key, secret.SecretUri, entry.Label, eTag),
             ConfigValue.Plain plain => ConfigurationModelFactory.ConfigurationSetting(key, plain.Value, entry.Label, eTag: eTag),
             _ => throw new ArgumentException("Unsupported config value.", nameof(change)),
         };
+        if (change.Kind == ChangeKind.Update && change.Before is { } before)
+        {
+            foreach (var (name, value) in before.Tags ?? new Dictionary<string, string>())
+            {
+                setting.Tags[name] = value;
+            }
+
+            if (before.Value is ConfigValue.Plain && entry.Value is ConfigValue.Plain)
+            {
+                setting.ContentType = before.ContentType;
+            }
+        }
+
+        return setting;
     }
 
     internal static IEnumerable<string> ToServicePrefixes(IEnumerable<string> keys) =>
@@ -162,6 +177,10 @@ public sealed class AppConfigStore(TokenCredential credential) : IConfigStore
                     : new ConfigValue.Plain(setting.Value ?? ""),
                 setting.ETag == default ? null : setting.ETag.ToString(),
                 string.IsNullOrEmpty(setting.Label) ? null : setting.Label)
+            {
+                ContentType = setting is SecretReferenceConfigurationSetting || string.IsNullOrEmpty(setting.ContentType) ? null : setting.ContentType,
+                Tags = setting.Tags.Count == 0 ? null : new Dictionary<string, string>(setting.Tags),
+            }
             : null;
 
     private ConfigurationClient Client(Uri storeEndpoint) =>

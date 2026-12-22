@@ -61,7 +61,7 @@ public sealed class DiffCommand(IProjectService projects, ISyncService sync, ICo
 
         if (settings.Json)
         {
-            console.Profile.Out.Writer.WriteLine(CliJson.Serialize(report));
+            console.Profile.Out.Writer.WriteLine(CliJson.SerializeMasked(report));
             return 0;
         }
 
@@ -138,7 +138,7 @@ public sealed class DiffCommand(IProjectService projects, ISyncService sync, ICo
         var proposal = await migration.ProposeAsync([binding], env, ct);
         if (settings.Json)
         {
-            console.Profile.Out.Writer.WriteLine(CliJson.Serialize(proposal));
+            console.Profile.Out.Writer.WriteLine(CliJson.SerializeMasked(proposal));
         }
         else
         {

@@ -122,6 +122,18 @@
                                             {
                                                 <span class="az-sync-badge">global</span>
                                             }
+                                            @if (Origin == PushOrigin.LocalFiles && row.CanKeepPlain)
+                                            {
+                                                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Class="az-sync-keepplain" Disabled="@Busy"
+                                                              Title="Push this value as plain text in App Configuration instead of a new Key Vault secret"
+                                                              OnClick="() => SetKeepPlainAsync(row.Key, true)">Keep as plain value</FluentButton>
+                                            }
+                                            else if (Origin == PushOrigin.LocalFiles && _keepPlain.Contains(row.Key))
+                                            {
+                                                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Class="az-sync-makesecret" Disabled="@Busy"
+                                                              Title="Create it as a Key Vault secret instead"
+                                                              OnClick="() => SetKeepPlainAsync(row.Key, false)">Create as secret</FluentButton>
+                                            }
                                             <BasketRowActions Session="Session" Environment="@Environment.Name" Lane="Lane" Key="@row.Key" Disabled="@Busy"
                                                               OnRemove="() => RemoveFromBasket(row.Key)" OnDiscard="() => DiscardAsync(row)" />
                                         </td>

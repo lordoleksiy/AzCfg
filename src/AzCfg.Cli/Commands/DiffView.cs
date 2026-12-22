@@ -18,7 +18,7 @@ public static class DiffView
             var table = new Table().AddColumn("Key").AddColumn("Status").AddColumn(Markup.Escape(left)).AddColumn(Markup.Escape(right));
             foreach (var item in comparison.Items)
             {
-                table.AddRow(Markup.Escape(item.Key), Status(item.Kind, left, right), Show(item.Left), Show(item.Right));
+                table.AddRow(Markup.Escape(item.Key), Status(item.Kind, left, right), Show(item.Key, item.Left), Show(item.Key, item.Right));
             }
 
             console.Write(table);
@@ -55,10 +55,10 @@ public static class DiffView
         _ => $"only in {Markup.Escape(right)}",
     };
 
-    private static string Show(ComparisonValue? value) => value switch
+    private static string Show(string key, ComparisonValue? value) => value switch
     {
         null => "-",
         { IsSecret: true } => "(secret)",
-        _ => Markup.Escape(value.Plain ?? string.Empty),
+        _ => Markup.Escape(SecretLikeMasking.Show(key, value.Plain) ?? string.Empty),
     };
 }

@@ -281,6 +281,7 @@ public sealed partial class MigrateView : IDisposable
                 o.Parameters.Add(nameof(ApplyDialog.Changes), preview.Changes);
                 o.Parameters.Add(nameof(ApplyDialog.TouchesGlobal), preview.Plan.TouchesGlobal);
                 o.Parameters.Add(nameof(ApplyDialog.Notice), notice);
+                o.Parameters.Add(nameof(ApplyDialog.ExistingSecrets), PlanRows.ExistingSecrets(preview.Plan));
             });
             if (dialog.Cancelled)
             {
@@ -298,7 +299,8 @@ public sealed partial class MigrateView : IDisposable
                 typed = true;
             }
 
-            var confirmation = new ApplyConfirmation(Environment.IsProtected ? Environment.Name : null, dialog.GetValue<bool>());
+            var confirmed = dialog.GetValue<ApplyDialogResult>();
+            var confirmation = new ApplyConfirmation(Environment.IsProtected ? Environment.Name : null, confirmed.GlobalConfirmed, confirmed.ExistingSecretsConfirmed);
             if (Workflow.Check(preview, confirmation).Count > 0)
             {
                 return null;

@@ -36,7 +36,23 @@ public static class PlanRows
             PlainOf(change.After),
             isSecret ? change.SecretName ?? SecretNameOf(entry) : null,
             change.Kind == ChangeKind.CreateSecret && change.After is null,
-            change.Kind is ChangeKind.Add or ChangeKind.Update && change.After?.Value is ConfigValue.KeyVaultRef);
+            change.Kind is ChangeKind.Add or ChangeKind.Update && change.After?.Value is ConfigValue.KeyVaultRef)
+        {
+            CanKeepPlain = change is { Kind: ChangeKind.CreateSecret, Before: null, After: not null } && binding.SecretsTarget == binding.ValuesTarget,
+        };
+    }
+
+    /// <summary>
+    /// The secrets the changes of <paramref name="plan"/> would write a new version of (<see cref="SyncWarningKind.SecretExists"/>, ADR 0018
+    /// amendment 1): one per changed key, with the vault host and secret name; empty when nothing needs the confirmation.
+    /// </summary>
+    public static IReadOnlyList<ExistingSecret> ExistingSecrets(SyncPlan plan)
+    {
+        var keys = ApplyGuard.ExistingSecretKeys(plan);
+        return [.. plan.Changes
+            .Where(c => c is { Kind: ChangeKind.CreateSecret, After.Value: ConfigValue.KeyVaultRef } && keys.Contains(c.After.Key))
+            .Select(c => new ExistingSecret(c.After!.Key, ((ConfigValue.KeyVaultRef)c.After.Value).SecretUri.Host, c.SecretName ?? KeyMapper.SecretNameOf(((ConfigValue.KeyVaultRef)c.After.Value).SecretUri)))
+            .OrderBy(s => s.Key, StringComparer.Ordinal)];
     }
 
     private static ConflictRow Conflict(Conflict conflict)

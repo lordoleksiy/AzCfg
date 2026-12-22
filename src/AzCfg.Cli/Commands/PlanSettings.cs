@@ -15,9 +15,13 @@ public sealed class PlanSettings : GlobalSettings, IRemoteSettings
     [Description("Plan only the keys matching the pattern (repeatable; * wildcard, optional global: prefix).")]
     public string[] Key { get; init; } = [];
 
+    [CommandOption("--plain <KEY>")]
+    [Description("Plan this new secret-like key of local.settings.json as a plain value instead of a new Key Vault secret (repeatable; * wildcard).")]
+    public string[] Plain { get; init; } = [];
+
     [CommandOption("--remote <NAME>")]
     [Description("Use this remote (App Service / Function App bound with 'config set project.remote.<name>.<env>') instead of App Configuration; same as ENV@NAME.")]
     public string? Remote { get; init; }
 
-    public override ValidationResult Validate() => KeyFilter.Validate(Key);
+    public override ValidationResult Validate() => KeyFilter.Validate(Key.Concat(Plain));
 }

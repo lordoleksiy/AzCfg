@@ -20,11 +20,11 @@ public sealed class InMemoryAppConfig : IConfigStore
     /// <summary>Successful writes (add, update, delete) made through <see cref="ApplyAsync"/>.</summary>
     public int Writes { get; private set; }
 
-    public RemoteSetting Set(string store, string key, string value, string? label = null) =>
-        Put(new Uri(store), key, label, new ConfigValue.Plain(value));
+    public RemoteSetting Set(string store, string key, string value, string? label = null, string? contentType = null, IReadOnlyDictionary<string, string>? tags = null) =>
+        Put(new Uri(store), key, label, new ConfigValue.Plain(value), contentType, tags);
 
-    public RemoteSetting SetSecretReference(string store, string key, Uri secretUri, string? label = null) =>
-        Put(new Uri(store), key, label, new ConfigValue.KeyVaultRef(secretUri));
+    public RemoteSetting SetSecretReference(string store, string key, Uri secretUri, string? label = null, IReadOnlyDictionary<string, string>? tags = null) =>
+        Put(new Uri(store), key, label, new ConfigValue.KeyVaultRef(secretUri), null, tags);
 
     public RemoteSetting? Get(string store, string key, string? label = null) => _settings.GetValueOrDefault((new Uri(store), key, label));
 
@@ -37,7 +37,7 @@ public sealed class InMemoryAppConfig : IConfigStore
     public IAsyncEnumerable<ConfigEntry> ReadAsync(ConfigEnvironment env, string service, CancellationToken ct) =>
         ((string[])["global:", service + ":"])
             .SelectMany(prefix => ReadLabels(env).SelectMany(label => Query(env.StoreEndpoint, prefix, label)))
-            .Select(s => KeyMapper.TryParseStoreKey(s.Key, service, out var scope, out var path) ? new ConfigEntry(path, scope, s.Value, s.ETag, s.Label) : null)
+            .Select(s => KeyMapper.TryParseStoreKey(s.Key, service, out var scope, out var path) ? new ConfigEntry(path, scope, s.Value, s.ETag, s.Label) { ContentType = s.ContentType, Tags = s.Tags } : null)
             .OfType<ConfigEntry>()
             .ToList()
             .ToAsyncEnumerable();
@@ -82,11 +82,17 @@ public sealed class InMemoryAppConfig : IConfigStore
             }
             else
             {
-                Put(env.StoreEndpoint, key, entry.Label, entry.Value switch
+                var value = entry.Value switch
                 {
                     ConfigValue.ResolvedSecret secret => new ConfigValue.KeyVaultRef(secret.SecretUri),
-                    var value => value,
-                });
+                    var other => other,
+                };
+
+                // ADR 0018 amendment 1, A3: an update keeps the tags of Before and, between two plain values, its content type.
+                var update = change.Kind == ChangeKind.Update ? change.Before : null;
+                Put(env.StoreEndpoint, key, entry.Label, value,
+                    update?.Value is ConfigValue.Plain && value is ConfigValue.Plain ? update.ContentType : null,
+                    update?.Tags);
             }
 
             applied++;
@@ -106,6 +112,10 @@ public sealed class InMemoryAppConfig : IConfigStore
         .ThenBy(s => s.Label is not null)
         .ThenBy(s => s.Label, StringComparer.Ordinal);
 
-    private RemoteSetting Put(Uri store, string key, string? label, ConfigValue value) =>
-        _settings[(store, key, label)] = new RemoteSetting(key, label, value, $"etag-{++_etags}");
+    private RemoteSetting Put(Uri store, string key, string? label, ConfigValue value, string? contentType = null, IReadOnlyDictionary<string, string>? tags = null) =>
+        _settings[(store, key, label)] = new RemoteSetting(key, label, value, $"etag-{++_etags}")
+        {
+            ContentType = contentType,
+            Tags = tags is { Count: > 0 } ? tags : null,
+        };
 }

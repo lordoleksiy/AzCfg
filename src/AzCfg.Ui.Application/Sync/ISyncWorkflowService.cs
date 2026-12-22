@@ -21,6 +21,12 @@ public interface ISyncWorkflowService
     /// </summary>
     Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, CancellationToken ct);
 
+    /// <summary>
+    /// As the overload above, plus the keys of new secret-like secrets of a shared values/secrets target to push as plain values
+    /// (<see cref="PushSource.LocalFiles.KeepPlain"/>, ADR 0018 amendment 1, A1).
+    /// </summary>
+    Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, IReadOnlyList<string> keepPlain, CancellationToken ct);
+
     /// <summary><c>PlanPushAsync(IDraftService.ToPushSource(draft))</c>; any env.</summary>
     Task<PushPreview> PreviewDraftAsync(RemoteDraft draft, CancellationToken ct);
 
