@@ -97,7 +97,7 @@
                        @onkeydown:stopPropagation="true" />
                 @if (_addReference)
                 {
-                    <SecretNamePicker @bind-Value="_addValue" Names="_secretNames" Error="_secretNamesError" />
+                    <SecretNamePicker @bind-Value="_addValue" Names="_secretNames" Error="@_secretNamesError" />
                 }
                 else
                 {

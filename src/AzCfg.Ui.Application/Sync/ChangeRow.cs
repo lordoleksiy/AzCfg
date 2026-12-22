@@ -27,8 +27,11 @@ public sealed record ChangeRow(string Key, ChangeKind Kind, ConfigScope Scope, b
     /// <summary>The locally deleted key whose secret this new key references (a rename pair).</summary>
     public string? RenamedFrom { get; init; }
 
-    /// <summary>A key reference that was linked by itself (no earlier value): it can be switched to "create new".</summary>
-    public bool IsAutoLinked => Action == SecretAction.LinkExisting && Before is null && Kind == ChangeKind.Add;
+    /// <summary>The key does not exist yet in the target (the plan has no entry before the change).</summary>
+    public bool IsNewKey { get; init; }
+
+    /// <summary>A new key whose reference was linked by itself (a known secret has the same value): it can be switched to "create new".</summary>
+    public bool IsAutoLinked => Action == SecretAction.LinkExisting && IsNewKey && Kind == ChangeKind.Add;
 
     /// <summary>A new secret whose value would be written to Key Vault and that already has a vault (it can be switched to "link to existing").</summary>
     public bool CanLinkExisting => Kind == ChangeKind.CreateSecret && !AwaitsVault;

@@ -291,7 +291,7 @@ public sealed partial class PushView : IDisposable
     }
 
     /// <summary>"Link to existing" is offered for a new secret of the local files (their choice goes into the plan) or of the draft (through the draft).</summary>
-    private bool CanLink(ChangeRow row) => row.CanLinkExisting && (Origin == PushOrigin.Draft || row.Before is null);
+    private bool CanLink(ChangeRow row) => row.CanLinkExisting && (Origin == PushOrigin.Draft || row.IsNewKey);
 
     private bool CanCreateNew(ChangeRow row) =>
         Origin == PushOrigin.LocalFiles && (row.IsAutoLinked || _secretChoices.TryGetValue((row.Key, row.Scope), out var link) && link is not null);

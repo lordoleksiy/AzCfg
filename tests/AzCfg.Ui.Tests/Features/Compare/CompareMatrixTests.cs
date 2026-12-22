@@ -11,6 +11,7 @@ using AzCfg.Ui.Tests.Support;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
+using FakeSecretNameCatalog = AzCfg.Ui.Tests.Features.Browse.Fakes.FakeSecretNameCatalog;
 using RecordingDraftService = AzCfg.Ui.Tests.Features.Browse.Fakes.RecordingDraftService;
 
 namespace AzCfg.Ui.Tests.Features.Compare;
@@ -24,6 +25,7 @@ public sealed class CompareMatrixTests : UiTestContext
     private static readonly ConfigEnvironment Prod = new("prod", new Uri("https://prod.azconfig.io"), null, true);
 
     private readonly FakeCompareService _compare = new();
+    private readonly FakeSecretNameCatalog _names = new();
     private readonly WorkspaceState _workspace = new();
     private readonly ProjectSession _session;
     private readonly RecordingDraftService _drafts;
@@ -32,6 +34,7 @@ public sealed class CompareMatrixTests : UiTestContext
     public CompareMatrixTests()
     {
         Services.AddSingleton<ICompareService>(_compare);
+        Services.AddSingleton<ISecretNameCatalog>(_names);
         Services.AddSingleton<AzCfg.Ui.Application.Remotes.IRemoteService>(new AzCfg.Ui.Tests.Features.Project.Fakes.FakeRemoteService());
         Services.AddSingleton<IOperationRunner>(new FakeOperationRunner());
         Services.AddSingleton(_workspace);
@@ -169,5 +172,89 @@ public sealed class CompareMatrixTests : UiTestContext
         var cut = RenderMatrix();
         Assert.Contains("(global)", cut.Find("tr[data-path='Shared:Flag']").TextContent);
         Assert.Empty(cut.Find("tr[data-path='Shared:Flag']").QuerySelectorAll("fluent-button"));
+    }
+
+    private static AngleSharp.Dom.IElement LinkButton(IRenderedComponent<CompareView> cut, string key, int column) =>
+        Cell(cut, key, column).QuerySelectorAll("fluent-button").First(b => b.TextContent.Trim() == "Link existing");
+
+    private static string[] Offered(IRenderedComponent<CompareView> cut) =>
+        [.. cut.FindAll("datalist#az-link-secret-names option").Select(o => o.GetAttribute("value") ?? string.Empty)];
+
+    [Fact]
+    public void LinkExisting_MissingSecret_ListsTheTargetVaultAndPreselectsTheSourceName()
+    {
+        _names.Names.AddRange([new SecretNameInfo("other--key", true), new SecretNameInfo("crm--Db--Password", true), new SecretNameInfo("crm--off", false)]);
+        var cut = RenderMatrix();
+        Assert.Equal(["Set secret value", "Link existing"], Cell(cut, "Db:Password", 1).QuerySelectorAll("fluent-button").Select(b => b.TextContent.Trim()));
+
+        LinkButton(cut, "Db:Password", 1).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["other--key", "crm--Db--Password"], Offered(cut)));
+        Assert.Equal(["stage"], _names.Environments);
+        Assert.Equal("crm--Db--Password", cut.Find("input[aria-label='Secret name']").GetAttribute("value"));
+        Assert.DoesNotContain("crm--off", cut.Markup);
+
+        Click(cut, "Link secret");
+
+        cut.WaitForAssertion(() => Assert.Equal(1, _session.PendingCount("stage")));
+        Assert.Equal(["Start stage", "SetSecretReference Service:Db:Password=crm--Db--Password"], _drafts.Calls);
+        Assert.Empty(cut.FindAll("[aria-label='Link existing secret']"));
+        Assert.Contains("pending (draft)", Cell(cut, "Db:Password", 1).TextContent);
+        Assert.DoesNotContain(Sentinel, cut.Markup);
+    }
+
+    [Fact]
+    public void LinkExisting_SourceNameNotInTheTargetVault_IsNotPreselected_AndDisabledSecretsAreNotOffered()
+    {
+        _names.Names.AddRange([new SecretNameInfo("crm--Db--Password", false), new SecretNameInfo("stage--pw", true)]);
+        var cut = RenderMatrix();
+
+        LinkButton(cut, "Db:Password", 1).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["stage--pw"], Offered(cut)));
+        Assert.Equal(string.Empty, cut.Find("input[aria-label='Secret name']").GetAttribute("value") ?? string.Empty);
+        Assert.True(cut.FindAll("fluent-button").First(b => b.TextContent.Trim() == "Link secret").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void LinkExisting_VaultCannotBeListed_ShowsWhyAndStillLinksATypedName()
+    {
+        _names.Failure = new InvalidOperationException("403 forbidden");
+        var cut = RenderMatrix();
+
+        LinkButton(cut, "Db:Password", 1).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Could not list secrets", cut.Find(".az-secret-picker-error").TextContent));
+        cut.Find("input[aria-label='Secret name']").Input("typed--name");
+        Click(cut, "Link secret");
+        cut.WaitForAssertion(() => Assert.Contains("SetSecretReference Service:Db:Password=typed--name", _drafts.Calls));
+    }
+
+    [Fact]
+    public void LinkExisting_ProtectedTarget_RequiresUnlockFirst()
+    {
+        var cut = RenderMatrix();
+        LinkButton(cut, "Db:Password", 2).Click();
+        cut.WaitForAssertion(() => cut.Find("input[aria-label='Secret name']").Input("crm--Db--Password"));
+        Click(cut, "Link secret");
+
+        _providers.WaitForAssertion(() => Assert.Contains("prod is protected", _providers.Markup));
+        Assert.Empty(_drafts.Calls);
+        _providers.WaitForAssertion(() => _providers.FindAll("fluent-button").First(b => b.TextContent.Trim() == "Unlock").Click());
+        cut.WaitForAssertion(() => Assert.Equal(1, _session.PendingCount("prod")));
+        Assert.Contains("SetSecretReference Service:Db:Password=crm--Db--Password", _drafts.Calls);
+    }
+
+    [Fact]
+    public void LinkExisting_Cancel_ClosesThePanelWithoutADraft()
+    {
+        var cut = RenderMatrix();
+        LinkButton(cut, "Db:Password", 1).Click();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[aria-label='Link existing secret']")));
+
+        Click(cut, "Cancel");
+
+        Assert.Empty(cut.FindAll("[aria-label='Link existing secret']"));
+        Assert.Empty(_drafts.Calls);
     }
 }

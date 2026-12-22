@@ -39,6 +39,7 @@ public static class PlanRows
             change.Kind is ChangeKind.Add or ChangeKind.Update && change.After?.Value is ConfigValue.KeyVaultRef)
         {
             CanKeepPlain = change is { Kind: ChangeKind.CreateSecret, Before: null, After: not null } && binding.SecretsTarget == binding.ValuesTarget,
+            IsNewKey = change.Before is null,
             Action = change.SecretAction,
             Vault = change.SecretAction is null ? null : change.Vault ?? VaultOf(entry),
             RenamedFrom = change.RenamedFrom,

@@ -39,7 +39,7 @@ public sealed class SyncWorkflowPushTests
         Assert.Equal(
             [
                 new ChangeRow("Db:Host", ChangeKind.Update, ConfigScope.Service, false, "h1", "h2", null, false),
-                new ChangeRow("Db:Name", ChangeKind.Add, ConfigScope.Service, false, null, "crm", null, false),
+                new ChangeRow("Db:Name", ChangeKind.Add, ConfigScope.Service, false, null, "crm", null, false) { IsNewKey = true },
             ],
             preview.Changes);
         Assert.Empty(preview.Conflicts);
@@ -109,7 +109,7 @@ public sealed class SyncWorkflowPushTests
         Assert.Equal(PushOrigin.Draft, preview.Origin);
         Assert.True(preview.Plan.RequiresVaultChoice);
         var row = Assert.Single(preview.Changes);
-        Assert.Equal(new ChangeRow("crm--Api--Token", ChangeKind.CreateSecret, ConfigScope.Service, true, null, null, "crm--Api--Token", true), row);
+        Assert.Equal(new ChangeRow("crm--Api--Token", ChangeKind.CreateSecret, ConfigScope.Service, true, null, null, "crm--Api--Token", true) { IsNewKey = true }, row);
         Assert.Contains(ApplyBlock.VaultChoiceRequired, w.Workflow.Check(preview, new ApplyConfirmation(null, false)));
         Assert.DoesNotContain(SyncWorld.Sentinel, JsonSerializer.Serialize(preview));
         Assert.DoesNotContain(SyncWorld.Sentinel, preview.ToString());

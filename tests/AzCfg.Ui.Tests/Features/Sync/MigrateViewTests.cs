@@ -137,6 +137,39 @@ public sealed class MigrateViewTests : SyncContext
     }
 
     [Fact]
+    public void Copy_RemovedRowInTheReview_IsNotCopiedAndNothingElseChanges()
+    {
+        var providers = Providers;
+        var cut = Render(Open());
+        Check(cut, "A");
+        Check(cut, "B");
+        ButtonStartingWith(cut, "Copy to App Configuration").Click();
+        providers.WaitForAssertion(() => providers.Find("fluent-button[aria-label='Remove A']").Click());
+        Click(providers, "Apply");
+
+        cut.WaitForAssertion(() => Assert.Single(Workflow.Applied));
+        Assert.Equal(["B"], Workflow.Applied[0].Preview.Changes.Select(c => c.Key));
+        Assert.Equal(ChangeKind.Add, Workflow.Applied[0].Preview.Changes[0].Kind);
+        Assert.Empty(Migration.Removals);
+        cut.WaitForAssertion(() => Assert.Contains("Copied 1 setting to App Configuration (dev)", providers.Markup));
+    }
+
+    [Fact]
+    public void RemoveMigrated_RemovedRowInTheReview_StaysInTheApp()
+    {
+        var providers = Providers;
+        var cut = Render(Open());
+        Migration.Rows = [Row("Done", MigrationClassification.AlreadyThere), Row("Done2", MigrationClassification.AlreadyThere)];
+        ButtonStartingWith(cut, "Remove migrated").Click();
+        providers.WaitForAssertion(() => providers.Find("fluent-button[aria-label='Remove Done']").Click());
+        Click(providers, "Apply");
+
+        cut.WaitForAssertion(() => Assert.Single(Workflow.Applied));
+        Assert.Equal(["Done2"], Workflow.Applied[0].Preview.Changes.Select(c => c.Key));
+        Assert.All(Workflow.Applied[0].Preview.Changes, c => Assert.Equal(ChangeKind.Delete, c.Kind));
+    }
+
+    [Fact]
     public void Copy_ProtectedEnvironment_RequiresTheTypedName()
     {
         var providers = Providers;
