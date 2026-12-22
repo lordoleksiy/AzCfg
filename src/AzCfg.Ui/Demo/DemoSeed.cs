@@ -1,6 +1,7 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Model;
 using AzCfg.Core.Remotes;
+using AzCfg.Core.Sync;
 using AzCfg.Core.UseCases;
 using AzCfg.Infrastructure.InMemory;
 using AzCfg.Ui.Application.Workspace;
@@ -56,7 +57,7 @@ public sealed class DemoSeed(InMemoryWorld world, DemoLocation location, DemoVar
         var vaults = DemoAzure.Environments.ToDictionary(e => e.Name, e => DemoAzure.VaultUri(e.Name));
         var binding = new ProjectBinding(Path.GetDirectoryName(csproj)!, DemoAzure.Service, values, secrets, vaults);
         await world.State.SaveBindingAsync(binding, ct);
-        await services.GetRequiredService<ISyncService>().PullAsync(binding, dev, null, false, ct);
+        await services.GetRequiredService<ISyncService>().PullAsync(binding, dev, new PullOptions(ConfirmUnmanaged: true), null, ct);
         await EditLocalValuesAsync(values, ct);
         await PatchAsync(secrets, new LocalPatch([new("Cache:Ttl", "demo-30")], []), ct); // ADR 0020: a key in both local files = a duplicate
         var store = DemoAzure.StoreUri("dev").ToString();
@@ -81,7 +82,7 @@ public sealed class DemoSeed(InMemoryWorld world, DemoLocation location, DemoVar
             Remotes = [Remote(DemoAzure.WebRemote, apps.StorefrontWebId)],
         };
         await world.State.SaveBindingAsync(binding, ct);
-        await services.GetRequiredService<ISyncService>().PullAsync(binding, dev, null, false, ct);
+        await services.GetRequiredService<ISyncService>().PullAsync(binding, dev, new PullOptions(ConfirmUnmanaged: true), null, ct);
         await PatchAsync(values, new LocalPatch([new("Storefront:PageSize", "24")], []), ct); // overridden by appsettings.Development.json (ADR 0020 D1)
     }
 

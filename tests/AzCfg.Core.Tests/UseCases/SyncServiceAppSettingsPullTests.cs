@@ -453,13 +453,4 @@ public sealed class SyncServiceAppSettingsPullTests
         Assert.Equal(PullBlockReason.TargetNotPatchable, result.BlockReason);
         Assert.Null(s.State.SavedSnapshot);
     }
-
-    [Fact]
-    public async Task UnmanagedLocalKeys_TrackedFileKeysAreNeverOverwritten_SoNotListed()
-    {
-        var s = Create([]);
-        s.SecretsTarget.Contents = [new("Db:Password", "x")];
-
-        Assert.Equal(["Db:Password"], await s.Service.UnmanagedLocalKeysAsync(Binding(), Ct));
-    }
 }

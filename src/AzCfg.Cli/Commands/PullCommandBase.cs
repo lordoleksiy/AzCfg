@@ -24,6 +24,9 @@ public abstract class PullCommandBase<TSettings>(
     IEnvironmentResolver resolver,
     IAnsiConsole console) : EnvironmentCommandBase<TSettings>(projects, state, resolver, console) where TSettings : PullSettings
 {
+    private string? typedEnvironment;
+    private bool unmanagedConfirmed;
+
     protected ISyncService Sync { get; } = sync;
 
     protected override async Task<ProjectBinding> GetBindingAsync(string repo, ProjectResolution resolution, TSettings settings, CancellationToken ct)
@@ -45,10 +48,21 @@ public abstract class PullCommandBase<TSettings>(
         var (binding, env) = await ResolveAsync(settings, ct);
 
         var result = await PullAsync(binding, env, settings, ct);
+        if (result is { BlockReason: PullBlockReason.UnmanagedLocalKeys } && !settings.Json)
+        {
+            if (!ConfirmUnmanaged(result))
+            {
+                Console.MarkupLine("Cancelled.");
+                return 1;
+            }
+
+            unmanagedConfirmed = true;
+            result = await PullAsync(binding, env, settings, ct);
+        }
 
         if (settings.Json)
         {
-            Console.Profile.Out.Writer.WriteLine(CliJson.Serialize(result));
+            Console.Profile.Out.Writer.WriteLine(CliJson.Serialize(JsonResult(result, env)));
         }
         else if (result.Blocked)
         {
@@ -73,6 +87,17 @@ public abstract class PullCommandBase<TSettings>(
         return result.Blocked ? 1 : 0;
     }
 
+    /// <summary>What <c>--json</c> writes for a pull result; <c>use</c> reports its own refusal shape for unmanaged local keys.</summary>
+    protected virtual object JsonResult(PullResult result, ConfigEnvironment env) => result;
+
+    /// <summary>Lists the unmanaged local keys a first pull would remove or change and asks (default no); the same prompt for <c>pull</c> and <c>use</c>.</summary>
+    private bool ConfirmUnmanaged(PullResult result)
+    {
+        Console.MarkupLineInterpolated($"[yellow]{result.LocalChanges.Count} local key(s) are not managed by azcfg yet and would be removed or changed by this pull:[/]");
+        result.LocalChanges.ToList().ForEach(k => Console.MarkupLineInterpolated($"  {k}"));
+        return Console.Confirm("Continue?", false);
+    }
+
     private void RenderBlocked(PullResult result, ConfigEnvironment env)
     {
         switch (result.BlockReason)
@@ -84,6 +109,11 @@ public abstract class PullCommandBase<TSettings>(
             case PullBlockReason.EnvironmentNotConfirmed:
                 Console.MarkupLineInterpolated($"[yellow]Pull blocked:[/] {result.BlockDetail}");
                 Console.MarkupLineInterpolated($"Re-run with --confirm {env.Name}.");
+                break;
+            case PullBlockReason.UnmanagedLocalKeys:
+                Console.MarkupLine("[yellow]Pull blocked: local keys azcfg never wrote would be removed or changed.[/]");
+                result.LocalChanges.ToList().ForEach(k => Console.MarkupLineInterpolated($"  {k}"));
+                Console.MarkupLine("Re-run with [bold]--yes[/] or [bold]--force[/] to continue.");
                 break;
             default:
                 Console.MarkupLine("[yellow]Pull blocked: local changes would be lost.[/]");
@@ -110,10 +140,14 @@ public abstract class PullCommandBase<TSettings>(
         return Console.Prompt(new TextPrompt<string>($"Type [bold]{Markup.Escape(env.Name)}[/] to continue:"));
     }
 
+    /// <summary>The Core options of this run; the typed environment name is asked once, <c>--yes</c> or a confirmed prompt allows unmanaged local keys.</summary>
+    protected PullOptions PullOptionsFor(ProjectBinding binding, ConfigEnvironment env, TSettings settings) =>
+        new(settings.Force, typedEnvironment ??= ConfirmedEnvironment(binding, env, settings), settings.Yes || unmanagedConfirmed);
+
     /// <summary>Runs the pull itself; a derived command overrides it to pull a subset of the keys.</summary>
     protected virtual async Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, TSettings settings, CancellationToken ct)
     {
-        var options = new PullOptions(settings.Force, ConfirmedEnvironment(binding, env, settings));
+        var options = PullOptionsFor(binding, env, settings);
         return settings.Json
             ? await Sync.PullAsync(binding, env, options, null, ct)
             : await Console.Status().StartAsync($"Pulling {env.Name}...", status =>

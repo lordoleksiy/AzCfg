@@ -38,14 +38,12 @@ public interface ISyncWorkflowService
     /// <summary>Active env only. From <c>DiffAsync</c>.</summary>
     Task<PullPreview> PreviewPullAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct);
 
-    /// <summary>Keys of the local targets when <c>binding.ActiveEnvironment</c> is null (a first pull replaces them, G20); else empty.</summary>
-    Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct);
-
     Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, bool force, CancellationToken ct);
 
     /// <summary>
     /// Pull with <see cref="PullOptions"/> (ADR 0017 D5): <see cref="PullOptions.ConfirmedEnvironment"/> is the typed name a
-    /// protected environment needs before a tracked <c>appsettings*.json</c> is written; a blocked result names its
+    /// protected environment needs before a tracked <c>appsettings*.json</c> is written, <see cref="PullOptions.ConfirmUnmanaged"/> lets a pull
+    /// without a snapshot remove or change local keys (ADR 0013 amendment 2); a blocked result names its
     /// <see cref="PullResult.BlockReason"/>.
     /// </summary>
     Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, PullOptions options, CancellationToken ct);

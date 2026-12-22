@@ -19,6 +19,7 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
 
     public TaskCompletionSource? ApplyGate { get; set; }
 
+    /// <summary>Non-empty: a pull without <see cref="PullOptions.ConfirmUnmanaged"/> is blocked with <see cref="PullBlockReason.UnmanagedLocalKeys"/> naming these keys (nothing is recorded).</summary>
     public IReadOnlyList<string> Unmanaged { get; set; } = [];
 
     public Queue<PullResult> PullResults { get; } = new();
@@ -91,8 +92,6 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
     public Task<PullPreview> PreviewPullAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) =>
         Task.FromResult(PullPreview ?? new PullPreview(binding, env, [], [], []));
 
-    public Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct) => Task.FromResult(Unmanaged);
-
     /// <summary>The <see cref="PullOptions.ConfirmedEnvironment"/> of every pull, in order.</summary>
     public List<string?> Confirmed { get; } = [];
 
@@ -102,6 +101,11 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
     public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, PullOptions options, CancellationToken ct)
     {
         var force = options.Force;
+        if (Unmanaged.Count > 0 && !force && !options.ConfirmUnmanaged)
+        {
+            return Task.FromResult(new PullResult(env.Name, 0, 0, true, Unmanaged) { BlockReason = PullBlockReason.UnmanagedLocalKeys });
+        }
+
         Confirmed.Add(options.ConfirmedEnvironment);
         Pulls.Add((env, force));
         return Task.FromResult(PullResults.Count > 0 ? PullResults.Dequeue() : new PullResult(env.Name, 2, 1, false, []));

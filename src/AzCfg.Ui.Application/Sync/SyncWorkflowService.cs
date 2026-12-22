@@ -64,9 +64,6 @@ public sealed class SyncWorkflowService(
         return PlanRows.Pull(binding, env, await sync.DiffAsync(binding, env, ct));
     }
 
-    public Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct) =>
-        sync.UnmanagedLocalKeysAsync(binding, ct);
-
     public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, bool force, CancellationToken ct) =>
         PullAsync(binding, env, new PullOptions(force), ct);
 
