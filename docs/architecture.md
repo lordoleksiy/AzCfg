@@ -418,7 +418,7 @@ azcfg ui                                     локальний веб-UI (0.6.0
 Випущено 0.1.0–1.4.0 (CLI, UI як `azcfg ui`, маніфест `azcfg.json`, значення в `appsettings*.json` і шари, App Service /
 Function App settings як ремоути і міграція в CLI та UI, секрети при push, format-preserving patch, key-centric модель,
 File lens і Sync basket) — історія в `CHANGELOG.md`, рішення — ADR. Довідник UI — `docs/ui-mvp-plan.md`. Журнал видалень
-(1.5.0) відкладено власником 2026-12-08 (`docs/development-plan.md` §S9). Беклог — `docs/backlog.md` (маніфест v2,
+(1.5.0) відкладено власником 2026-12-08 (`docs/backlog.md`, «Deletion journal»). Беклог — `docs/backlog.md` (маніфест v2,
 `KeyLayout`, ADR 0015); береться лише за рішенням власника.
 
 ## Key-centric model, file set, local duplicates (ADR 0020, 1.3.0)
