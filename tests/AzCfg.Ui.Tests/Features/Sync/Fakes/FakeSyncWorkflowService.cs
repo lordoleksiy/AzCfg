@@ -65,13 +65,23 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
     /// <summary>When set, the plan for the keep-plain keys (ADR 0018 amendment 1); else <see cref="PushPlan"/>.</summary>
     public Func<ProjectBinding, ConfigEnvironment, IReadOnlyList<string>, SyncPlan>? KeepPlainPlan { get; set; }
 
-    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, IReadOnlyList<string> keepPlain, CancellationToken ct)
+    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, IReadOnlyList<string> keepPlain, CancellationToken ct) =>
+        PreviewPushAsync(binding, env, includeDeletes, includeLocalOnly, deleteGlobal, keepPlain, [], ct);
+
+    /// <summary>The secret choices of every push preview, in order.</summary>
+    public List<IReadOnlyList<SecretChoice>> SecretChoices { get; } = [];
+
+    /// <summary>When set, the plan for the secret choices (ADR 0018 amendment 2, B3); else <see cref="PushPlan"/>.</summary>
+    public Func<ProjectBinding, ConfigEnvironment, IReadOnlyList<SecretChoice>, SyncPlan>? SecretChoicePlan { get; set; }
+
+    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, IReadOnlyList<string> keepPlain, IReadOnlyList<SecretChoice> secretChoices, CancellationToken ct)
     {
+        SecretChoices.Add(secretChoices);
         KeptPlain.Add(keepPlain);
         DeletedGlobal.Add(deleteGlobal);
         PushPreviews.Add(binding);
         IncludedLocalOnly.Add(includeLocalOnly);
-        var plan = KeepPlainPlan is { } plainPlan ? plainPlan(binding, env, keepPlain) : GlobalDeletePlan is { } globalDelete ? globalDelete(binding, env, deleteGlobal) : LocalOnlyPlan is { } localOnly ? localOnly(binding, env, includeLocalOnly) : PushPlan(binding, env);
+        var plan = SecretChoicePlan is { } choicePlan ? choicePlan(binding, env, secretChoices) : KeepPlainPlan is { } plainPlan ? plainPlan(binding, env, keepPlain) : GlobalDeletePlan is { } globalDelete ? globalDelete(binding, env, deleteGlobal) : LocalOnlyPlan is { } localOnly ? localOnly(binding, env, includeLocalOnly) : PushPlan(binding, env);
         return Task.FromResult(PlanRows.Preview(plan, PushOrigin.LocalFiles));
     }
 

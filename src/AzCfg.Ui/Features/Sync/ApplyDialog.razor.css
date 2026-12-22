@@ -3,9 +3,9 @@
 }
 
 .az-apply-rows {
-    max-height: 240px;
+    max-height: 70vh;
     margin-bottom: 12px;
-    overflow-y: auto;
+    overflow: auto;
 }
 
 .az-apply-table {
@@ -16,13 +16,66 @@
 
 .az-apply-table th,
 .az-apply-table td {
-    padding: 2px 8px 2px 0;
+    padding: 3px 8px 3px 0;
     text-align: left;
+    vertical-align: top;
 }
 
 .az-apply-table th {
+    position: sticky;
+    top: 0;
+    background: var(--colorNeutralBackground1);
     color: var(--colorNeutralForeground3);
     font-weight: 600;
+}
+
+.az-apply-key,
+.az-apply-value {
+    word-break: break-all;
+}
+
+.az-apply-sub {
+    display: block;
+    color: var(--colorNeutralForeground3);
+    font-size: 11px;
+}
+
+.az-apply-before {
+    color: var(--colorNeutralForeground3);
+    text-decoration: line-through;
+}
+
+.az-apply-empty {
+    color: var(--colorNeutralForeground3);
+}
+
+.az-apply-removed {
+    margin-bottom: 12px;
+    padding: 6px 8px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: var(--borderRadiusMedium);
+    font-size: 12px;
+}
+
+.az-apply-removed-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.az-apply-removed ul {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.az-apply-removed li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    word-break: break-all;
 }
 
 .az-apply-global {

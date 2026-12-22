@@ -145,12 +145,12 @@ public sealed class CompareMatrixTests : UiTestContext
         var cut = RenderMatrix();
         Assert.DoesNotContain("Copy from", Cell(cut, "Db:Password", 1).TextContent);
         Cell(cut, "Db:Password", 1).QuerySelector("fluent-button")!.Click();
-        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".az-matrix-secret")));
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".az-secret-value")));
         cut.Find("input[aria-label='New secret value']").Input(Sentinel + "-new");
-        cut.Find(".az-matrix-secret").QuerySelectorAll("fluent-button").First(b => b.TextContent.Trim() == "Set secret value").Click();
+        cut.Find(".az-secret-value").QuerySelectorAll("fluent-button").First(b => b.TextContent.Trim() == "Set secret value").Click();
         cut.WaitForAssertion(() => Assert.Equal(1, _session.PendingCount("stage")));
         Assert.Contains("SetSecretValue Service:Db:Password", _drafts.Calls);
-        Assert.Empty(cut.FindAll(".az-matrix-secret"));
+        Assert.Empty(cut.FindAll(".az-secret-value"));
         Assert.DoesNotContain(Sentinel, cut.Markup);
         Assert.DoesNotContain(Sentinel, string.Join("|", _drafts.Calls));
     }

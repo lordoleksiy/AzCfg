@@ -82,7 +82,7 @@ public sealed class BrowseSecretsOnPushTests : BrowseContext
         cut.Find("input[aria-label=\"New key\"]").Input("Api:Key");
         cut.Find("input[aria-label=\"Key Vault reference\"]").Change(true);
 
-        cut.WaitForAssertion(() => Assert.Contains("Could not list secrets", cut.Find(".az-browse-add-error").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("Could not list secrets", cut.Find(".az-secret-picker-error").TextContent));
         Assert.Empty(cut.FindAll("datalist#az-secret-names option"));
         cut.Find("input[aria-label=\"Secret name\"]").Input("typed--name");
         Button(cut, "Add").Click();

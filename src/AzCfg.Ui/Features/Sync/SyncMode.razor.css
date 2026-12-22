@@ -118,6 +118,13 @@
     text-decoration: line-through;
 }
 
+.az-sync ::deep .az-sync-action,
+.az-sync ::deep .az-sync-renamed {
+    margin-left: 6px;
+    color: var(--colorNeutralForeground3);
+    font-size: 11px;
+}
+
 .az-sync ::deep .az-sync-kind {
     font-family: var(--az-font-mono);
     font-size: 12px;

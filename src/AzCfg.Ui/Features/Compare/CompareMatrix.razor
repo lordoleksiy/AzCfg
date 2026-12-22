@@ -27,15 +27,17 @@
     {
         <ErrorBar Message="@($"Compare failed: {error.Message}")" Details="@($"{error.Kind}: {error.Message}")" OnRetry="ReloadAsync" />
     }
-    @if (_secretFor is { } target)
+    @if (_secretFor is { } target && _view is { } panelView)
     {
-        <div class="az-matrix-secret" role="group" aria-label="Set secret value">
-            <span>Set secret value of <strong class="az-mono">@target.Key</strong> in <strong>@target.Env.Name</strong>:</span>
-            <input class="az-input" aria-label="New secret value" type="password" autocomplete="off" value="@_secretValue"
-                   @oninput="e => _secretValue = e.Value as string ?? string.Empty" @onkeydown:stopPropagation="true" />
-            <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Disabled="@(_secretValue.Length == 0)" OnClick="SetSecretAsync">Set secret value</FluentButton>
-            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="CancelSecret">Cancel</FluentButton>
-        </div>
+        @if (_link)
+        {
+            <SecretLinkPanel Binding="panelView.Binding" Env="target.Env" Preselect="@target.Source" OnLink="LinkSecretAsync" OnCancel="CancelSecret"
+                             Title="@($"Link {target.Key} in {target.Env.Name} to an existing secret:")" />
+        }
+        else
+        {
+            <SecretValuePanel Key="@target.Key" EnvName="@target.Env.Name" OnSet="SetSecretAsync" OnCancel="CancelSecret" />
+        }
     }
     @if (_view is { } view)
     {
@@ -82,8 +84,8 @@
     private bool _loading;
     private OperationResult<MissingKeysView>.Failed? _error;
     private bool _gapsOnly = true;
-    private (string Key, ConfigEnvironment Env)? _secretFor;
-    private string _secretValue = string.Empty;
+    private (string Key, ConfigEnvironment Env, string? Source)? _secretFor;
+    private bool _link;
 
     [Inject] private ICompareService Compare { get; set; } = default!;
 
@@ -167,7 +169,9 @@
                     @if (row.Cells[source]!.IsSecret)
                     {
                         <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Title="@($"Type a new secret value for {target.Name}")"
-                                      OnClick="() => OpenSecret(row.Key, target)">Set secret value</FluentButton>
+                                      OnClick="() => OpenSecret(row.Key, target, null, false)">Set secret value</FluentButton>
+                        <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Title="@($"Point it at a secret that already exists in the vault of {target.Name}")"
+                                      OnClick="() => OpenSecret(row.Key, target, row.Cells[source]!.SecretName, true)">Link existing</FluentButton>
                     }
                     else
                     {
@@ -199,26 +203,35 @@
         }
     }
 
-    private void OpenSecret(string key, ConfigEnvironment env)
+    private void OpenSecret(string key, ConfigEnvironment env, string? source, bool link)
     {
-        _secretFor = (key, env);
-        _secretValue = string.Empty;
+        _secretFor = (key, env, source);
+        _link = link;
     }
 
-    private void CancelSecret()
-    {
-        _secretFor = null;
-        _secretValue = string.Empty;
-    }
+    private void CancelSecret() => _secretFor = null;
 
-    private async Task SetSecretAsync()
+    private async Task SetSecretAsync(SecretString value)
     {
-        if (_secretFor is not { } target || _view is null || _secretValue.Length == 0)
+        if (_secretFor is not { } target || _view is null)
         {
             return;
         }
 
-        if (await Copier.SetSecretAsync(Session, _view.Binding, target.Env, target.Key, new SecretString(_secretValue), _cts.Token))
+        if (await Copier.SetSecretAsync(Session, _view.Binding, target.Env, target.Key, value, _cts.Token))
+        {
+            CancelSecret();
+        }
+    }
+
+    private async Task LinkSecretAsync(string name)
+    {
+        if (_secretFor is not { } target || _view is null)
+        {
+            return;
+        }
+
+        if (await Copier.LinkSecretAsync(Session, _view.Binding, target.Env, target.Key, name, _cts.Token))
         {
             CancelSecret();
         }

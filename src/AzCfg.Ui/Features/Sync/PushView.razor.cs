@@ -27,6 +27,8 @@ public sealed partial class PushView : IDisposable
     private readonly SortedSet<string> _includeLocalOnly = new(StringComparer.Ordinal);
     private readonly SortedSet<string> _deleteGlobal = new(StringComparer.Ordinal);
     private readonly SortedSet<string> _keepPlain = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Key, ConfigScope Scope), string?> _secretChoices = [];
+    private ChangeRow? _linkFor;
     private bool _busy;
     private string? _loadError;
     private string? _applyError;
@@ -125,7 +127,8 @@ public sealed partial class PushView : IDisposable
                 ? await Runner.RunAsync($"Review edits for {Environment.Name}", OperationKind.Read, ct => Workflow.PreviewDraftAsync(draft, ct), _cts.Token)
                 : null
             : await Runner.RunAsync($"Preview push to {Environment.Name}", OperationKind.Read,
-                ct => Workflow.PreviewPushAsync(CurrentBinding, Environment, _includeDeletes, [.. _includeLocalOnly], [.. _deleteGlobal], [.. _keepPlain], ct), _cts.Token);
+                ct => Workflow.PreviewPushAsync(CurrentBinding, Environment, _includeDeletes, [.. _includeLocalOnly], [.. _deleteGlobal], [.. _keepPlain],
+                    [.. _secretChoices.Select(c => new SecretChoice(c.Key.Key, c.Key.Scope, c.Value))], ct), _cts.Token);
         switch (result)
         {
             case OperationResult<PushPreview>.Success s:
@@ -287,6 +290,54 @@ public sealed partial class PushView : IDisposable
         await LoadAsync();
     }
 
+    /// <summary>"Link to existing" is offered for a new secret of the local files (their choice goes into the plan) or of the draft (through the draft).</summary>
+    private bool CanLink(ChangeRow row) => row.CanLinkExisting && (Origin == PushOrigin.Draft || row.Before is null);
+
+    private bool CanCreateNew(ChangeRow row) =>
+        Origin == PushOrigin.LocalFiles && (row.IsAutoLinked || _secretChoices.TryGetValue((row.Key, row.Scope), out var link) && link is not null);
+
+    /// <summary>"Create new secret" (local files only): the key's choice becomes <c>LinkTo = null</c> and the preview is planned again.</summary>
+    private async Task CreateNewAsync(ChangeRow row)
+    {
+        _secretChoices[(row.Key, row.Scope)] = null;
+        await LoadAsync();
+    }
+
+    /// <summary>Links the key to the existing secret <paramref name="name"/>: a choice of the local-files push, or a reference in the draft.</summary>
+    private async Task LinkAsync(string name)
+    {
+        if (_linkFor is not { } row)
+        {
+            return;
+        }
+
+        _linkFor = null;
+        if (Origin == PushOrigin.Draft)
+        {
+            if (Session.DraftFor(Environment.Name) is not { } draft)
+            {
+                return;
+            }
+
+            try
+            {
+                var linked = Drafts.SetSecretReference(draft, new DraftKey(row.Scope, row.Key), name);
+                Session.SetDraft(Environment.Name, linked, Drafts.PendingKeys(linked).Count);
+            }
+            catch (ArgumentException e)
+            {
+                await Notifications.ToastAsync(e.Message, ToastIntent.Error);
+                return;
+            }
+        }
+        else
+        {
+            _secretChoices[(row.Key, row.Scope)] = name;
+        }
+
+        await LoadAsync();
+    }
+
     private async Task ToggleDeletesAsync(ChangeEventArgs e)
     {
         _includeDeletes = e.Value is true;
@@ -376,19 +427,14 @@ public sealed partial class PushView : IDisposable
             return;
         }
 
-        var dialog = await Dialogs.ShowDialogAsync<ApplyDialog>(o =>
-        {
-            o.Header.Title = $"Apply to {Environment.Name}";
-            o.Parameters.Add(nameof(ApplyDialog.Environment), Environment.Name);
-            o.Parameters.Add(nameof(ApplyDialog.Changes), selection.Changes);
-            o.Parameters.Add(nameof(ApplyDialog.TouchesGlobal), selection.Plan.TouchesGlobal);
-            o.Parameters.Add(nameof(ApplyDialog.ExistingSecrets), PlanRows.ExistingSecrets(selection.Plan));
-        });
-        if (dialog.Cancelled)
+        var review = await Dialogs.ShowApplyAsync(Environment.Name, selection);
+        if (review is null)
         {
             return;
         }
 
+        // Counts, the typed prompt, Check and Apply follow the changes that remain after removals in the review.
+        selection = review.Remaining(Workflow, selection);
         var count = selection.Changes.Count;
         if (Environment.IsProtected
             && !await Dialogs.ConfirmTypedAsync($"Apply to {Environment.Name}", $"Apply {count} {(count == 1 ? "change" : "changes")} to {Environment.Name}?", Environment.Name))
@@ -396,8 +442,7 @@ public sealed partial class PushView : IDisposable
             return;
         }
 
-        var confirmed = dialog.GetValue<ApplyDialogResult>();
-        var confirmation = new ApplyConfirmation(Environment.IsProtected ? Environment.Name : null, confirmed.GlobalConfirmed, confirmed.ExistingSecretsConfirmed);
+        var confirmation = new ApplyConfirmation(Environment.IsProtected ? Environment.Name : null, review.GlobalConfirmed, review.ExistingSecretsConfirmed);
         if (Workflow.Check(selection, confirmation).Count > 0)
         {
             return;
@@ -422,7 +467,7 @@ public sealed partial class PushView : IDisposable
                 await Notifications.ToastAsync($"Applied {ok.Value.Applied} {(ok.Value.Applied == 1 ? "change" : "changes")} to {Environment.Name}", ToastIntent.Success);
                 if (Origin == PushOrigin.Draft)
                 {
-                    ClearDraft();
+                    await CompleteDraftAsync(selection.Changes.Where(c => !c.AwaitsVault).Select(c => c.Key).ToHashSet(StringComparer.Ordinal));
                 }
                 else
                 {
@@ -439,9 +484,39 @@ public sealed partial class PushView : IDisposable
         }
     }
 
-    private void ClearDraft()
+    /// <summary>
+    /// After a successful apply of the draft: when every change was applied the draft is dropped; otherwise it is rebased on one fresh
+    /// export (<see cref="IDraftService.CompleteAsync"/>) so the applied keys stop being pending and every other pending edit, with its
+    /// secret value, stays. When the re-read fails the draft is kept as it is and the user is told.
+    /// </summary>
+    private async Task CompleteDraftAsync(IReadOnlySet<string> appliedKeys)
     {
-        Session.SetDraft(Environment.Name, null, 0);
+        if (_preview is { } preview && preview.Conflicts.Count == 0 && preview.Changes.All(c => appliedKeys.Contains(c.Key)))
+        {
+            StoreDraft(null);
+            return;
+        }
+
+        if (Session.DraftFor(Environment.Name) is not { } draft)
+        {
+            return;
+        }
+
+        var result = await Runner.RunAsync($"Update edits of {Environment.Name}", OperationKind.Read, ct => Drafts.CompleteAsync(draft, appliedKeys, ct), _cts.Token);
+        if (result is OperationResult<RemoteDraft>.Success { Value: var rebased })
+        {
+            StoreDraft(Drafts.PendingKeys(rebased).Count == 0 ? null : rebased);
+            await LoadAsync();
+        }
+        else
+        {
+            _applyError = $"The changes were applied, but the pending edits could not be refreshed ({(result as OperationResult<RemoteDraft>.Failed)?.Message ?? "cancelled"}). They are kept; use Refresh plan.";
+        }
+    }
+
+    private void StoreDraft(RemoteDraft? draft)
+    {
+        Session.SetDraft(Environment.Name, draft, draft is null ? 0 : Drafts.PendingKeys(draft).Count);
         if (Tabs.Tabs.FirstOrDefault(t => t.Descriptor.ProjectId == Session.ProjectId) is { } tab)
         {
             Tabs.SetDirty(tab.Id, Session.TotalPending > 0);

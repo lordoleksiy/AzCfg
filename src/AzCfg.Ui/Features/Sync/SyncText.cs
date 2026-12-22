@@ -23,6 +23,14 @@ public static class SyncText
         _ => Kind(row.Kind),
     };
 
+    /// <summary>What happens to a secret (ADR 0018 amendment 2, B1).</summary>
+    public static string Action(SecretAction action) => action switch
+    {
+        SecretAction.NewSecret => "New secret",
+        SecretAction.NewVersion => "New version",
+        _ => "Link to existing secret",
+    };
+
     public static string KindClass(ChangeKind kind) => kind switch
     {
         ChangeKind.Add => "added",

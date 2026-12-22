@@ -27,6 +27,8 @@ public sealed partial class CompareView : IDisposable
     private bool _matrix;
     private KeyTreeModel<CompareRow>? _model;
     private (ComparisonView View, bool DifferencesOnly, string? Text)? _modelSource;
+    private (string Key, ConfigEnvironment Env, string? Source)? _secretFor;
+    private bool _link;
 
     [Inject] private ICompareService CompareService { get; set; } = default!;
 
@@ -124,6 +126,7 @@ public sealed partial class CompareView : IDisposable
 
     private void SetSides(CompareSide left, CompareSide right)
     {
+        _secretFor = null;
         _error = null;
         _failedFor = null;
         Session.SetComparison(left, right, null);
@@ -150,6 +153,33 @@ public sealed partial class CompareView : IDisposable
             && await Copier.CopyAsync(Session, binding, right.Env, row.Key, value, _cts.Token))
         {
             Session.Select(row.Key);
+        }
+    }
+
+    /// <summary>Opens the "set secret value" or "link existing" panel for the row's key in the right environment (service scope, secret on the left).</summary>
+    private void OpenSecret(CompareRow row, bool link)
+    {
+        if (Session.Comparison is { Right: CompareSide.Environment { Env.Remote: null } right })
+        {
+            _secretFor = (row.Key, right.Env, row.Left?.SecretName);
+            _link = link;
+        }
+    }
+
+    private void CancelSecret() => _secretFor = null;
+
+    private Task SetSecretAsync(SecretString value) =>
+        EditSecretAsync((binding, env, key) => Copier.SetSecretAsync(Session, binding, env, key, value, _cts.Token));
+
+    private Task LinkSecretAsync(string name) =>
+        EditSecretAsync((binding, env, key) => Copier.LinkSecretAsync(Session, binding, env, key, name, _cts.Token));
+
+    private async Task EditSecretAsync(Func<ProjectBinding, ConfigEnvironment, string, Task<bool>> edit)
+    {
+        if (Binding is { } binding && _secretFor is { } target && await edit(binding, target.Env, target.Key))
+        {
+            Session.Select(target.Key);
+            CancelSecret();
         }
     }
 
