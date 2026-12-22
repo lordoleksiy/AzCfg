@@ -76,6 +76,33 @@ public sealed class KeyVaultSecretStoreTests
         Assert.Equal(expected, await store.ExistsAsync(new(uri), default));
     }
 
+    [Theory]
+    [InlineData("https://v1.vault.azure.net/secrets/db--pass", SecretPresence.Enabled)]
+    [InlineData("https://v1.vault.azure.net/secrets/db--pass/v1", SecretPresence.Enabled)]
+    [InlineData("https://v1.vault.azure.net/secrets/db--pass/old", SecretPresence.Missing)]
+    [InlineData("https://v1.vault.azure.net/secrets/none", SecretPresence.Missing)]
+    [InlineData("https://v1.vault.azure.net/secrets/off", SecretPresence.Disabled)]
+    [InlineData("https://v1.vault.azure.net/secrets/off/V1", SecretPresence.Disabled)]
+    [InlineData("https://v1.vault.azure.net/secrets/newestoff", SecretPresence.Disabled)]
+    [InlineData("https://v1.vault.azure.net/secrets/newestoff/v1", SecretPresence.Enabled)]
+    [InlineData("https://v1.vault.azure.net/secrets/newestoffon", SecretPresence.Enabled)]
+    public async Task GetPresenceAsync_TellsDisabledFromMissing_WithoutReadingValues(string uri, SecretPresence expected)
+    {
+        var (store, clients) = Create();
+
+        Assert.Equal(expected, await store.GetPresenceAsync(new(uri), default));
+
+        Assert.Empty(clients.Values.Single().Gets);
+    }
+
+    [Fact]
+    public async Task GetPresenceAsync_Other_failures_propagate()
+    {
+        var (store, _) = Create();
+
+        await Assert.ThrowsAsync<RequestFailedException>(() => store.GetPresenceAsync(new("https://v1.vault.azure.net/secrets/forbidden"), default));
+    }
+
     [Fact]
     public async Task ExistsAsync_Other_failures_propagate()
     {

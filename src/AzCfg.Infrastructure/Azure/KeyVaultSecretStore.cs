@@ -24,10 +24,15 @@ public sealed class KeyVaultSecretStore(Func<Uri, SecretClient> clientFactory) :
         (await Client(vaultUri).SetSecretAsync(name, value, ct)).Value.Id;
 
     /// <summary>
-    /// Lists the secret's version <em>properties</em> (never a value). A versioned identifier exists when that version is listed and not disabled;
-    /// a versionless one when its newest version (by creation time, all pages) is not disabled. A 404 means the secret does not exist.
+    /// <see cref="SecretPresence.Enabled"/> only; a disabled or missing secret is <c>false</c> (see <see cref="GetPresenceAsync"/>).
     /// </summary>
-    public async Task<bool> ExistsAsync(Uri secretUri, CancellationToken ct)
+    public async Task<bool> ExistsAsync(Uri secretUri, CancellationToken ct) => await GetPresenceAsync(secretUri, ct) == SecretPresence.Enabled;
+
+    /// <summary>
+    /// Lists the secret's version <em>properties</em> (never a value). A versioned identifier is judged by that version (missing when it is
+    /// not listed); a versionless one by its newest version (by creation time, all pages). A 404 means the secret does not exist.
+    /// </summary>
+    public async Task<SecretPresence> GetPresenceAsync(Uri secretUri, CancellationToken ct)
     {
         var id = new KeyVaultSecretIdentifier(secretUri);
         try
@@ -39,7 +44,7 @@ public sealed class KeyVaultSecretStore(Func<Uri, SecretClient> clientFactory) :
                 {
                     if (string.Equals(properties.Version, id.Version, StringComparison.OrdinalIgnoreCase))
                     {
-                        return properties.Enabled != false;
+                        return Presence(properties);
                     }
                 }
                 else if (newest is null || (properties.CreatedOn ?? DateTimeOffset.MinValue) > (newest.CreatedOn ?? DateTimeOffset.MinValue))
@@ -48,13 +53,15 @@ public sealed class KeyVaultSecretStore(Func<Uri, SecretClient> clientFactory) :
                 }
             }
 
-            return newest is not null && newest.Enabled != false;
+            return newest is null ? SecretPresence.Missing : Presence(newest);
         }
         catch (RequestFailedException ex) when (ex.Status == 404)
         {
-            return false;
+            return SecretPresence.Missing;
         }
     }
+
+    private static SecretPresence Presence(SecretProperties properties) => properties.Enabled == false ? SecretPresence.Disabled : SecretPresence.Enabled;
 
     /// <summary>Lists secret <em>properties</em> only (<c>GetPropertiesOfSecretsAsync</c>, every page): the name and the enabled flag, never a value.</summary>
     public async Task<IReadOnlyList<SecretNameInfo>> ListNamesAsync(Uri vaultUri, CancellationToken ct)
