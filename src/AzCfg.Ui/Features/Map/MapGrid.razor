@@ -63,7 +63,7 @@
                     @for (var i = 0; i < Map.Columns.Count; i++)
                     {
                         var column = i;
-                        var view = MapCellPresenter.Present(entry.Row.Cells.ElementAtOrDefault(column), Map.Columns[column], entry.Service);
+                        var view = MapCellPresenter.Present(entry.Row.Key, entry.Row.Cells.ElementAtOrDefault(column), Map.Columns[column], entry.Service);
                         <div class="az-map-cell kind-@view.Kind.ToString().ToLowerInvariant() @(view.Different ? "different" : "")" role="cell" @onclick="() => Select(entry, column)">
                             <MapCellContent View="view" />
                         </div>
@@ -76,7 +76,7 @@
 
 @code {
     private const int KeyWidth = 260;
-    private const int ColumnWidth = 170;
+    private const int ColumnWidth = 150;
 
     private List<MapListItem> _items = [];
     private IReadOnlyList<MapListItem>? _source;

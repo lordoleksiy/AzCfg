@@ -67,6 +67,7 @@ bound project, and takes no sides, `--missing` or `--remote`.
 ### D9. UI
 - `TabKind.Map` is the home tab: it opens first when environments are set up; Welcome opens first otherwise and stays reachable.
 - Services are expandable groups; one, several or all are chosen. Filters: differences, missing, secrets, text. Cell inspector.
+  Plain values of secret-like keys are masked, as in the CLI (D8).
   *Unreferenced secrets* is a second view, loaded on demand.
 - A service with a project opens its project tab. The map writes nothing: fixes are made in the project tab.
 - Compare › Matrix is removed with its service, records, tests and docs. Its fix actions remain in the pairwise view.

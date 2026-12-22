@@ -16,29 +16,29 @@ public sealed class MapPresentationTests
     [Fact]
     public void Present_Plain_ShowsTheValue()
     {
-        var view = MapCellPresenter.Present(MapFixtures.Plain("v"), Dev, Orders);
+        var view = MapCellPresenter.Present("Db:Host", MapFixtures.Plain("v"), Dev, Orders);
         Assert.Equal((MapCellKind.Value, "v", false, false), (view.Kind, view.Text, view.Different, view.Inherited));
     }
 
     [Fact]
     public void Present_Different_IsFlagged_ButNotInTheLocalColumn()
     {
-        Assert.True(MapCellPresenter.Present(MapFixtures.Plain("v", MapRelation.Different), Dev, Orders).Different);
-        Assert.False(MapCellPresenter.Present(MapFixtures.Plain("v", MapRelation.Different), Local, Orders).Different);
+        Assert.True(MapCellPresenter.Present("Db:Host", MapFixtures.Plain("v", MapRelation.Different), Dev, Orders).Different);
+        Assert.False(MapCellPresenter.Present("Db:Host", MapFixtures.Plain("v", MapRelation.Different), Local, Orders).Different);
     }
 
     [Fact]
     public void Present_InheritedGlobalValue_IsMarkedInAServiceGroupOnly()
     {
         var cell = MapFixtures.Plain("v") with { Scope = ConfigScope.Global };
-        Assert.True(MapCellPresenter.Present(cell, Dev, Orders).Inherited);
-        Assert.False(MapCellPresenter.Present(cell, Dev, MapFixtures.Service("global", null)).Inherited);
+        Assert.True(MapCellPresenter.Present("Db:Host", cell, Dev, Orders).Inherited);
+        Assert.False(MapCellPresenter.Present("Db:Host", cell, Dev, MapFixtures.Service("global", null)).Inherited);
     }
 
     [Fact]
     public void Present_Secret_ShowsTheNameAndTheTitleSaysSameReference()
     {
-        var view = MapCellPresenter.Present(MapFixtures.Secret("orders--Db--Password"), Dev, Orders);
+        var view = MapCellPresenter.Present("Db:Host", MapFixtures.Secret("orders--Db--Password"), Dev, Orders);
         Assert.Equal(MapCellKind.Secret, view.Kind);
         Assert.Equal("orders--Db--Password", view.Text);
         Assert.Contains("same reference", view.Title);
@@ -48,7 +48,7 @@ public sealed class MapPresentationTests
     [Fact]
     public void Present_LocalSecret_IsMasked()
     {
-        var view = MapCellPresenter.Present(new MapCell(MapRelation.NotCompared) { IsSecret = true }, Local, Orders);
+        var view = MapCellPresenter.Present("Db:Host", new MapCell(MapRelation.NotCompared) { IsSecret = true }, Local, Orders);
         Assert.Equal(MapCellKind.Secret, view.Kind);
         Assert.Equal(SecretPolicy.Mask, view.Text);
     }
@@ -56,10 +56,10 @@ public sealed class MapPresentationTests
     [Fact]
     public void Present_MissingUnavailableAndNull()
     {
-        Assert.Equal(MapCellKind.Missing, MapCellPresenter.Present(MapFixtures.Missing(), Dev, Orders).Kind);
-        var unavailable = MapCellPresenter.Present(MapFixtures.Unavailable(), new MapColumn("prod", false, true, EnvironmentAccess.Forbidden, "no access"), Orders);
+        Assert.Equal(MapCellKind.Missing, MapCellPresenter.Present("Db:Host", MapFixtures.Missing(), Dev, Orders).Kind);
+        var unavailable = MapCellPresenter.Present("Db:Host", MapFixtures.Unavailable(), new MapColumn("prod", false, true, EnvironmentAccess.Forbidden, "no access"), Orders);
         Assert.Equal((MapCellKind.Unavailable, "no access"), (unavailable.Kind, unavailable.Title));
-        Assert.Equal(MapCellKind.Empty, MapCellPresenter.Present(null, Local, Orders).Kind);
+        Assert.Equal(MapCellKind.Empty, MapCellPresenter.Present("Db:Host", null, Local, Orders).Kind);
     }
 
     [Fact]

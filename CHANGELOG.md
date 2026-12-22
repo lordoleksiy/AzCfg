@@ -25,6 +25,9 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 ### Removed
 - UI: Compare › Matrix, replaced by the map. Copying, linking and setting a missing key stays in the pairwise Compare.
 
+### Fixed
+- UI: closing a project tab while its key grid was still loading no longer logs an error or fails the tab.
+
 ## [1.5.0]
 
 ### Added

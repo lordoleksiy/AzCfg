@@ -83,6 +83,19 @@ public sealed class MapTabTests : ShellContext
     }
 
     [Fact]
+    public void Render_PlainValueOfASecretLikeKey_IsMaskedInTheGridAndTheInspector()
+    {
+        _maps.Map = MapFixtures.Map(MapFixtures.Service("orders", null,
+            MapFixtures.Row("Admin:Password", null, MapFixtures.Plain(MapFixtures.Sentinel), MapFixtures.Secret("admin", MapRelation.Different))));
+        var cut = RenderMap();
+        Expand(cut, "orders");
+        Row(cut, "Admin:Password").QuerySelector(".az-map-keycell")!.Click();
+        Assert.Equal(SecretPolicy.Mask, Cells(cut, "Admin:Password")[1]);
+        Assert.Contains(SecretPolicy.Mask, cut.Find(".az-map-detail[data-column='dev']").TextContent);
+        Assert.DoesNotContain(MapFixtures.Sentinel, cut.Markup);
+    }
+
+    [Fact]
     public void Render_UnreadableEnvironment_SaysWhyAndKeepsTheOthers()
     {
         _maps.Map = new EnvironmentMap(MapFixtures.Columns(EnvironmentAccess.Forbidden),
