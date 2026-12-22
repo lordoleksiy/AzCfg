@@ -49,7 +49,8 @@ secret-like keys of a shared `local.settings.json` and the `"value"` of `{"@kv":
 
 ## Compare
 Environment ↔ environment or local ↔ environment, as a tree or a JSON diff; **Matrix** shows the consistency of a key
-across all environments. Secrets are compared by fingerprint, never shown.
+across all environments. Between environments, secrets (Key Vault references) are compared by secret name, not by fingerprint, so a changed
+secret value is not a difference there. Values are never shown.
 
 ![Compare local with dev](images/ui-compare.png)
 

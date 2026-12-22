@@ -5,8 +5,9 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace AzCfg.Ui.Hosting;
 
 /// <summary>
-/// The one-time token of this run (AD-1): 32 random bytes, base64url. It only ever appears in the console login URL
-/// and in the browser address bar; <see cref="ToString"/> never prints it.
+/// The login token of this run (AD-1): 32 random bytes, base64url, valid while the host runs. It appears in the console login URL,
+/// in the browser address bar and in the per-user <c>ui/host.json</c> (so a second <c>azcfg ui</c> can reuse the host);
+/// <see cref="ToString"/> never prints it.
 /// </summary>
 public sealed class AccessToken
 {

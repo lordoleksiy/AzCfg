@@ -1,6 +1,6 @@
 ---
 name: azcfg
-description: Read and change a .NET project's Azure App Configuration / Key Vault config and its local copies (user-secrets, appsettings.local.json, local.settings.json) with the azcfg CLI, safely. Use when a task touches app settings, connection strings, feature config or secrets of a project that uses azcfg.
+description: Read and change a .NET project's Azure App Configuration and Key Vault config and its local copies (appsettings.local.json, user-secrets, local.settings.json) with the azcfg CLI, safely. Use to compare environments (dev, stage, prod), find missing keys, pull or push settings, fix a connection string or feature flag, or check a repository with several services.
 ---
 
 # azcfg for agents
@@ -12,7 +12,9 @@ description: Read and change a .NET project's Azure App Configuration / Key Vaul
 
 - Check the tool: `azcfg --help`. If it is missing, ask the person to run `dotnet tool install --global AzCfg`;
   do not install it yourself.
-- Run commands from the project folder or pass `--project <PATH>`.
+- Run commands from the project folder or pass `--project <PATH>` (a project folder or its `.csproj`). With several
+  services in one repository, always pass `--project` (see *Several services*). `pull`, `config`, `ignore` and
+  `status --check` also find the binding from the repository root.
 - Sign-in goes through `DefaultAzureCredential` and may open a browser. If a command waits for sign-in or fails with an
   auth error, tell the person and let them sign in; never ask for or handle credentials.
 - `azcfg status --json` shows the active environment and what is pending. If the project is not bound to a service
@@ -25,9 +27,12 @@ description: Read and change a .NET project's Azure App Configuration / Key Vaul
 2. **Read first.** `status`, `diff`, `plan`, `config list|get`, `ignore list` and `edit --json` (without `--set`)
    change nothing. Use them freely.
 3. **Show the plan, then ask, before any write to Azure** (`push`, `edit --set/--unset/--secret`, `promote`). Writes
-   need `--yes`; pass it only after the person agreed to that plan.
-4. **Never pass `--confirm <ENV>` on your own.** It is the typed confirmation for protected environments (`prod`,
-   `production`, `prd` by default). Ask the person to run that command themselves.
+   need `--yes`; pass it only after the person agreed to that plan. `edit` and `promote` take `--overwrite-secrets` too.
+4. **Never confirm for the person.** These flags are the person's decision, not yours: `--confirm <ENV>` (protected
+   environments: `prod`, `production`, `prd` by default), `--yes` on a blocked `pull`, `--overwrite-secrets` (replaces
+   an existing Key Vault secret) and `--plain <KEY>` (stores a secret-like key as a plain value). Show what it would do,
+   and pass the flag only after the person explicitly agreed to that exact thing; for `--confirm` ask them to run the
+   command themselves.
 5. **Never handle secret values.** Do not read or print values from user-secrets, `local.settings.json` or a secrets
    `appsettings.local.json`; do not put a secret into `edit --set` (it would become a plain App Configuration value).
    Point a key at an existing Key Vault secret with `edit --secret KEY=SECRET-NAME`; a new secret value is entered by
@@ -45,7 +50,7 @@ description: Read and change a .NET project's Azure App Configuration / Key Vaul
 | What changed locally / in Azure? | `azcfg status --json`, `azcfg diff --json` |
 | Compare two environments | `azcfg diff dev stage --json` (either side may be `local`) |
 | Keys missing somewhere | `azcfg diff --missing --all --json` (exit 1 if any) |
-| Get the latest config of the active env | `azcfg pull --json`; blocked → report `localChanges`, ask before `--force` |
+| Get the latest config of the active env | `azcfg pull --json`; blocked → see *A blocked pull* |
 | Switch environment | `azcfg use <env> --json`; a refusal is data, show it to the person |
 | Push local edits | `azcfg plan --json` → show it → after OK `azcfg push --json --yes` |
 | Push only some keys | `azcfg plan --key "Db:*" --json` → `azcfg push --key "Db:*" --json --yes` |
@@ -54,6 +59,45 @@ description: Read and change a .NET project's Azure App Configuration / Key Vaul
 | Reference an existing secret | after OK `azcfg edit --secret Db:Password=orders--Db--Password --json --yes` |
 | Copy new keys dev → stage | write the promote file, then after OK `azcfg promote dev stage --in promote.json --json --yes` |
 | Keep keys local only | `azcfg ignore add "Logging:*" --json` (nothing is deleted) |
+
+## Several services in one repository
+
+One repository may hold several services (`src/Orders.Api`, `src/Billing.Worker`, a Functions app), each bound to its
+own service name. Never assume one project.
+
+1. Find the service projects: `.csproj` files next to `appsettings*.json`, `local.settings.json` or a `UserSecretsId`
+   (`dotnet sln list`, or search the repository). Skip test and library projects without config.
+2. For each one run `azcfg status --project <PATH> --json`. Not bound → ask the person to run `azcfg use <env>` in
+   that folder once; do not guess a service name.
+3. Run every command per service with its own `--project <PATH>`, and keep the results apart: one plan, one diff, one
+   answer per service. Never apply one service's plan to another.
+
+**"Which keys are missing in stage?"** For each service project:
+
+```
+azcfg diff dev stage --project src/Orders.Api --json
+azcfg diff --missing --all --project src/Orders.Api --json
+```
+
+- In `diff dev stage`, items with `kind` `onlyLeft` exist in dev but not in stage; `onlyRight` the other way round;
+  `different` have another value (secrets show `"***"`). Use the environment names from `azcfg status --json`.
+- `diff --missing --all` lists, per key, `presentIn` and `missingIn` over all environments; exit code 1 means some key
+  is missing somewhere.
+- Report per service: `Orders.Api: missing in stage: A:B, C:D`; then a short total. Do not push anything for this.
+
+## A blocked pull
+
+`azcfg pull --json` can exit 1 with `"blocked": true` before writing anything. Read `blockReason`:
+
+- `unmanagedLocalKeys` (first pull of a project, or after the service changed): `localChanges` names local keys the pull
+  would remove or change. Show them to the person and say a pull overwrites them. Only if they explicitly agree run
+  `azcfg pull --json --yes`.
+- `localChanges`: unpushed local edits. Show `localChanges`; to keep them, `azcfg plan --json` and push first. Only if the
+  person says to discard them, run `azcfg pull --json --force`.
+- `targetNotPatchable` or `environmentNotConfirmed`: report `blockDetail` and ask the person; the second needs them to
+  run `--confirm <ENV>`.
+
+If `--yes` or `--force` is not agreed, leave the files as they are and say so.
 
 `--key` patterns: `*` matches anything including `:`, `global:` limits to global keys; repeatable.
 
@@ -66,8 +110,12 @@ description: Read and change a .NET project's Azure App Configuration / Key Vaul
   not pushed), `warnings[].kind`.
 - After apply: `{"applied": N, "failed": [...]}`; a failed key was changed in Azure meanwhile (etag): pull, then plan
   again.
-- `pull`: `valuesWritten`, `secretsWritten`, `blocked`, `blockReason` (`localChanges`, `targetNotPatchable`,
-  `environmentNotConfirmed`), `localChanges`, `ignored`.
+- `pull`: `valuesWritten`, `secretsWritten`, `blocked`, `blockReason` (`localChanges`, `unmanagedLocalKeys`,
+  `targetNotPatchable`, `environmentNotConfirmed`), `localChanges`, `ignored`.
+- A secret-like key (`Password`, `Secret`, `ConnectionString`...) in `local.settings.json` is planned as a new Key Vault
+  secret. Existing secret with that name: the plan carries a `secretExists` warning and `push` refuses with exit 1
+  until the person agrees to `--overwrite-secrets`. Keeping a key as a plain value is `--plain <KEY>` (`push`, `plan`):
+  only when the person says so.
 - An environment whose writes need a Key Vault choice for new secrets fails in `--json`: ask the person to run the
   push interactively once.
 
