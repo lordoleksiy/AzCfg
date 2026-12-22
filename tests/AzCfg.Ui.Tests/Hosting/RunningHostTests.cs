@@ -19,6 +19,25 @@ public sealed class RunningHostTests : IDisposable
     private UiHostOptions Options(string? demo = null) => new() { StateRoot = _state, Open = _state, Demo = demo };
 
     [Fact]
+    public void Write_OnUnix_IsOwnerOnly_AlsoWhenTheFileExisted()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var file = RunningHost.FilePath(_state);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "old");
+        File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+
+        RunningHost.Write(_state, new RunningHostInfo(Environment.ProcessId, "http://127.0.0.1:5199", "tok"));
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(file)!, "*.tmp"));
+    }
+
+    [Fact]
     public void Write_Read_Delete_RoundTrip()
     {
         RunningHost.Write(_state, new RunningHostInfo(Environment.ProcessId, "http://127.0.0.1:5199", "tok"));
