@@ -86,7 +86,7 @@ public sealed class SyncServiceSecretsOnPushTests
     [Fact]
     public async Task LocalFiles_NewSecretWithoutBoundVault_UsesMostFrequentVault()
     {
-        var s = Create([Ref("Other", OtherUri)], secrets: [new("Api:Key", SecretText)]);
+        var s = Create([Ref("Other", OtherUri)], secrets: [new("Api:Key", "a-value-no-secret-has")]);
 
         var plan = await s.Service.PlanPushAsync(Binding(vault: false), Env, new PushSource.LocalFiles(), Ct);
 

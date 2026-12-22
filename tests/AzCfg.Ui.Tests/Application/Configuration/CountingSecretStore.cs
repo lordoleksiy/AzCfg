@@ -18,5 +18,7 @@ internal sealed class CountingSecretStore(ISecretStore inner) : ISecretStore
 
     public Task<bool> ExistsAsync(Uri secretUri, CancellationToken ct) => inner.ExistsAsync(secretUri, ct);
 
+    public Task<SecretPresence> GetPresenceAsync(Uri secretUri, CancellationToken ct) => inner.GetPresenceAsync(secretUri, ct);
+
     public Task<IReadOnlyList<SecretNameInfo>> ListNamesAsync(Uri vaultUri, CancellationToken ct) => inner.ListNamesAsync(vaultUri, ct);
 }
