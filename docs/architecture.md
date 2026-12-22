@@ -114,7 +114,11 @@
   — секрет ніколи не несе сам текст, лише fingerprint. Локальний ключ — секрет, якщо база/remote вже
   знають його як KV-референс, або (ADR 0018 D1) він прочитаний з окремого secrets-таргета (user-secrets) і невідомий
   базі та remote: тоді push планує новий секрет у Key Vault + референс (`CreateSecret`). Ключ із secrets-таргета, що в
-  Azure plain, лишається plain з `SyncWarning(SecretKeyStoredPlain)`. Спільний таргет (`local.settings.json`) — plain.
+  Azure plain, лишається plain з `SyncWarning(SecretKeyStoredPlain)`. Спільний таргет (`local.settings.json`): новий
+  secret-like ключ — теж новий секрет; `LocalFiles.KeepPlain` (`--plain`) лишає його plain (ADR 0018 amendment 1).
+  Секрет, чиє імʼя вже є у vault (або перевірка не вдалася), дає `SyncWarning(SecretExists)` і блокується
+  `ApplyBlocker.ExistingSecretNotConfirmed` без `ApplyOptions.ConfirmExistingSecrets` (`--overwrite-secrets`).
+  Update зберігає теги та content type налаштування.
   Правило scope для push: локальна зміна ключа, що прийшов з `global`, створює override у scope сервісу (global
   ніколи не перезаписується мовчки); видалення global-ключа (ADR 0018 D3) — лише явне: прибраний з `@global` в edit
   JSON або `push --delete --key global:<Key>`; інакше `DeleteSkipped`. Видалення global — глобальна зміна (`TouchesGlobal`).
@@ -363,11 +367,13 @@ public interface ILocalFileText         // File lens (ADR 0021): реальни�
 ProjectResolution r = await projects.ResolveAsync(repoPath, ct);
 // 1.4.1: без маніфесту і власного binding — правило BindingLookup, спільне з UI: binding теки проєкту (або предка, що
 // вказує на цей .csproj); з кореня репозиторію — єдиний binding проєктів під ним (кілька різних → помилка з --project).
+// 1.4.2: BindingLookup — єдиний, хто читає binding (FindForPathAsync, FindOwnAsync, ReloadAsync); далі всюди binding.RepoPath.
 // r.Existing != null → клієнт використовує запамʼятований ProjectBinding без запитань;
 // інакше клієнт обирає з r.TargetOptions (LocalTargetOption: Target, Exists, IsSafeForSecrets).
 ProjectBinding b = await projects.BindAsync(repoPath, service, valuesTarget, secretsTarget, ct);
 
 PullResult pulled = await sync.PullAsync(b, env, progress, force: false, ct); // Blocked, Warnings, Ignored
+// 1.4.2: без snapshot і з локальними ключами, які pull видалив би чи змінив, → Blocked, UnmanagedLocalKeys (ADR 0013 amendment 2).
 
 // push: бібліотечний дефолт — з локальних файлів (upsert; Delete: true додає видалення);
 // edit — push відредагованого JSON; promote — лише Add ключів, яких нема в цільовому середовищі.

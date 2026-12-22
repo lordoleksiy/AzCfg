@@ -391,7 +391,7 @@ in the activity bar.
 | G17 | `LocalSettingsTarget` not implemented | `local.settings.json` listed read-only until CLI 0.6.0 (LS1); then a target | I1, U1, UX3 |
 | G18 | Default-environment rule lives in the CLI | `EnvironmentRules.SelectDefault` (same rule) | S1 |
 | G19 | `ResolveAsync` of a bound project gives no candidates/targets → re-bind impossible | `ProposeSetupAsync` builds `TargetOptions` (`CanHandle` + `InspectAsync`, format `LocalSettings` → `FlatDictionary`, else `NestedJson`) and `Candidates` (`ListServicePrefixesAsync` of the default env, current service first), `IsConfident = false`, keeps `Existing` | S1 |
-| G20 | First pull (no active env) silently overwrites existing local files | `UnmanagedLocalKeysAsync` → confirm before pull | S3, U4 |
+| G20 | First pull (no active env) silently overwrites existing local files | Core blocks the pull with `PullBlockReason.UnmanagedLocalKeys` → confirm (ADR 0013 amendment 2, 1.4.2) | S3, U4 |
 | G21 | ASP.NET Core logs request URLs (with `?t=`) | `Logging:LogLevel:Microsoft.AspNetCore = Warning`; own code never logs the token | F1, P2 |
 | G22 | Dynamic port known only after start | URL from `IServerAddressesFeature` on `ApplicationStarted` | P2 |
 | G23 | Static registries = global state, break parallel tests | DI registrations (`TabRegistration`, …) | F1 |
@@ -879,8 +879,6 @@ public interface ISyncWorkflowService
     Task<IReadOnlyList<AzureResource>> ListVaultsAsync(CancellationToken ct);              // ordered by name
     /// Active env only. From DiffAsync.
     Task<PullPreview> PreviewPullAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct);
-    /// Keys of the local targets when binding.ActiveEnvironment is null (a first pull replaces them, G20); else [].
-    Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct);
     Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, bool force, CancellationToken ct);
     Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyCollection<string> keys, CancellationToken ct);
     Task ResolveConflictAsync(ProjectBinding binding, ConfigEnvironment env, string key, ConflictChoice choice, CancellationToken ct);

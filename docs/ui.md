@@ -1,4 +1,4 @@
-# AzCfg UI — a tour (1.4.1)
+# AzCfg UI — a tour (1.4.2)
 
 `azcfg ui` is a local web UI shipped in the `azcfg` tool. It runs on `127.0.0.1` with a one-time token and uses the same
 sign-in, RBAC roles and user state as the CLI. Every screen below is from `azcfg ui --demo` (an in-memory world, no Azure

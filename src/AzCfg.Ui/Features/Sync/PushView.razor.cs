@@ -181,7 +181,7 @@ public sealed partial class PushView : IDisposable
         {
             OperationResult<PullResult>? result = null;
             await RunBusyAsync(async () => result = await Runner.RunAsync($"Discard local change of {row.Key}", OperationKind.Write,
-                ct => Workflow.PullSelectedAsync(CurrentBinding, Environment, [row.Key], ct), CancellationToken.None));
+                ct => Workflow.PullSelectedAsync(CurrentBinding, Environment, [row.Key], new PullOptions(ConfirmUnmanaged: true), ct), CancellationToken.None)); // discarding is the confirmation
             Session.Invalidate(InvalidationCause.LocalWrite);
             if (result is not OperationResult<PullResult>.Success { Value.Blocked: false })
             {

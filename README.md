@@ -123,13 +123,17 @@ and `azcfg ignore`). `pull`/`use --service X` on a project bound to another serv
 azcfg use dev                     # pull dev into the local targets and make it the active environment
 azcfg pull --service orders-api   # first pull when the service cannot be detected from the project
 azcfg pull                        # re-pull the active environment (--env <ENV> for another)
+azcfg pull --yes                  # first pull: overwrite local keys azcfg never wrote, without asking
 azcfg pull --force                # overwrite local changes that were not pushed
 azcfg pull --key "Db:*"           # pull only the matching keys of the active environment (repeatable)
 azcfg pull --key Db:Host --force  # resolve one conflict by keeping the remote value
 ```
 
-`use` is safe by default: it lists the blocking keys when local changes would be overwritten, asks before the first
-activation overwrites unmanaged local keys (`--yes` skips it) and, for a protected environment, before secrets are
+The first pull of a project (also after its service was changed) lists the local keys it would remove or change and asks;
+`--yes` skips the question. With `--json` it writes nothing and returns `"blockReason": "unmanagedLocalKeys"` with exit code 1.
+
+`use` is safe by default: it lists the blocking keys when local changes would be overwritten, asks the same question on the
+first activation and, for a protected environment, before secrets are
 written to local files (`--confirm <ENV>` skips it). `pull` and `use` of a protected environment into a tracked
 `appsettings*.json` always need the typed name (`--confirm <ENV>`). With `--json` it never prompts and reports the refusal as data.
 
@@ -155,6 +159,11 @@ Writes use etags, so a key changed remotely since your last pull is reported ins
 - **New secrets.** A key that exists only in user-secrets (a separate secrets target) is pushed as a new Key Vault secret
   plus a Key Vault reference in App Configuration (`Add secret` in the plan); the value never goes to App Configuration.
   A key that is already plain remotely stays plain and gets a `secretKeyStoredPlain` warning.
+  In a shared `local.settings.json` the same holds for new keys with a secret-like name (`Password`, `ConnectionString`, ...);
+  `--plain <KEY>` (on `plan` and `push`) pushes such a key as a plain value.
+- **Existing secrets.** When a new secret's name already exists in the vault (or that cannot be checked), the plan has a
+  `secretExists` warning with the vault and secret name. Writing a new version of it needs `--overwrite-secrets` (`push`, `edit`,
+  `promote`) or a separate answer to the prompt; `--yes` alone is refused with exit code 1.
 - **Global deletes.** A global key deleted locally is never deleted by accident: `azcfg push --delete --key global:Logging:Level`
   (or removing it from `@global` in the edit JSON) plans the delete, which needs the global confirmation (`--yes` or the prompt).
   Without the explicit `global:` key it is only reported (`deleteSkipped`).
@@ -239,7 +248,8 @@ local targets (file names only in the findings):
 ### 8. Protected environments
 
 Applying to a protected environment (by default `prod`, `production`, `prd`) requires typing its name, or
-`--confirm <ENV>` in scripts. `--yes` skips other confirmation prompts.
+`--confirm <ENV>` in scripts. `--yes` skips other confirmation prompts, except overwriting existing Key Vault secrets
+(`--overwrite-secrets`).
 
 ```bash
 azcfg push --env prod --confirm prod
