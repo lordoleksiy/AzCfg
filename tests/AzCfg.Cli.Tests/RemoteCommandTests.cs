@@ -175,6 +175,7 @@ public sealed class RemoteCommandTests
             .AddSingleton<IUserStateStore>(new StubState())
             .AddSingleton<IProjectService>(new StubProjects())
             .AddSingleton<ISyncService>(new StubSync(s))
+            .AddSingleton<AzCfg.Core.Map.IEnvironmentMapService, Commands.StubEnvironmentMapService>()
             .AddSingleton<IMigrationService>(new StubMigration(s))
             .AddSingleton<IConfigComparisonService>(new StubComparison(s))
             .AddSingleton<IHealthService>(new StubHealth(s))

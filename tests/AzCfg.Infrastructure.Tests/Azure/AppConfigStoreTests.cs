@@ -256,4 +256,22 @@ public sealed class AppConfigStoreTests
     public void ToSetting_CreateSecret_Throws() =>
         Assert.Throws<ArgumentException>(() =>
             AppConfigStore.ToSetting(MakeChange(ChangeKind.CreateSecret, new ConfigValue.KeyVaultRef(SecretUri)), "crm"));
+
+    [Theory]
+    [InlineData("crm:A:B", "crm", ConfigScope.Service, "A:B")]
+    [InlineData("global:A", null, ConfigScope.Global, "A")]
+    public void ToStoreEntry_AnyService_SplitsThePrefix(string storeKey, string? service, ConfigScope scope, string path)
+    {
+        var entry = AppConfigStore.ToStoreEntry(new ConfigurationSetting(storeKey, "v"))!;
+
+        Assert.Equal((service, scope, path), (entry.Service, entry.Entry.Scope, entry.Entry.Key));
+    }
+
+    [Theory]
+    [InlineData("NoPrefix")]
+    [InlineData(":A")]
+    [InlineData("crm:")]
+    [InlineData(".appconfig.featureflag/Beta")]
+    public void ToStoreEntry_KeyWithoutPrefixOrPath_IsSkipped(string storeKey) =>
+        Assert.Null(AppConfigStore.ToStoreEntry(new ConfigurationSetting(storeKey, "v")));
 }

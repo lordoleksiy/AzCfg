@@ -50,6 +50,7 @@ description: Read and change a .NET project's Azure App Configuration and Key Va
 | What changed locally / in Azure? | `azcfg status --json`, `azcfg diff --json` |
 | Compare two environments | `azcfg diff dev stage --json` (either side may be `local`) |
 | Keys missing somewhere | `azcfg diff --missing --all --json` (exit 1 if any) |
+| All services × all environments | `azcfg diff --services --json`, or `azcfg diff --services orders,billing --json` (see *Every service at once*) |
 | Get the latest config of the active env | `azcfg pull --json`; blocked → see *A blocked pull* |
 | Switch environment | `azcfg use <env> --json`; a refusal is data, show it to the person |
 | Push local edits | `azcfg plan --json` → show it → after OK `azcfg push --json --yes` |
@@ -114,6 +115,23 @@ azcfg diff --missing --all --project src/Orders.Api --json
 - `diff --missing --all` lists, per key, `presentIn` and `missingIn` over all environments; exit code 1 means some key
   is missing somewhere.
 - Report per service: `Orders.Api: missing in stage: A:B, C:D`; then a short total. Do not push anything for this.
+
+## Every service at once
+
+`azcfg diff --services --json` reads every service in the stores, also those that are not cloned or bound here. It is
+read only, needs no bound project and never reads a secret value.
+
+- `columns` are `local` and the environments; `services[].rows[].cells[i]` belongs to `columns[i]`. A row is one key.
+- Only keys with a gap or a difference are listed. Add `--same` to list every key: use it to answer "does stage have
+  key X?", because an unlisted key is either equal everywhere or does not exist at all.
+- `relation`: `missing`, `different`, `same`, `unavailable` (that store could not be read: say so, never report it as
+  missing), `notCompared` (a local secret). `scope: "global"` in a service's row is a value inherited from `global`.
+- For a secret, `same` means the same secret name, not the same value. A local value normally differs.
+- "Are the keys this change needs present in stage?": collect the keys from the code, run
+  `azcfg diff --services orders,billing --same --json` with the services it touches, and look up each key in the row of its
+  service, then in `global`. A key in neither exists in no environment you could read.
+- `secrets` (only without names): secrets not referenced by App Configuration or bound apps. An app may read the vault
+  directly, so never call them unused and never suggest deleting them. A non-empty `unread` means the list is incomplete.
 
 ## A blocked pull
 

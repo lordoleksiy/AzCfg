@@ -1,4 +1,6 @@
 using AzCfg.Core.Abstractions;
+using AzCfg.Core.Health;
+using AzCfg.Core.Map;
 using AzCfg.Core.Model;
 using AzCfg.Core.Remotes;
 using AzCfg.Core.Sync;
@@ -12,9 +14,10 @@ namespace AzCfg.Cli.Commands;
 /// Compares two sides: no args = local and the active environment, <c>&lt;env&gt;</c> = local and that environment,
 /// <c>&lt;a&gt; &lt;b&gt;</c> = two environments (either may be <c>local</c>). <c>--missing --all</c> lists keys absent from some environments
 /// and exits 1 when there are any. A side may be <c>env@remote</c> (or <c>--remote</c> with one environment) for an App Service / Function App;
-/// <c>diff dev@app dev</c> (a remote and its own App Configuration environment) shows the migration classification (<see cref="IMigrationService"/>, <see cref="MigrationView"/>). Plain values are shown, secrets only as same/different, never their values.
+/// <c>diff dev@app dev</c> (a remote and its own App Configuration environment) shows the migration classification (<see cref="IMigrationService"/>, <see cref="MigrationView"/>). <c>--services</c> shows every service of the
+/// stores without needing a bound project (<see cref="IEnvironmentMapService"/>, <see cref="MapView"/>). Plain values are shown, secrets only as same/different, never their values.
 /// </summary>
-public sealed class DiffCommand(IProjectService projects, ISyncService sync, IConfigComparisonService comparison, IUserStateStore state, IEnvironmentResolver resolver, IMigrationService migration, IAnsiConsole console)
+public sealed class DiffCommand(IProjectService projects, ISyncService sync, IConfigComparisonService comparison, IUserStateStore state, IEnvironmentResolver resolver, IMigrationService migration, IEnvironmentMapService map, IAnsiConsole console)
     : AsyncCommand<DiffSettings>
 {
     private const string LocalWord = "local";
@@ -22,6 +25,11 @@ public sealed class DiffCommand(IProjectService projects, ISyncService sync, ICo
     public override async Task<int> ExecuteAsync(CommandContext context, DiffSettings settings, CancellationToken ct)
     {
         var profile = await state.LoadProfileAsync(ct) ?? throw new InvalidOperationException("No profile found. Run 'azcfg init' first.");
+        if (settings.Services.IsSet)
+        {
+            return await ServicesAsync(resolver.Resolve(profile), settings, ct);
+        }
+
         var repo = Path.GetFullPath(settings.Project);
         var resolution = await projects.ResolveAsync(repo, ct);
         ManifestNoticeView.Render(console, resolution, settings.Json);
@@ -89,6 +97,31 @@ public sealed class DiffCommand(IProjectService projects, ISyncService sync, ICo
         }
 
         return missing.Count == 0 ? 0 : 1;
+    }
+
+    private async Task<int> ServicesAsync(IReadOnlyList<ConfigEnvironment> environments, DiffSettings settings, CancellationToken ct)
+    {
+        var names = settings.ServiceNames;
+        var result = await map.GetAsync(environments, new EnvironmentMapOptions(names, Secrets: names is null), ct);
+        var unreadable = result.Columns.Where(c => !c.IsLocal && c.Access != EnvironmentAccess.Ok).Select(c => c.Name).ToList();
+        var allFailed = unreadable.Count == environments.Count;
+        if (!allFailed && names?.Where(n => !result.Services.Any(s => s.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).ToList() is { Count: > 0 } unknown)
+        {
+            throw new InvalidOperationException($"No keys found for service {string.Join(", ", unknown.Select(n => $"'{n}'"))}"
+                + (unreadable.Count > 0 ? $" (not read: {string.Join(", ", unreadable)})." : "."));
+        }
+
+        var shown = MapView.Shown(result, settings.Same);
+        if (settings.Json)
+        {
+            console.Profile.Out.Writer.WriteLine(CliJson.Serialize(shown));
+        }
+        else
+        {
+            MapView.Render(console, shown, result.Services.Sum(s => s.Rows.Count));
+        }
+
+        return allFailed ? 1 : 0;
     }
 
     private static CompareSide Local() => new CompareSide.Local();
