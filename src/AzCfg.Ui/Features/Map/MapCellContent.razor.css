@@ -1,0 +1,40 @@
+.az-map-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.az-map-secret {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.az-map-empty,
+.az-map-missing,
+.az-map-unavailable {
+    color: var(--colorNeutralForeground3);
+}
+
+.az-map-missing,
+.az-map-unavailable {
+    font-style: italic;
+}
+
+.az-map-global {
+    flex-shrink: 0;
+    padding: 0 4px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 3px;
+    color: var(--colorNeutralForeground3);
+    font-size: 10px;
+    text-transform: uppercase;
+}
+
+.az-map-diffmark {
+    flex-shrink: 0;
+    color: var(--az-diff-modified);
+    font-weight: 700;
+}

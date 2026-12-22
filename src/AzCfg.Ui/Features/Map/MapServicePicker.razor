@@ -1,0 +1,58 @@
+<div class="az-map-picker">
+    <FluentButton Appearance="@(State.AllSelected ? ButtonAppearance.Outline : ButtonAppearance.Primary)" Size="ButtonSize.Small"
+                  aria-haspopup="listbox" aria-expanded="@(_open ? "true" : "false")" Title="Choose the services to show" OnClick="() => _open = !_open">@Label</FluentButton>
+    @if (_open)
+    {
+        <div class="az-map-picker-pop" role="listbox" aria-multiselectable="true" aria-label="Services">
+            <input class="az-input az-map-picker-search" type="search" placeholder="Search services…" aria-label="Search services"
+                   value="@_query" @oninput="e => _query = e.Value as string" />
+            <button type="button" class="az-map-picker-all @(State.AllSelected ? "selected" : "")" role="option" aria-selected="@(State.AllSelected ? "true" : "false")"
+                    @onclick="SelectAllAsync">All services (@Names.Count)</button>
+            <div class="az-map-picker-list">
+                @foreach (var name in Shown)
+                {
+                    var service = name;
+                    <label class="az-map-picker-item" role="option" aria-selected="@(State.IsSelected(service) ? "true" : "false")">
+                        <input type="checkbox" checked="@State.IsSelected(service)" @onchange="() => ToggleAsync(service)" />
+                        <span class="az-mono">@service</span>
+                    </label>
+                }
+                @if (Shown.Count == 0)
+                {
+                    <span class="az-map-picker-none">No service matches</span>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool _open;
+    private string? _query;
+
+    [Parameter, EditorRequired] public MapViewState State { get; set; } = default!;
+
+    /// <summary>Every service of the map, in map order.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<string> Names { get; set; } = [];
+
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private IReadOnlyList<string> Shown =>
+        [.. Names.Where(n => string.IsNullOrWhiteSpace(_query) || n.Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase))];
+
+    private string Label => State.AllSelected ? "Services: all"
+        : State.Selected.Count <= 2 ? $"Services: {string.Join(", ", Names.Where(State.IsSelected))}"
+        : $"Services: {State.Selected.Count} chosen";
+
+    private async Task ToggleAsync(string service)
+    {
+        State.ToggleService(service);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task SelectAllAsync()
+    {
+        State.SelectAll();
+        await OnChanged.InvokeAsync();
+    }
+}
