@@ -89,6 +89,33 @@ public sealed class PushSecretChoiceTests : SyncContext
     }
 
     [Fact]
+    public void LinkExisting_ThatCannotBePlanned_IsUndone_AndTheReviewStaysUsable()
+    {
+        Workflow.PushPlan = (b, _) => Plan(b, Dev, [NewSecret()]);
+        Workflow.SecretChoicePlan = (b, e, choices) => choices.Count > 0 ? throw new ArgumentException("secret 'typo' was not found") : Plan(b, e, [NewSecret()]);
+        var cut = RenderSync(Seed(WithVault()));
+
+        Link(cut).Click();
+        cut.WaitForAssertion(() => cut.Find("input[aria-label='Secret name']").Input("typo"));
+        Click(cut, "Link secret");
+
+        cut.WaitForAssertion(() => Assert.Equal([1, 0], Workflow.SecretChoices.TakeLast(2).Select(c => c.Count)));
+        cut.WaitForAssertion(() => Assert.NotNull(Link(cut)));
+    }
+
+    [Fact]
+    public void SecretWithoutAVault_IsShownAndSelectedByItsKey()
+    {
+        Workflow.PushPlan = (b, _) => Plan(b, Dev, [new(ChangeKind.CreateSecret, null, null, "orders--Api--Key", new SecretString(Sentinel)) { PendingKey = "Api:Key", PendingScope = ConfigScope.Service }]) with { RequiresVaultChoice = true };
+        var cut = RenderSync(Seed(WithVault()));
+
+        var check = cut.Find("tbody input.az-sync-check");
+        Assert.True(check.HasAttribute("checked"));
+        Assert.False(check.HasAttribute("disabled"));
+        Assert.Contains("Api:Key", cut.Find("tbody tr").TextContent);
+    }
+
+    [Fact]
     public void ExistingKeyOfTheLocalFiles_HasNoLinkSwitch()
     {
         Workflow.PushPlan = (b, _) => Plan(b, Dev, [NewSecret() with { Before = new ConfigEntry("Api:Key", ConfigScope.Service, new ConfigValue.KeyVaultRef(OwnUri)) }]);

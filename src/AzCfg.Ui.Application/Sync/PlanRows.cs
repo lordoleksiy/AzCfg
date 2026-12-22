@@ -28,9 +28,9 @@ public static class PlanRows
         var entry = change.After ?? change.Before;
         var isSecret = change.Kind == ChangeKind.CreateSecret || SecretPolicy.IsSecret(entry?.Key ?? string.Empty, null, entry, null, binding);
         return new(
-            entry?.Key ?? change.SecretName ?? string.Empty,
+            entry?.Key ?? change.PendingKey ?? change.SecretName ?? string.Empty,
             change.Kind,
-            entry?.Scope ?? ConfigScope.Service,
+            entry?.Scope ?? change.PendingScope ?? ConfigScope.Service,
             isSecret,
             PlainOf(change.Before),
             PlainOf(change.After),
@@ -38,7 +38,7 @@ public static class PlanRows
             change.Kind == ChangeKind.CreateSecret && change.After is null,
             change.Kind is ChangeKind.Add or ChangeKind.Update && change.After?.Value is ConfigValue.KeyVaultRef)
         {
-            CanKeepPlain = change is { Kind: ChangeKind.CreateSecret, Before: null, After: not null } && binding.SecretsTarget == binding.ValuesTarget,
+            CanKeepPlain = change is { Kind: ChangeKind.CreateSecret, Before: null } && (change.After is not null || change.PendingKey is not null) && binding.SecretsTarget == binding.ValuesTarget,
             IsNewKey = change.Before is null,
             Action = change.SecretAction,
             Vault = change.SecretAction is null ? null : change.Vault ?? VaultOf(entry),

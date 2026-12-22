@@ -92,7 +92,8 @@ public sealed class SyncWorkflowPushTests
         var preview = await w.Workflow.PreviewPushAsync(w.Binding, w.Env, false, w.Ct);
 
         var row = Assert.Single(preview.Changes);
-        Assert.Equal(new ChangeRow("Api:Key", ChangeKind.CreateSecret, ConfigScope.Service, true, null, null, "crm--Api--Key", false), row);
+        Assert.Equal(new ChangeRow("Api:Key", ChangeKind.CreateSecret, ConfigScope.Service, true, null, null, "crm--Api--Key", false) { Action = SecretAction.NewVersion, Vault = row.Vault }, row);
+        Assert.NotNull(row.Vault);
         Assert.DoesNotContain(SyncWorld.Sentinel, JsonSerializer.Serialize(preview));
         Assert.DoesNotContain(SyncWorld.Sentinel, preview.ToString());
     }
@@ -109,7 +110,7 @@ public sealed class SyncWorkflowPushTests
         Assert.Equal(PushOrigin.Draft, preview.Origin);
         Assert.True(preview.Plan.RequiresVaultChoice);
         var row = Assert.Single(preview.Changes);
-        Assert.Equal(new ChangeRow("crm--Api--Token", ChangeKind.CreateSecret, ConfigScope.Service, true, null, null, "crm--Api--Token", true) { IsNewKey = true }, row);
+        Assert.Equal(new ChangeRow("Api:Token", ChangeKind.CreateSecret, ConfigScope.Service, true, null, null, "crm--Api--Token", true) { IsNewKey = true }, row);
         Assert.Contains(ApplyBlock.VaultChoiceRequired, w.Workflow.Check(preview, new ApplyConfirmation(null, false)));
         Assert.DoesNotContain(SyncWorld.Sentinel, JsonSerializer.Serialize(preview));
         Assert.DoesNotContain(SyncWorld.Sentinel, preview.ToString());

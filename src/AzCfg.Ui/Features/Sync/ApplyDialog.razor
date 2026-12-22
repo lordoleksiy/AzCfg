@@ -30,13 +30,10 @@
                             <td>@(row.Scope == ConfigScope.Global ? "global" : "service")</td>
                             <td class="az-apply-value">@Value(row)</td>
                             <td>
-                                @if (!row.AwaitsVault)
-                                {
-                                    <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" IconOnly="true" Class="az-apply-remove"
-                                                  Title="@($"Remove {row.Key} from this apply")" aria-label="@($"Remove {row.Key}")" OnClick="() => Remove(row.Key)">
-                                        <FluentIcon Value="@(new Icons.Regular.Size16.Dismiss())" />
-                                    </FluentButton>
-                                }
+                                <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" IconOnly="true" Class="az-apply-remove"
+                                              Title="@($"Remove {row.Key} from this apply")" aria-label="@($"Remove {row.Key}")" OnClick="() => Remove(row.Key)">
+                                    <FluentIcon Value="@(new Icons.Regular.Size16.Dismiss())" />
+                                </FluentButton>
                             </td>
                         </tr>
                     }

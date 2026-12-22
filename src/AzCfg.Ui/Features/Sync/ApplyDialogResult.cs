@@ -13,5 +13,5 @@ public sealed record ApplyDialogResult(bool GlobalConfirmed, bool ExistingSecret
     /// confirmations follow the remaining changes); the same preview when nothing was removed.
     /// </summary>
     public PushPreview Remaining(ISyncWorkflowService workflow, PushPreview preview) =>
-        RemainingKeys is { } keys && preview.Changes.Any(c => !c.AwaitsVault && !keys.Contains(c.Key)) ? workflow.Select(preview, keys) : preview;
+        RemainingKeys is { } keys && preview.Changes.Any(c => !keys.Contains(c.Key)) ? workflow.Select(preview, keys) : preview;
 }

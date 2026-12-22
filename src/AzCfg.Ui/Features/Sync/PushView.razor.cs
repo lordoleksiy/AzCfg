@@ -70,7 +70,7 @@ public sealed partial class PushView : IDisposable
 
     private bool Busy => _busy || Runner.Running.Any(o => o.Kind == OperationKind.Write);
 
-    private bool AllSelected => _preview is { } p && p.Changes.Where(c => !c.AwaitsVault).All(c => _selected.Contains(c.Key));
+    private bool AllSelected => _preview is { } p && p.Changes.All(c => _selected.Contains(c.Key));
 
     /// <summary>Blocks that disable Apply; the confirmations are asked for by the apply flow itself.</summary>
     private IReadOnlyList<ApplyBlock> HardBlocks =>
@@ -133,7 +133,7 @@ public sealed partial class PushView : IDisposable
         {
             case OperationResult<PushPreview>.Success s:
                 _preview = s.Value;
-                _review = BasketReview.From(s.Value.Changes.Where(c => !c.AwaitsVault).Select(c => c.Key), Session.BasketFor(Environment.Name, Lane));
+                _review = BasketReview.From(s.Value.Changes.Select(c => c.Key), Session.BasketFor(Environment.Name, Lane));
                 _selected.Clear();
                 _selected.UnionWith(_review.Preselected);
                 Reselect();
@@ -218,7 +218,7 @@ public sealed partial class PushView : IDisposable
         _selected.Clear();
         if (e.Value is true && _preview is not null)
         {
-            _selected.UnionWith(_preview.Changes.Where(c => !c.AwaitsVault).Select(c => c.Key));
+            _selected.UnionWith(_preview.Changes.Select(c => c.Key));
         }
 
         Reselect();
@@ -321,20 +321,46 @@ public sealed partial class PushView : IDisposable
 
             try
             {
-                var linked = Drafts.SetSecretReference(draft, new DraftKey(row.Scope, row.Key), name);
-                Session.SetDraft(Environment.Name, linked, Drafts.PendingKeys(linked).Count);
+                StoreDraft(Drafts.SetSecretReference(draft, new DraftKey(row.Scope, row.Key), name));
             }
             catch (ArgumentException e)
             {
                 await Notifications.ToastAsync(e.Message, ToastIntent.Error);
                 return;
             }
+
+            await LoadAsync();
+            await UndoLinkAsync(() => StoreDraft(draft));
         }
         else
         {
+            var chosen = _secretChoices.TryGetValue((row.Key, row.Scope), out var previous);
             _secretChoices[(row.Key, row.Scope)] = name;
+            await LoadAsync();
+            await UndoLinkAsync(() =>
+            {
+                if (chosen)
+                {
+                    _secretChoices[(row.Key, row.Scope)] = previous;
+                }
+                else
+                {
+                    _secretChoices.Remove((row.Key, row.Scope));
+                }
+            });
+        }
+    }
+
+    /// <summary>A link that cannot be planned (no such secret, or it is disabled) is undone and planned again, so the review stays usable.</summary>
+    private async Task UndoLinkAsync(Action undo)
+    {
+        if (_loadError is not { } error)
+        {
+            return;
         }
 
+        undo();
+        await Notifications.ToastAsync(error, ToastIntent.Error);
         await LoadAsync();
     }
 
@@ -467,7 +493,7 @@ public sealed partial class PushView : IDisposable
                 await Notifications.ToastAsync($"Applied {ok.Value.Applied} {(ok.Value.Applied == 1 ? "change" : "changes")} to {Environment.Name}", ToastIntent.Success);
                 if (Origin == PushOrigin.Draft)
                 {
-                    await CompleteDraftAsync(selection.Changes.Where(c => !c.AwaitsVault).Select(c => c.Key).ToHashSet(StringComparer.Ordinal));
+                    await CompleteDraftAsync(selection.Changes.Select(c => c.Key).ToHashSet(StringComparer.Ordinal));
                 }
                 else
                 {

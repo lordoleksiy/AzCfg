@@ -4,7 +4,7 @@ using AzCfg.Core.Sync;
 namespace AzCfg.Ui.Application.Sync;
 
 /// <summary>
-/// One planned change. <see cref="Key"/> = <c>(After ?? Before)?.Key</c>, or the <see cref="SecretName"/> for a
+/// One planned change. <see cref="Key"/> = <c>(After ?? Before)?.Key</c>, or <see cref="Change.PendingKey"/> for a
 /// CreateSecret awaiting a vault (<see cref="AwaitsVault"/>). <see cref="Before"/>/<see cref="After"/> only for plain values.
 /// </summary>
 public sealed record ChangeRow(string Key, ChangeKind Kind, ConfigScope Scope, bool IsSecret, string? Before, string? After, string? SecretName, bool AwaitsVault, bool IsReference = false)
@@ -13,7 +13,7 @@ public sealed record ChangeRow(string Key, ChangeKind Kind, ConfigScope Scope, b
     public bool IsKeyVault => IsSecret || IsReference || Kind == ChangeKind.CreateSecret;
 
     /// <summary>
-    /// A new secret of a shared values/secrets target whose key is known (a vault is chosen): it can be pushed as a plain value instead
+    /// A new secret of a shared values/secrets target, with or without a vault: it can be pushed as a plain value instead
     /// (<c>PushSource.LocalFiles.KeepPlain</c>, ADR 0018 amendment 1, A1).
     /// </summary>
     public bool CanKeepPlain { get; init; }
