@@ -1,0 +1,51 @@
+<InspectorPane Title="@(Detail?.Key ?? "Environment map")" Subtitle="@(Detail is null ? null : $"service {Detail.Service}")">
+    @if (Detail is null)
+    {
+        <span class="az-map-hint">Select a key to see every environment.</span>
+    }
+    else
+    {
+        @if (Detail.Ignored)
+        {
+            <p class="az-map-hint">Ignored by the project's ignore rules: this key is not compared.</p>
+        }
+        @foreach (var column in Detail.Columns)
+        {
+            <InspectorSection Title="@column.Column">
+                <div class="az-map-detail" data-column="@column.Column">
+                    <div class="az-map-detail-value">
+                        <MapCellContent View="column.View" />
+                    </div>
+                    <span class="az-map-meta">@column.Relation</span>
+                    @if (column.Vault is not null)
+                    {
+                        <span class="az-map-meta">vault @column.Vault</span>
+                    }
+                    @if (column.Scope is not null)
+                    {
+                        <span class="az-map-meta">scope @column.Scope · @(column.Label is null ? "no label" : $"label {column.Label}")</span>
+                    }
+                    @if (column.LocalFile is not null)
+                    {
+                        <span class="az-map-meta">file @column.LocalFile</span>
+                    }
+                </div>
+            </InspectorSection>
+        }
+
+        @if (Detail.Project is { } project)
+        {
+            <div class="az-map-actions">
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Title="Open the project tab on this key"
+                              OnClick="() => OnOpenProject.InvokeAsync(new MapProjectRequest(project, Detail.Key))">Open project</FluentButton>
+            </div>
+        }
+    }
+</InspectorPane>
+
+@code {
+    /// <summary>The selected row; null shows a hint. Read-only: the map has no edit action.</summary>
+    [Parameter] public MapDetail? Detail { get; set; }
+
+    [Parameter] public EventCallback<MapProjectRequest> OnOpenProject { get; set; }
+}

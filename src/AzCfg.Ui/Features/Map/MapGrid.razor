@@ -1,0 +1,119 @@
+@using AzCfg.Core.Environments
+@using AzCfg.Core.Model
+@using AzCfg.Ui.Application.State
+
+<div class="az-map-scroll" style="--az-map-cols: @Cols; --az-map-min: @(KeyWidth + (Map.Columns.Count * ColumnWidth))px">
+    <div class="az-map-inner" role="table" aria-label="Environment map" aria-rowcount="@_items.Count">
+        <div class="az-map-head" role="row">
+            <div class="az-map-headcell az-map-keycell" role="columnheader">Key</div>
+            @foreach (var column in Map.Columns)
+            {
+                <div class="az-map-headcell @(column.Access == AzCfg.Core.Health.EnvironmentAccess.Ok ? "" : "unavailable")" role="columnheader" data-column="@column.Name">
+                    @if (column.IsLocal)
+                    {
+                        <span class="az-map-localhead">local</span>
+                    }
+                    else
+                    {
+                        <EnvPill Env="Pill(column)" />
+                    }
+                    @if (column.Access != AzCfg.Core.Health.EnvironmentAccess.Ok)
+                    {
+                        <span class="az-map-reason" title="@Reason(column)">@Reason(column)</span>
+                    }
+                </div>
+            }
+        </div>
+        <Virtualize Items="_items" ItemSize="28" OverscanCount="12" Context="item">
+            @if (item is MapGroupItem group)
+            {
+                <div class="az-map-group" role="row" data-service="@group.Service.Name">
+                    <div class="az-map-group-main">
+                        <button type="button" class="az-map-group-toggle" aria-expanded="@(group.Expanded ? "true" : "false")" aria-label="@($"{(group.Expanded ? "Collapse" : "Expand")} {group.Service.Name}")"
+                                @onclick="() => OnToggle.InvokeAsync(group.Service.Name)">
+                            <FluentIcon Value="@(group.Expanded ? (Icon)new Icons.Regular.Size16.ChevronDown() : new Icons.Regular.Size16.ChevronRight())" />
+                            <span class="az-mono az-map-group-name">@group.Service.Name</span>
+                        </button>
+                        @if (group.Service.Project is not null)
+                        {
+                            <span class="az-map-project" title="@group.Service.Project.ProjectPath">
+                                <FluentIcon Value="@(new Icons.Regular.Size16.Cube())" Title="Bound project" />
+                                <span>@Path.GetFileNameWithoutExtension(group.Service.Project.ProjectPath)</span>
+                            </span>
+                        }
+                        <span class="az-map-group-counts">
+                            @group.Service.Rows.Count keys · @group.MissingCount missing · @group.DifferenceCount different
+                        </span>
+                        @if (group.Service.Project is not null)
+                        {
+                            <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" Title="Open the project tab"
+                                          OnClick="() => OnOpenProject.InvokeAsync(new MapProjectRequest(group.Service.Project, null))">Open project</FluentButton>
+                        }
+                    </div>
+                </div>
+            }
+            else if (item is MapRowItem entry)
+            {
+                var selected = Selected is { } s && s.Service == entry.Service.Name && s.Key == entry.Row.Key;
+                <div class="az-map-row @(selected ? "selected" : "") @(entry.Row.Ignored ? "ignored" : "")" role="row" data-path="@entry.Row.Key" data-service="@entry.Service.Name"
+                     title="@(entry.Row.Ignored ? "Ignored by the project's ignore rules: not compared" : null)" tabindex="0"
+                     @onkeydown="e => OnKey(e, entry)">
+                    <div class="az-map-keycell az-mono" role="rowheader" @onclick="() => Select(entry, -1)">@entry.Row.Key</div>
+                    @for (var i = 0; i < Map.Columns.Count; i++)
+                    {
+                        var column = i;
+                        var view = MapCellPresenter.Present(entry.Row.Cells.ElementAtOrDefault(column), Map.Columns[column], entry.Service);
+                        <div class="az-map-cell kind-@view.Kind.ToString().ToLowerInvariant() @(view.Different ? "different" : "")" role="cell" @onclick="() => Select(entry, column)">
+                            <MapCellContent View="view" />
+                        </div>
+                    }
+                </div>
+            }
+        </Virtualize>
+    </div>
+</div>
+
+@code {
+    private const int KeyWidth = 260;
+    private const int ColumnWidth = 170;
+
+    private List<MapListItem> _items = [];
+    private IReadOnlyList<MapListItem>? _source;
+
+    [Inject] private WorkspaceState Workspace { get; set; } = default!;
+
+    [Parameter, EditorRequired] public EnvironmentMap Map { get; set; } = default!;
+
+    [Parameter, EditorRequired] public MapListing Listing { get; set; } = default!;
+
+    [Parameter] public MapSelection? Selected { get; set; }
+
+    [Parameter] public EventCallback<MapSelection> OnSelect { get; set; }
+
+    [Parameter] public EventCallback<string> OnToggle { get; set; }
+
+    [Parameter] public EventCallback<MapProjectRequest> OnOpenProject { get; set; }
+
+    private string Cols => $"{KeyWidth}px repeat({Map.Columns.Count}, minmax({ColumnWidth - 10}px, 1fr))";
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_source, Listing.Items))
+        {
+            _source = Listing.Items;
+            _items = [.. Listing.Items];
+        }
+    }
+
+    private static string Reason(MapColumn column) => column.Reason ?? column.Access.ToString();
+
+    private EnvPillModel Pill(MapColumn column)
+    {
+        var env = Workspace.Environments?.Environments.FirstOrDefault(e => string.Equals(e.Name, column.Name, StringComparison.OrdinalIgnoreCase));
+        return new EnvPillModel(column.Name, env is null ? (column.IsProtected ? EnvironmentKind.Production : EnvironmentKind.Custom) : EnvironmentRules.KindOf(env), column.IsProtected, false);
+    }
+
+    private Task Select(MapRowItem entry, int column) => OnSelect.InvokeAsync(new MapSelection(entry.Service.Name, entry.Row.Key, column));
+
+    private Task OnKey(KeyboardEventArgs e, MapRowItem entry) => e.Key is "Enter" or " " ? Select(entry, -1) : Task.CompletedTask;
+}

@@ -4,7 +4,7 @@ using AzCfg.Ui.Shared;
 namespace AzCfg.Ui.Features.Platform;
 
 /// <summary>Palette, quick open, pane toggles and tab commands of the workbench.</summary>
-public sealed class PlatformCommands(PaletteState palette, LayoutState layout, TabsState tabs, TabCloser closer) : ICommandContributor
+public sealed class PlatformCommands(PaletteState palette, LayoutState layout, TabsState tabs, TabCloser closer, WorkbenchNavigator navigator) : ICommandContributor
 {
     private const string Category = "Workbench";
 
@@ -14,6 +14,7 @@ public sealed class PlatformCommands(PaletteState palette, LayoutState layout, T
         Command(CommandIds.QuickOpen, "Go to project or key", () => Run(() => palette.Open(PaletteMode.QuickOpen))),
         Command(CommandIds.ToggleSidebar, "Toggle sidebar", () => Run(layout.ToggleSidebar)),
         Command(CommandIds.ToggleInspector, "Toggle inspector", () => Run(layout.ToggleInspector)),
+        Command(CommandIds.WelcomeOpen, "Show welcome", () => Run(navigator.OpenWelcome)),
         Command(CommandIds.CloseTab, "Close tab", () => tabs.ActiveId is { } id ? closer.CloseAsync(id) : Task.CompletedTask, () => tabs.ActiveId is not null),
         Command(CommandIds.NextTab, "Next tab", () => Run(() => Step(1)), () => tabs.Tabs.Count > 1),
         Command(CommandIds.PrevTab, "Previous tab", () => Run(() => Step(-1)), () => tabs.Tabs.Count > 1),

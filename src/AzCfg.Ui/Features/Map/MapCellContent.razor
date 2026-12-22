@@ -1,0 +1,36 @@
+@if (View.Kind == MapCellKind.Empty)
+{
+    <span class="az-map-empty" title="@View.Title">@View.Text</span>
+}
+else if (View.Kind == MapCellKind.Missing)
+{
+    <span class="az-map-missing" title="@View.Title">missing</span>
+}
+else if (View.Kind == MapCellKind.Unavailable)
+{
+    <span class="az-map-unavailable" title="@View.Title">unavailable</span>
+}
+else if (View.Kind == MapCellKind.Secret)
+{
+    <span class="az-map-secret" title="@View.Title">
+        <FluentIcon Value="@(new Icons.Regular.Size16.Key())" Title="Secret" />
+        <span class="az-mono az-map-text">@View.Text</span>
+    </span>
+}
+else
+{
+    <span class="az-mono az-map-text" title="@View.Title">@View.Text</span>
+}
+@if (View.Inherited)
+{
+    <span class="az-map-global" title="Inherited from the global scope">global</span>
+}
+@if (View.Different)
+{
+    <span class="az-map-diffmark" title="Differs from the reference environment" aria-label="differs">≠</span>
+}
+
+@code {
+    /// <summary>What to show; a secret shows only its name or the mask, never a value.</summary>
+    [Parameter, EditorRequired] public MapCellView View { get; set; } = default!;
+}
