@@ -10,6 +10,9 @@ internal sealed class FakeSecretStore(Dictionary<Uri, string> values, List<strin
     public HashSet<Uri> ExistsThrows { get; } = [];
     public HashSet<Uri> Missing { get; } = [];
 
+    /// <summary>What <see cref="ExistsAsync"/> answers for a URI that is neither in <see cref="Missing"/> nor throws.</summary>
+    public bool ExistsByDefault { get; set; } = true;
+
     public List<Uri> ListCalls { get; } = [];
     public List<SecretNameInfo> Names { get; } = [];
     public bool ListThrows { get; set; }
@@ -36,6 +39,6 @@ internal sealed class FakeSecretStore(Dictionary<Uri, string> values, List<strin
         ExistsCalls.Add(secretUri);
         return ExistsThrows.Contains(secretUri)
             ? throw new UnauthorizedAccessException("no access, value=CANARY")
-            : Task.FromResult(!Missing.Contains(secretUri));
+            : Task.FromResult(ExistsByDefault && !Missing.Contains(secretUri));
     }
 }

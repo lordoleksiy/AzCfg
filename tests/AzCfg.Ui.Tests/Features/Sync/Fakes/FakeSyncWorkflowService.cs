@@ -19,6 +19,7 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
 
     public TaskCompletionSource? ApplyGate { get; set; }
 
+    /// <summary>Non-empty: a pull without <see cref="PullOptions.ConfirmUnmanaged"/> is blocked with <see cref="PullBlockReason.UnmanagedLocalKeys"/> naming these keys (nothing is recorded).</summary>
     public IReadOnlyList<string> Unmanaged { get; set; } = [];
 
     public Queue<PullResult> PullResults { get; } = new();
@@ -55,12 +56,22 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
     /// <summary>When set, the plan for the checked global deletes (ADR 0018 D3); else <see cref="PushPlan"/>.</summary>
     public Func<ProjectBinding, ConfigEnvironment, IReadOnlyList<string>, SyncPlan>? GlobalDeletePlan { get; set; }
 
-    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, CancellationToken ct)
+    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, CancellationToken ct) =>
+        PreviewPushAsync(binding, env, includeDeletes, includeLocalOnly, deleteGlobal, [], ct);
+
+    /// <summary>The keep-plain keys of every push preview, in order.</summary>
+    public List<IReadOnlyList<string>> KeptPlain { get; } = [];
+
+    /// <summary>When set, the plan for the keep-plain keys (ADR 0018 amendment 1); else <see cref="PushPlan"/>.</summary>
+    public Func<ProjectBinding, ConfigEnvironment, IReadOnlyList<string>, SyncPlan>? KeepPlainPlan { get; set; }
+
+    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, IReadOnlyList<string> keepPlain, CancellationToken ct)
     {
+        KeptPlain.Add(keepPlain);
         DeletedGlobal.Add(deleteGlobal);
         PushPreviews.Add(binding);
         IncludedLocalOnly.Add(includeLocalOnly);
-        var plan = GlobalDeletePlan is { } globalDelete ? globalDelete(binding, env, deleteGlobal) : LocalOnlyPlan is { } localOnly ? localOnly(binding, env, includeLocalOnly) : PushPlan(binding, env);
+        var plan = KeepPlainPlan is { } plainPlan ? plainPlan(binding, env, keepPlain) : GlobalDeletePlan is { } globalDelete ? globalDelete(binding, env, deleteGlobal) : LocalOnlyPlan is { } localOnly ? localOnly(binding, env, includeLocalOnly) : PushPlan(binding, env);
         return Task.FromResult(PlanRows.Preview(plan, PushOrigin.LocalFiles));
     }
 
@@ -91,8 +102,6 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
     public Task<PullPreview> PreviewPullAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) =>
         Task.FromResult(PullPreview ?? new PullPreview(binding, env, [], [], []));
 
-    public Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct) => Task.FromResult(Unmanaged);
-
     /// <summary>The <see cref="PullOptions.ConfirmedEnvironment"/> of every pull, in order.</summary>
     public List<string?> Confirmed { get; } = [];
 
@@ -102,6 +111,11 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
     public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, PullOptions options, CancellationToken ct)
     {
         var force = options.Force;
+        if (Unmanaged.Count > 0 && !force && !options.ConfirmUnmanaged)
+        {
+            return Task.FromResult(new PullResult(env.Name, 0, 0, true, Unmanaged) { BlockReason = PullBlockReason.UnmanagedLocalKeys });
+        }
+
         Confirmed.Add(options.ConfirmedEnvironment);
         Pulls.Add((env, force));
         return Task.FromResult(PullResults.Count > 0 ? PullResults.Dequeue() : new PullResult(env.Name, 2, 1, false, []));

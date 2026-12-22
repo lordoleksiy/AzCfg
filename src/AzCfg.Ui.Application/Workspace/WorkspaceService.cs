@@ -213,9 +213,9 @@ public sealed class WorkspaceService(
 
     /// <summary>The binding saved for an unbound node meanwhile: keyed by the manifest folder (as OpenAsync binds), else the project folder.</summary>
     private async Task<ProjectBinding?> SavedFromManifestAsync(ProjectInfo info, CancellationToken ct) =>
-        await ManifestOfAsync(FolderOf(info), info.CsprojPath, ct) is { } manifest && await state.LoadBindingAsync(ManifestFolder(manifest), ct) is { } shared
+        await ManifestOfAsync(FolderOf(info), info.CsprojPath, ct) is { } manifest && await BindingLookup.FindOwnAsync(state, ManifestFolder(manifest), ct) is { } shared
             ? shared
-            : await state.LoadBindingAsync(FolderOf(info), ct);
+            : await BindingLookup.FindOwnAsync(state, FolderOf(info), ct);
 
     /// <summary>The Core <c>ProjectLookup</c> rule: a manifest project is the <c>.csproj</c>, or a folder with exactly one <c>.csproj</c>.</summary>
     private async Task<bool> NamesAsync(ManifestLocation manifest, string csprojPath, CancellationToken ct)
@@ -303,7 +303,7 @@ public sealed class WorkspaceService(
     }
 
     private async Task<ProjectBinding> Reload(string repoPath, CancellationToken ct) =>
-        await state.LoadBindingAsync(repoPath, ct) ?? throw new InvalidOperationException("The project binding disappeared.");
+        await BindingLookup.FindOwnAsync(state, repoPath, ct) ?? throw new InvalidOperationException("The project binding disappeared.");
 
     private static string ManifestFolder(ManifestLocation manifest) => FolderOfPath(manifest.FilePath);
 

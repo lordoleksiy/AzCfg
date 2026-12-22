@@ -41,7 +41,7 @@ public sealed class ProjectService(
             manifest = null; // a manifest of another project (e.g. a monorepo root one) is ignored here
         }
 
-        var existing = await state.LoadBindingAsync(repoPath, ct);
+        var existing = await BindingLookup.FindOwnAsync(state, repoPath, ct);
         if (manifest is not null)
         {
             var binding = await ApplyManifestAsync(repoPath, manifest, existing, ct);
@@ -255,7 +255,7 @@ public sealed class ProjectService(
         string repoPath, string pattern, Func<IReadOnlyList<string>, string, IReadOnlyList<string>> update, CancellationToken ct)
     {
         var normalized = IgnoreRules.Normalize(pattern);
-        var binding = await state.LoadBindingAsync(repoPath, ct)
+        var binding = await BindingLookup.FindForPathAsync(state, detector, repoPath, ct)
             ?? throw new InvalidOperationException("This project is not bound yet. Run 'azcfg pull' first.");
         var updated = binding with { Ignore = update(binding.Ignore ?? [], normalized) };
         await state.SaveBindingAsync(updated, ct);

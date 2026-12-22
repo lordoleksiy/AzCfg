@@ -53,6 +53,12 @@ public sealed class IgnoreCommandTests
         public Task<byte[]> GetOrCreateFingerprintKeyAsync(CancellationToken ct) => throw new NotSupportedException();
     }
 
+    /// <summary>The binding lookup (1.4.2) asks for projects only when the folder has no binding of its own.</summary>
+    private sealed class NoProjects : IProjectDetector
+    {
+        public Task<IReadOnlyList<ProjectInfo>> DetectAsync(string repoPath, CancellationToken ct) => Task.FromResult<IReadOnlyList<ProjectInfo>>([]);
+    }
+
     private static ProjectBinding Binding(IReadOnlyList<string>? ignore) => new("/r", "orders", Target, Target, new Dictionary<string, Uri>(), null, ignore);
 
     private static async Task<(int Exit, string Output)> Run(Stubs s, params string[] args)
@@ -60,7 +66,7 @@ public sealed class IgnoreCommandTests
         var writer = new StringWriter();
         var console = AnsiConsole.Create(new() { Out = new AnsiConsoleOutput(writer), Enrichment = new() { UseDefaultEnrichers = false } });
         console.Profile.Width = 200;
-        var services = new ServiceCollection().AddSingleton<IProjectService>(new StubProjects(s)).AddSingleton<IUserStateStore>(new StubState(s));
+        var services = new ServiceCollection().AddSingleton<IProjectService>(new StubProjects(s)).AddSingleton<IUserStateStore>(new StubState(s)).AddSingleton<IProjectDetector>(new NoProjects());
         var app = new CommandApp(new TypeRegistrar(services));
         app.Configure(c =>
         {

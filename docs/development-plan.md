@@ -12,13 +12,13 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | Session | Release | Theme | Status |
 | --- | --- | --- | --- |
 | S1–S8, 1.4.1 | 0.8.0–1.4.1 | Workspace and key grid, `appsettings*.json` values and layers, App Service remotes and migration, secrets on push, format-preserving writes, key model, File lens, Sync basket, `azcfg ui [PATH]`, Key Vault fingerprint cache | done (see git and `CHANGELOG.md`) |
-| S12 | 1.4.2 | Data safety, one binding resolver, discoverable agent skill | not started |
+| S12 | 1.4.2 | Data safety, one binding resolver, discoverable agent skill | done (release PR, see git) |
 | S13 | 1.5.0 | Transfer between environments, explicit secret actions (former S10) | not started |
 | S14 | 1.6.0 | Environment map of all services, read-only; unreferenced secrets; launch shortcut | not started |
 | — | — | Checkpoint: one week of real use of the read-only map | after S14 |
 | S15 | 1.7.0 | Edit on the map: several services at once, services without a local project | not started |
 
-**Next action:** S12. **Order:** S12 → S13 → S14 → checkpoint → S15. Inside a session the agents run in parallel on
+**Next action:** S13. **Order:** S12 → S13 → S14 → checkpoint → S15. Inside a session the agents run in parallel on
 disjoint files. The known gaps after 1.4.0 are fixed only when the owner asks or a session touches that code anyway.
 (When S15 is done, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
 
@@ -132,59 +132,18 @@ Shipped behaviour that differs from the contract or was left out; not scheduled 
 
 ---
 
-## S12. Data safety, one resolver, agent skill (1.4.2)
-The four defects below were reproduced on 1.4.1 with throwaway tests (in-memory fakes, not a real Azure store).
-
-### Read first
-ADR 0006, 0007, 0013 (G20), 0014 (project settings), 0016 amendment 1, 0018; `SyncService`, `UseCommand`, `PullCommandBase`,
-`AppConfigStore.ToSetting`, `RunningHost`, `BindingLookup`, `ProjectService`; README *AI agents*, `skills/azcfg/SKILL.md`.
-
-### Step 0 — contract (orchestrator): ADR 0018 amendment, ADR 0013 amendment
-- **First pull never deletes silently.** The check moves from `use` and the UI into Core `PullAsync`: without a usable snapshot
-  (first activation, after `config set project.service`, a missing snapshot file), local keys that the pull would remove or change
-  block it with the key names and a new `PullBlockReason`. `pull --yes` / `--force` and the UI confirmation continue. **Behaviour change:**
-  `pull --json` on such a project now returns a blocked result (exit 1) instead of overwriting; named in `CHANGELOG.md`.
-- **No new plain secret from a shared target.** With one target for values and secrets (`local.settings.json`, the
-  non-interactive binding) a new `SecretLikeKey` is planned as a Key Vault secret, as from a separate secrets target; keeping it
-  plain is an explicit choice. Plain values under secret-like keys are `"***"` in plan output and `--json`.
-- **An existing secret is never overwritten silently.** A new key whose secret name already exists in the vault gets a warning
-  naming vault and secret, and needs an explicit confirmation (`--yes` alone is not enough). S13 replaces it with `SecretAction`.
-- **Metadata survives an update.** `ConfigEntry` carries content type and tags; an update writes them back unchanged.
-
-### Agents
-| Agent | Area | Work |
-| --- | --- | --- |
-| S12a | Core + Infrastructure | The four fixes with regression scenario tests; `host.json`, `fingerprint.key` and snapshots readable only by the user on Linux/macOS |
-| S12b | Core + clients | One binding resolver (decision 19): `config get\|set\|list`, `ignore *`, `status --check`, `HealthService`, `ProjectSettingsService`, `WorkspaceService`, `RemoteService`; source-rules test; scenario test (bind in the UI layer, then the CLI sees it from the repository root) |
-| S12c | Agent skill + docs | See below |
-
-**S12c — a skill an agent can find and use.** The skill and a README section exist, but the section is near the end of the
-README and the skill assumes one bound project.
-- README: a short *Use it with an AI agent* block near the top (one install command, one example request) linking to the full
-  section; the full section covers what an agent can do, install per agent, example requests, which permissions it needs, what it
-  must never do, updating the skill together with the tool, and troubleshooting (not found, not signed in, not bound).
-- `SKILL.md`: a description with the words people use (App Configuration, Key Vault, appsettings, user-secrets, connection string,
-  compare environments, missing keys); recipes for a repository with **several services** (find the projects, `--project` per
-  service, one plan per service) and for the new blocked `pull`.
-- NuGet package description and tags mention the skill; `npx skills add` is verified in an empty folder with Claude Code and one
-  more agent.
-- A test checks that every command and flag named in `SKILL.md` exists in the CLI command tree.
-- Correct stale docs: `docs/ui.md` *Compare* (between environments secrets compare by name, not by fingerprint), ADR 0014 *project
-  settings* (the first-pull confirmation), the `AccessToken` summary (valid while the host runs, stored in `host.json`).
-
-**Release safety (owner, repository settings):** protect `master`; pin the GitHub Actions of `publish-cli.yml` to commit SHAs.
-
-### Done when
-- Each defect has a test that fails on 1.4.1 and passes now; canary tests find no secret in plan or `--json`; an agent with only the
-  installed skill answers "which keys are missing in stage?" for two services of one repository; release PR 1.4.2.
-
----
-
 ## S13. Transfer between environments, secret actions (1.5.0)
 
 ### Read first
 ADR 0011, 0018, 0019; `ThreeWayDiff`, `SyncService.PlanPushAsync` (`ResolveReferenceAsync`), `ExportPromoteJsonAsync`, `PromoteCommand`,
 `DraftService`, `CompareMatrix`, `CompareCopier`, `ApplyDialog`.
+
+### Carried over from S12
+- `SecretExists` / `ApplyBlocker.ExistingSecretNotConfirmed` / `--overwrite-secrets` (ADR 0018 amendment 1) are replaced by `SecretAction`.
+  `ISecretStore.ExistsAsync` reports a disabled secret as missing, so it is overwritten without a warning.
+- A new secret still waiting for a vault has no key on its `Change`: the UI offers *Keep as plain value* only after the vault is chosen.
+- Not verified in S12: an agent with only the installed skill against a real Azure store ("which keys are missing in stage?", two services).
+- Owner, repository settings: protect `master`.
 
 ### Carried over from S10
 A renamed key creates a duplicate secret today, and plans do not name the vault (CLI and UI show only the secret name).

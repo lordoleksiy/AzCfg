@@ -26,6 +26,7 @@ public sealed partial class PushView : IDisposable
     private bool _includeDeletes;
     private readonly SortedSet<string> _includeLocalOnly = new(StringComparer.Ordinal);
     private readonly SortedSet<string> _deleteGlobal = new(StringComparer.Ordinal);
+    private readonly SortedSet<string> _keepPlain = new(StringComparer.Ordinal);
     private bool _busy;
     private string? _loadError;
     private string? _applyError;
@@ -71,7 +72,7 @@ public sealed partial class PushView : IDisposable
 
     /// <summary>Blocks that disable Apply; the confirmations are asked for by the apply flow itself.</summary>
     private IReadOnlyList<ApplyBlock> HardBlocks =>
-        _selection is null ? [ApplyBlock.NothingSelected] : Workflow.Check(_selection, new ApplyConfirmation(Environment.Name, true));
+        _selection is null ? [ApplyBlock.NothingSelected] : Workflow.Check(_selection, new ApplyConfirmation(Environment.Name, true, true));
 
     private bool CanApply => !Busy && HardBlocks.Count == 0;
 
@@ -124,7 +125,7 @@ public sealed partial class PushView : IDisposable
                 ? await Runner.RunAsync($"Review edits for {Environment.Name}", OperationKind.Read, ct => Workflow.PreviewDraftAsync(draft, ct), _cts.Token)
                 : null
             : await Runner.RunAsync($"Preview push to {Environment.Name}", OperationKind.Read,
-                ct => Workflow.PreviewPushAsync(CurrentBinding, Environment, _includeDeletes, [.. _includeLocalOnly], [.. _deleteGlobal], ct), _cts.Token);
+                ct => Workflow.PreviewPushAsync(CurrentBinding, Environment, _includeDeletes, [.. _includeLocalOnly], [.. _deleteGlobal], [.. _keepPlain], ct), _cts.Token);
         switch (result)
         {
             case OperationResult<PushPreview>.Success s:
@@ -180,7 +181,7 @@ public sealed partial class PushView : IDisposable
         {
             OperationResult<PullResult>? result = null;
             await RunBusyAsync(async () => result = await Runner.RunAsync($"Discard local change of {row.Key}", OperationKind.Write,
-                ct => Workflow.PullSelectedAsync(CurrentBinding, Environment, [row.Key], ct), CancellationToken.None));
+                ct => Workflow.PullSelectedAsync(CurrentBinding, Environment, [row.Key], new PullOptions(ConfirmUnmanaged: true), ct), CancellationToken.None)); // discarding is the confirmation
             Session.Invalidate(InvalidationCause.LocalWrite);
             if (result is not OperationResult<PullResult>.Success { Value.Blocked: false })
             {
@@ -263,6 +264,24 @@ public sealed partial class PushView : IDisposable
         else
         {
             _includeLocalOnly.Remove(key);
+        }
+
+        await LoadAsync();
+    }
+
+    /// <summary>
+    /// "Keep as plain value" on a new secret of a shared target (ADR 0018 amendment 1, A1) and its undo: the key joins or leaves
+    /// <c>KeepPlain</c> and the preview is planned again.
+    /// </summary>
+    private async Task SetKeepPlainAsync(string key, bool keep)
+    {
+        if (keep)
+        {
+            _keepPlain.Add(key);
+        }
+        else
+        {
+            _keepPlain.Remove(key);
         }
 
         await LoadAsync();
@@ -363,6 +382,7 @@ public sealed partial class PushView : IDisposable
             o.Parameters.Add(nameof(ApplyDialog.Environment), Environment.Name);
             o.Parameters.Add(nameof(ApplyDialog.Changes), selection.Changes);
             o.Parameters.Add(nameof(ApplyDialog.TouchesGlobal), selection.Plan.TouchesGlobal);
+            o.Parameters.Add(nameof(ApplyDialog.ExistingSecrets), PlanRows.ExistingSecrets(selection.Plan));
         });
         if (dialog.Cancelled)
         {
@@ -376,7 +396,8 @@ public sealed partial class PushView : IDisposable
             return;
         }
 
-        var confirmation = new ApplyConfirmation(Environment.IsProtected ? Environment.Name : null, dialog.GetValue<bool>());
+        var confirmed = dialog.GetValue<ApplyDialogResult>();
+        var confirmation = new ApplyConfirmation(Environment.IsProtected ? Environment.Name : null, confirmed.GlobalConfirmed, confirmed.ExistingSecretsConfirmed);
         if (Workflow.Check(selection, confirmation).Count > 0)
         {
             return;

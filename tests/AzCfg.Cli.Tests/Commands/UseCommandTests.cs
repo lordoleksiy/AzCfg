@@ -57,12 +57,15 @@ public sealed class UseCommandTests
             return Task.FromResult(new PullResult(env.Name, 2, 1, false, []));
         }
 
+        /// <summary>Like Core: a pull without an active environment is blocked while unmanaged local keys exist and nothing confirms them.</summary>
+        public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, PullOptions options, IProgress<SyncProgress>? progress, CancellationToken ct) =>
+            binding.ActiveEnvironment is null && s.Unmanaged.Count > 0 && !options.Force && !options.ConfirmUnmanaged
+                ? Task.FromResult(new PullResult(env.Name, 0, 0, true, s.Unmanaged) { BlockReason = PullBlockReason.UnmanagedLocalKeys })
+                : PullAsync(binding, env, progress, options.Force, ct);
+
         public Task<SyncSummary> StatusAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) => s.StatusError is { } error
             ? Task.FromException<SyncSummary>(error)
             : Task.FromResult(new SyncSummary(env.Name, true, s.Blocked.Count, 0, [], s.Blocked, [], 0));
-
-        public Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct) =>
-            Task.FromResult(binding.ActiveEnvironment is null ? s.Unmanaged : []);
 
         public Task<string> ExportJsonAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) => throw new NotSupportedException();
         public Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, CancellationToken ct) => throw new NotSupportedException();

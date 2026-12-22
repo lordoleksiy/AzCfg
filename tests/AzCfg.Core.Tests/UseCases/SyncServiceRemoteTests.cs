@@ -100,6 +100,7 @@ public sealed class SyncServiceRemoteTests
     public async Task Apply_NewSecret_IsCreatedInKeyVaultAndWrittenAsReference()
     {
         var s = Create([]);
+        s.Secrets.ExistsByDefault = false;
         var plan = await s.Service.PlanPushAsync(Binding(), Env, new PushSource.EditedJson("""{"Db":{"Pwd":{"@kv":"Db--Pwd","value":"s3cret"}}}"""), Ct);
 
         await s.Service.ApplyAsync(plan, new(), Ct);

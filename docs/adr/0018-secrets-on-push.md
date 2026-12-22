@@ -104,3 +104,34 @@ state, secrets), ADR 0011 (UI editing and secret safety), ADR 0013 (push key sel
 - Edit JSON can reference existing secrets; a typo fails the plan instead of being dropped.
 - Global keys can be deleted, always with the global confirmation.
 - Duplicated keys are visible and block only their own push; resolution UI comes in S7.
+
+## Amendment 1 (2026-12-22, 1.4.2): shared targets, existing secrets, metadata (owner decision 27)
+Replaces the last-but-one bullet of D1 ("a shared target is unchanged").
+
+### A1. A new secret-like key of a shared target is a new Key Vault secret
+- Applies to `PushSource.LocalFiles` when `SecretsTarget == ValuesTarget` (`local.settings.json`, the non-interactive binding).
+  A key with `SecretLikeKey.IsSecretLike` whose base **and** remote items are absent is planned exactly as D1 (`CreateSecret`).
+  A key already plain in base or remote keeps its type and gets `SecretKeyStoredPlain`, as D1.
+- Keeping it plain is explicit: `PushSource.LocalFiles.KeepPlain` (`KeySelector` patterns); CLI `--plain <KEY>` (repeatable) on
+  `push` and `plan`; the UI review offers "Keep as plain value" on such a row. It applies only to shared targets.
+- Plain values under secret-like keys are shown as `"***"` in plan text and in every plan / diff `--json`. The plan in memory
+  keeps the value (apply needs it); the edit JSON of `azcfg edit` is a document to edit and is not masked.
+
+### A2. An existing secret is never overwritten silently
+- For each `CreateSecret` change with a value and a known vault, `PlanPushAsync` checks `ISecretStore.ExistsAsync(<vault>/secrets/<name>)`
+  (properties only) unless the key's current remote value already references that very secret (vault and name, any version): that is
+  a normal value update. It exists → `SyncWarning(SecretExists, key, …)` naming vault and secret. The check fails (no permission,
+  network) → the same warning saying it could not be checked; planning goes on.
+- `ApplyGuard.Check` returns `ApplyBlocker.ExistingSecretNotConfirmed` (last) when a change of the plan has that warning and
+  `ApplyOptions.ConfirmExistingSecrets` is false. A plan restricted to other keys is not blocked.
+- CLI: `push`, `edit`, `promote` get `--overwrite-secrets`; without it an interactive run asks separately (default no), and `--yes` or
+  `--json` refuses with exit 1. The UI asks with its own checkbox in the apply dialog. S13 replaces this with `SecretAction`.
+
+### A3. Metadata survives an update
+- `ConfigEntry.ContentType` / `Tags` are read by the store. On `ChangeKind.Update` the store writes the tags of `Change.Before`; the content
+  type of `Before` only when both sides are plain values. A Key Vault reference always has the reference content type.
+
+### Consequences
+- `push` of a Functions project may now plan Key Vault secrets where 1.4.1 planned plain values. `--json`: additive enum values
+  (`secretExists`) and optional entry fields (`contentType`, `tags`), omitted when absent.
+- Known limit: `ExistsAsync` reports a disabled secret as missing, so it is not warned about.

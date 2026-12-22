@@ -20,13 +20,17 @@ public sealed class SyncWorkflowService(
     public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, CancellationToken ct) =>
         PreviewPushAsync(binding, env, includeDeletes, includeLocalOnly, [], ct);
 
-    public async Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, CancellationToken ct)
+    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, CancellationToken ct) =>
+        PreviewPushAsync(binding, env, includeDeletes, includeLocalOnly, deleteGlobal, [], ct);
+
+    public async Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, IReadOnlyList<string> keepPlain, CancellationToken ct)
     {
         EnsureActive(binding, env);
         var source = new PushSource.LocalFiles(
             includeDeletes,
             IncludeLocalOnly: includeLocalOnly.Count == 0 ? null : includeLocalOnly,
-            DeleteGlobal: includeDeletes && deleteGlobal.Count > 0 ? [.. deleteGlobal.Select(k => $"global:{k}")] : null);
+            DeleteGlobal: includeDeletes && deleteGlobal.Count > 0 ? [.. deleteGlobal.Select(k => $"global:{k}")] : null,
+            KeepPlain: keepPlain.Count == 0 ? null : keepPlain);
         return PlanRows.Preview(await sync.PlanPushAsync(binding, env, source, ct), PushOrigin.LocalFiles);
     }
 
@@ -45,6 +49,7 @@ public sealed class SyncWorkflowService(
             ApplyBlocker.VaultChoiceRequired => ApplyBlock.VaultChoiceRequired,
             ApplyBlocker.EnvironmentNotConfirmed => ApplyBlock.EnvironmentNotConfirmed,
             ApplyBlocker.DuplicateLocalKey => ApplyBlock.DuplicateLocalKey,
+            ApplyBlocker.ExistingSecretNotConfirmed => ApplyBlock.ExistingSecretNotConfirmed,
             _ => ApplyBlock.GlobalNotConfirmed,
         }),
     ];
@@ -64,9 +69,6 @@ public sealed class SyncWorkflowService(
         return PlanRows.Pull(binding, env, await sync.DiffAsync(binding, env, ct));
     }
 
-    public Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct) =>
-        sync.UnmanagedLocalKeysAsync(binding, ct);
-
     public Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, bool force, CancellationToken ct) =>
         PullAsync(binding, env, new PullOptions(force), ct);
 
@@ -82,7 +84,7 @@ public sealed class SyncWorkflowService(
     public Task ResolveConflictAsync(ProjectBinding binding, ConfigEnvironment env, string key, ConflictChoice choice, CancellationToken ct) =>
         sync.ResolveConflictAsync(binding, env, key, choice == ConflictChoice.KeepLocal ? ConflictResolution.KeepLocal : ConflictResolution.KeepRemote, ct);
 
-    private static ApplyOptions ToOptions(ApplyConfirmation confirmation) => new(confirmation.TypedEnvironmentName, confirmation.GlobalConfirmed);
+    private static ApplyOptions ToOptions(ApplyConfirmation confirmation) => new(confirmation.TypedEnvironmentName, confirmation.GlobalConfirmed, confirmation.ExistingSecretsConfirmed);
 
     private static void EnsureActive(ProjectBinding binding, ConfigEnvironment env)
     {

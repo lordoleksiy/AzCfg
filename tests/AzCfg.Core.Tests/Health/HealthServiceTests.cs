@@ -790,4 +790,20 @@ public sealed class HealthServiceTests
             yield break;
         }
     }
+
+    [Fact]
+    public async Task CheckAsync_FromAFolderAboveTheProject_UsesTheBindingOfTheProjectFolder()
+    {
+        var rig = new Rig(null, null, new FakeLocalTarget(LocalTargetKind.AppSettingsLocal, isSafeForSecrets: false), new FakeLocalTarget(LocalTargetKind.UserSecrets));
+        rig.Detector.Projects.Add(new("/repo", "/repo/src/App/App.csproj", "App", false, "orders-user-secrets"));
+        const string csproj = "/repo/src/App/App.csproj";
+        var app = new ProjectBinding(
+            "/repo/src/App", "orders", new(LocalTargetKind.AppSettingsLocal, csproj, LocalFileFormat.NestedJson), new(LocalTargetKind.AppSettingsLocal, csproj, LocalFileFormat.NestedJson), new Dictionary<string, Uri>());
+        rig.State.Bindings[Path.GetFullPath("/repo/src/App")] = app;
+
+        var report = await rig.CheckAsync();
+
+        // Only a resolved binding can have an unsafe secrets target.
+        Assert.Contains(report.Findings, f => f.Kind == HealthCheckKind.SecretsTargetNotIgnored);
+    }
 }

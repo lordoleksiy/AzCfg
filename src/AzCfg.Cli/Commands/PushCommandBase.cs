@@ -57,10 +57,27 @@ public abstract class PushCommandBase<TSettings>(IProjectService projects, ISync
             plan = await PlanAsync(settings, binding, env, source, ct);
         }
 
+        // ADR 0018 amendment 1, A2: an existing secret is never overwritten silently; --yes and --json need the explicit flag.
+        var existing = ExistingSecretBlocked(plan);
+        if (existing && !settings.OverwriteSecrets && (settings.Json || settings.Yes))
+        {
+            return Refuse(settings, plan, $"[red]Push refused: Key Vault secret(s) of {Markup.Escape(string.Join(", ", ApplyGuard.ExistingSecretKeys(plan).Order(StringComparer.Ordinal)))} already exist or could not be checked; pass --overwrite-secrets to write a new version of them.[/]");
+        }
+
         if (!settings.Json)
         {
             PlanView.Render(Console, plan);
             WarnIfNothingPulled(binding, source);
+        }
+
+        var overwrite = settings.OverwriteSecrets;
+        if (existing && !overwrite)
+        {
+            overwrite = Console.Confirm("[yellow]Existing Key Vault secrets (or secrets that could not be checked) will get a new version.[/] Overwrite them?", false);
+            if (!overwrite)
+            {
+                return Cancel();
+            }
         }
 
         var confirmed = settings.Confirm;
@@ -81,7 +98,7 @@ public abstract class PushCommandBase<TSettings>(IProjectService projects, ISync
             return Cancel();
         }
 
-        var result = await Sync.ApplyAsync(plan, new ApplyOptions(confirmed, global), ct);
+        var result = await Sync.ApplyAsync(plan, new ApplyOptions(confirmed, global, overwrite), ct);
         return Report(settings, result, $"Applied {result.Applied} change(s).");
     }
 
@@ -102,6 +119,9 @@ public abstract class PushCommandBase<TSettings>(IProjectService projects, ISync
         return 1;
     }
 
+    private static bool ExistingSecretBlocked(SyncPlan plan) =>
+        ApplyGuard.Check(plan, new ApplyOptions(plan.Environment.Name, true)).Contains(ApplyBlocker.ExistingSecretNotConfirmed);
+
     private static bool DuplicateBlocked(SyncPlan plan) =>
         ApplyGuard.Check(plan, new ApplyOptions(plan.Environment.Name, true)).Contains(ApplyBlocker.DuplicateLocalKey);
 
@@ -109,7 +129,7 @@ public abstract class PushCommandBase<TSettings>(IProjectService projects, ISync
     {
         if (settings.Json)
         {
-            Console.Profile.Out.Writer.WriteLine(CliJson.Serialize(plan));
+            Console.Profile.Out.Writer.WriteLine(CliJson.SerializeMasked(plan));
         }
         else
         {

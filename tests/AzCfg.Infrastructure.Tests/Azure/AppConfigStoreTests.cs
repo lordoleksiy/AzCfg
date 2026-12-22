@@ -117,6 +117,69 @@ public sealed class AppConfigStoreTests
         Assert.Equal(eTag, setting.ETag == default ? null : setting.ETag.ToString());
     }
 
+    private static readonly Dictionary<string, string> Tags = new() { ["owner"] = "team-a", ["tier"] = "1" };
+
+    [Fact]
+    public void ToEntry_ReadsTagsAndContentType_NullWhenAbsent()
+    {
+        var setting = new ConfigurationSetting("crm:A", "v") { ContentType = "text/plain" };
+        setting.Tags["owner"] = "team-a";
+
+        var entry = AppConfigStore.ToEntry(setting, "crm")!;
+        var bare = AppConfigStore.ToEntry(new ConfigurationSetting("crm:B", "v"), "crm")!;
+
+        Assert.Equal("text/plain", entry.ContentType);
+        Assert.Equal("team-a", entry.Tags!["owner"]);
+        Assert.Null(bare.ContentType);
+        Assert.Null(bare.Tags);
+    }
+
+    [Fact]
+    public void ToEntry_KeyVaultReference_HasNoContentType() =>
+        Assert.Null(AppConfigStore.ToEntry(new SecretReferenceConfigurationSetting("crm:Conn", SecretUri), "crm")!.ContentType);
+
+    private static Change UpdateOf(ConfigValue before, ConfigValue after, string? contentType = null) => new(
+        ChangeKind.Update,
+        new ConfigEntry("K", ConfigScope.Service, before, "\"e1\"") { ContentType = contentType, Tags = Tags },
+        new ConfigEntry("K", ConfigScope.Service, after));
+
+    [Fact]
+    public void ToSetting_Update_KeepsTagsAndContentTypeOfBefore()
+    {
+        var setting = AppConfigStore.ToSetting(UpdateOf(new ConfigValue.Plain("a"), new ConfigValue.Plain("b"), "application/json"), "crm");
+
+        Assert.Equal("application/json", setting.ContentType);
+        Assert.Equal(Tags, setting.Tags);
+    }
+
+    [Fact]
+    public void ToSetting_PlainToReference_KeepsTagsButNotTheContentType()
+    {
+        var setting = AppConfigStore.ToSetting(UpdateOf(new ConfigValue.Plain("a"), new ConfigValue.KeyVaultRef(SecretUri), "application/json"), "crm");
+
+        Assert.IsType<SecretReferenceConfigurationSetting>(setting);
+        Assert.NotEqual("application/json", setting.ContentType);
+        Assert.Equal(Tags, setting.Tags);
+    }
+
+    [Fact]
+    public void ToSetting_ReferenceToPlain_DoesNotCarryTheReferenceContentType()
+    {
+        var setting = AppConfigStore.ToSetting(UpdateOf(new ConfigValue.KeyVaultRef(SecretUri), new ConfigValue.Plain("b")), "crm");
+
+        Assert.Null(setting.ContentType);
+        Assert.Equal(Tags, setting.Tags);
+    }
+
+    [Fact]
+    public void ToSetting_Add_HasNoTagsOrContentType()
+    {
+        var setting = AppConfigStore.ToSetting(new Change(ChangeKind.Add, null, new ConfigEntry("K", ConfigScope.Service, new ConfigValue.Plain("v"))), "crm");
+
+        Assert.Empty(setting.Tags);
+        Assert.Null(setting.ContentType);
+    }
+
     [Fact]
     public void ToSetting_Delete_UsesBeforeEntry()
     {

@@ -21,6 +21,12 @@ public interface ISyncWorkflowService
     /// </summary>
     Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, CancellationToken ct);
 
+    /// <summary>
+    /// As the overload above, plus the keys of new secret-like secrets of a shared values/secrets target to push as plain values
+    /// (<see cref="PushSource.LocalFiles.KeepPlain"/>, ADR 0018 amendment 1, A1).
+    /// </summary>
+    Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, IReadOnlyList<string> keepPlain, CancellationToken ct);
+
     /// <summary><c>PlanPushAsync(IDraftService.ToPushSource(draft))</c>; any env.</summary>
     Task<PushPreview> PreviewDraftAsync(RemoteDraft draft, CancellationToken ct);
 
@@ -38,14 +44,12 @@ public interface ISyncWorkflowService
     /// <summary>Active env only. From <c>DiffAsync</c>.</summary>
     Task<PullPreview> PreviewPullAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct);
 
-    /// <summary>Keys of the local targets when <c>binding.ActiveEnvironment</c> is null (a first pull replaces them, G20); else empty.</summary>
-    Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct);
-
     Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, bool force, CancellationToken ct);
 
     /// <summary>
     /// Pull with <see cref="PullOptions"/> (ADR 0017 D5): <see cref="PullOptions.ConfirmedEnvironment"/> is the typed name a
-    /// protected environment needs before a tracked <c>appsettings*.json</c> is written; a blocked result names its
+    /// protected environment needs before a tracked <c>appsettings*.json</c> is written, <see cref="PullOptions.ConfirmUnmanaged"/> lets a pull
+    /// without a snapshot remove or change local keys (ADR 0013 amendment 2); a blocked result names its
     /// <see cref="PullResult.BlockReason"/>.
     /// </summary>
     Task<PullResult> PullAsync(ProjectBinding binding, ConfigEnvironment env, PullOptions options, CancellationToken ct);

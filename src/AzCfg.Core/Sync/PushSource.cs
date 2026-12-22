@@ -18,12 +18,15 @@ public abstract record PushSource
     /// (ADR 0017 D3); <c>null</c> or empty selects none. <paramref name="DeleteGlobal"/> = <see cref="KeySelector"/> patterns; with
     /// <paramref name="Delete"/>, a global key deleted locally is planned as a delete only when a pattern starting with <c>global:</c>
     /// matches it (ADR 0018 D3), else it is reported as <see cref="SyncWarningKind.DeleteSkipped"/>.
+    /// <paramref name="KeepPlain"/> = <see cref="KeySelector"/> patterns of new secret-like keys of a shared values/secrets target
+    /// that are pushed as plain values instead of new Key Vault secrets (ADR 0018 amendment 1).
     /// </summary>
     public sealed record LocalFiles(
         bool Delete = false,
         IReadOnlySet<string>? KeepLocal = null,
         IReadOnlyList<string>? IncludeLocalOnly = null,
-        IReadOnlyList<string>? DeleteGlobal = null) : PushSource;
+        IReadOnlyList<string>? DeleteGlobal = null,
+        IReadOnlyList<string>? KeepPlain = null) : PushSource;
 
     /// <summary>
     /// Push from developer-edited JSON (<c>azcfg edit</c>, UI drafts). <paramref name="BaseJson"/> = the edit JSON the edit

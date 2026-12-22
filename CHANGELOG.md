@@ -6,6 +6,33 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+## [1.4.2]
+
+### Changed
+- **Behaviour change:** a pull without a snapshot (first pull, after `config set project.service`, lost state) no longer
+  removes or changes local keys silently. `azcfg pull` lists them and asks; `pull --json` returns a blocked result
+  (`blockReason: "unmanagedLocalKeys"`, names in `localChanges`) with exit 1. `--yes` or `--force` continues. The UI asks the same.
+- **Behaviour change:** a new secret-like key (`...:Password`, `...:ConnectionString`) of a shared `local.settings.json` is pushed as
+  a new Key Vault secret plus a reference, not as a plain value. `push|plan --plain <KEY>` (UI: *Keep as plain value*) keeps it plain.
+- `config get|set|list`, `ignore *` and `status --check` find the project's binding like `pull`: also from the repository root and
+  for a binding the UI made.
+
+### Added
+- `push|edit|promote --overwrite-secrets`: a push that would write a Key Vault secret whose name already exists (or cannot be
+  checked) warns (`secretExists`) with the vault and secret name and needs this flag, or a separate answer to the prompt; `--yes`
+  alone is refused. The UI has its own checkbox in the apply dialog.
+- `--json` entries carry `contentType` and `tags` when the setting has them.
+- Agent skill: recipes for repositories with several services and for a blocked pull, more search words; README *Use it with an
+  AI agent* with permissions, limits and troubleshooting. A test keeps the skill's commands in step with the CLI.
+
+### Fixed
+- Updating a setting keeps its App Configuration tags and content type.
+
+### Security
+- Plain values under secret-like keys are `"***"` in plan and diff output, including `--json`.
+- On Linux and macOS the files of the user state (fingerprint key, snapshots, `ui/host.json`) are readable only by the user.
+- The publish workflow pins its GitHub Actions to commit SHAs.
+
 ## [1.4.1]
 
 ### Added

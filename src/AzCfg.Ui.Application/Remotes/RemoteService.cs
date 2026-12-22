@@ -55,7 +55,7 @@ public sealed class RemoteService(IProjectSettingsService settings, IUserStateSt
     }
 
     private async Task<ProjectBinding> ReloadAsync(ProjectBinding binding, CancellationToken ct) =>
-        await state.LoadBindingAsync(binding.RepoPath, ct) ?? throw new InvalidOperationException($"The project at '{binding.RepoPath}' is not bound.");
+        await BindingLookup.ReloadAsync(state, binding, ct) ?? throw new InvalidOperationException($"The project at '{binding.RepoPath}' is not bound.");
 
     private static string AppName(RemoteLocation location)
     {

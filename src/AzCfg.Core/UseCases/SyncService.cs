@@ -107,6 +107,26 @@ public sealed class SyncService(
             }
         }
 
+        if (snapshot is null && !force && !options.ConfirmUnmanaged)
+        {
+            // No snapshot, so azcfg never wrote the local keys: block before the first write (ADR 0013 amendment 2).
+            var pulled = new Dictionary<string, PulledValue>(StringComparer.Ordinal);
+            foreach (var v in values)
+            {
+                pulled[v.Key] = new(v.Value, false);
+            }
+
+            foreach (var v in secrets)
+            {
+                pulled[v.Key] = new(v.Value, true);
+            }
+
+            if (await UnmanagedChangesAsync(binding, pulled, true, v => Ignored(v.Key) || (!remoteScopes.ContainsKey(v.Key) && IgnoreRules.IsIgnored(binding.Ignore, v.Key, v.Scope)), ct) is { Count: > 0 } unmanaged)
+            {
+                return new(env.Name, 0, 0, true, unmanaged) { BlockReason = PullBlockReason.UnmanagedLocalKeys };
+            }
+        }
+
         var (valuesWritten, secretsWritten) = (values.Count, secrets.Count);
         if (ignore)
         {
@@ -252,6 +272,7 @@ public sealed class SyncService(
         List<string> ignored = [];
         var (valuesWritten, secretsWritten) = (0, 0);
         var selected = keys.ToHashSet(StringComparer.Ordinal);
+        var secretValues = new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (var key in selected.Order(StringComparer.Ordinal))
         {
@@ -273,6 +294,7 @@ public sealed class SyncService(
                     break;
                 case ConfigValue.KeyVaultRef reference:
                     var secret = new SecretString(await secretStore.GetAsync(reference.SecretUri, ct));
+                    secretValues[key] = secret.Reveal();
                     Put(values, key, null); // a tracked file keeps its (ignored) value: ADR 0017 D2
                     Put(shared ? values : secrets, key, new(key, secret.Reveal(), entry.Scope));
                     items[key] = new(key, entry.Scope, new StateValue.Secret(reference.SecretUri, fingerprinter.Fingerprint(secret)));
@@ -288,6 +310,25 @@ public sealed class SyncService(
 
                     items.Remove(key);
                     break;
+            }
+        }
+
+        if (snapshot is null && !options.Force && !options.ConfirmUnmanaged)
+        {
+            var pulled = new Dictionary<string, PulledValue>(StringComparer.Ordinal);
+            foreach (var key in selected.Where(k => !ignored.Contains(k)))
+            {
+                pulled[key] = remote.GetValueOrDefault(key)?.Value switch
+                {
+                    ConfigValue.Plain plain => new(plain.Value, false),
+                    ConfigValue.KeyVaultRef => new(secretValues[key], true),
+                    _ => new(null, false),
+                };
+            }
+
+            if (UnmanagedChanges(binding, (local.Values, local.Secrets), pulled, false, _ => false) is { Count: > 0 } unmanaged)
+            {
+                return new(env.Name, 0, 0, true, unmanaged) { BlockReason = PullBlockReason.UnmanagedLocalKeys };
             }
         }
 
@@ -334,7 +375,7 @@ public sealed class SyncService(
         EnsureActive(binding, env);
         if (resolution == ConflictResolution.KeepRemote)
         {
-            if (await PullSelectedAsync(binding, env, [key], ct) is { Blocked: true } blocked)
+            if (await PullSelectedAsync(binding, env, [key], new PullOptions(ConfirmUnmanaged: true), ct) is { Blocked: true } blocked)
             {
                 throw new InvalidOperationException($"Cannot keep the remote value of '{key}': {blocked.BlockDetail}");
             }
@@ -384,12 +425,19 @@ public sealed class SyncService(
         var diff = WithoutIgnored(TurnedSecrets(ThreeWayDiff.Compute(@base, LocalState(binding, local).State, remote, fingerprinter), binding, local), binding);
         var secretKeys = local.Secrets.Select(s => s.Key)
             .Concat(active?.Items.Values.Where(i => i.Value is StateValue.Secret).Select(i => i.Key) ?? [])
+            .Concat(SharedNewSecretKeys(binding, local, @base, remote))
             .ToHashSet(StringComparer.Ordinal);
         return new([.. diff.Items.Select(i => i.Local is { Value: StateValue.Plain } && secretKeys.Contains(i.Key) ? Redact(i, active) : i)])
         {
             LocalOnly = LocalOnly(local, binding),
         };
     }
+
+    /// <summary>Secret-like keys of a shared values/secrets target that neither base nor remote knows: new secrets in the plan (ADR 0018 amendment 1, A1).</summary>
+    private static IEnumerable<string> SharedNewSecretKeys(ProjectBinding binding, LocalRead local, ConfigState @base, ConfigState remote) =>
+        binding.SecretsTarget == binding.ValuesTarget
+            ? local.Values.Select(v => v.Key).Where(k => SecretLikeKey.IsSecretLike(k) && !@base.Items.ContainsKey(k) && !remote.Items.ContainsKey(k))
+            : [];
 
     private DiffItem Redact(DiffItem item, ConfigState? active) => item with
     {
@@ -501,9 +549,7 @@ public sealed class SyncService(
             local = local with { State = Service(local.State) };
         }
 
-        var secretKeys = files is not null && binding.SecretsTarget != binding.ValuesTarget
-            ? files.Secrets.Select(v => v.Key).ToHashSet(StringComparer.Ordinal)
-            : [];
+        var secretKeys = SecretKeysOf(binding, files, source, local.State);
         var compared = NewSecrets(local.State, secretKeys, @base, remote);
         var diff = files is null ? ThreeWayDiff.Compute(@base, compared, remote, fingerprinter) : TurnedSecrets(ThreeWayDiff.Compute(@base, compared, remote, fingerprinter), binding, files);
         if (source is PushSource.LocalFiles)
@@ -519,6 +565,7 @@ public sealed class SyncService(
         var changes = new List<Change>();
         List<SyncWarning> skipped = [];
         var requiresVaultChoice = false;
+        List<SyncWarning> existing = [];
         foreach (var change in plan.Changes)
         {
             if (change.Kind == ChangeKind.Delete && source is PushSource.LocalFiles { Delete: false })
@@ -564,6 +611,11 @@ public sealed class SyncService(
             var name = created?.Name ?? change.SecretName;
             var vault = (item.Local.Value as StateValue.Secret)?.SecretUri is { } known ? Vault(known) : fallback;
             requiresVaultChoice |= vault is null;
+            if (vault is not null && await ExistingSecretWarningAsync(item.Key, vault, name!, change.Before, ct) is { } exists)
+            {
+                existing.Add(exists);
+            }
+
             changes.Add(change with
             {
                 SecretName = name,
@@ -572,7 +624,7 @@ public sealed class SyncService(
             });
         }
 
-        List<SyncWarning> warnings = [.. readWarnings, .. plan.Warnings, .. skipped, .. files?.Warnings ?? [], .. duplicates];
+        List<SyncWarning> warnings = [.. readWarnings, .. plan.Warnings, .. skipped, .. existing, .. files?.Warnings ?? [], .. duplicates];
         if (env.Remote is { } target && changes.Count > 0 && ProviderFor(target).Capabilities.HasFlag(RemoteCapabilities.RestartsOnWrite))
         {
             warnings.Add(new(SyncWarningKind.RestartsApp, "", $"Applying this plan changes the App Settings of '{target.Name}', which restarts the app."));
@@ -606,6 +658,7 @@ public sealed class SyncService(
                 ApplyBlocker.VaultChoiceRequired => "Choose a Key Vault first.",
                 ApplyBlocker.EnvironmentNotConfirmed => $"Applying to protected environment '{plan.Environment.Name}' requires typing its name.",
                 ApplyBlocker.DuplicateLocalKey => $"'{ApplyGuard.DuplicateKeys(plan).Order(StringComparer.Ordinal).First()}' is in both local targets; keep one copy before pushing it.",
+                ApplyBlocker.ExistingSecretNotConfirmed => $"'{ApplyGuard.ExistingSecretKeys(plan).Order(StringComparer.Ordinal).First()}' writes a Key Vault secret that already exists (or could not be checked); confirm overwriting existing secrets.",
                 ApplyBlocker.GlobalNotSupportedByRemote => $"Remote '{plan.Environment.Remote?.Name}' has no global scope; global keys cannot be written to it.",
                 _ => "Plan changes global keys; confirm global changes.",
             });
@@ -916,21 +969,45 @@ public sealed class SyncService(
         }
     }
 
+    /// <summary>A value a pull is about to write; <see cref="Value"/> is <c>null</c> for a key the pull removes.</summary>
+    private sealed record PulledValue(string? Value, bool Secret);
+
+    private async Task<IReadOnlyList<string>> UnmanagedChangesAsync(
+        ProjectBinding binding, IReadOnlyDictionary<string, PulledValue> pulled, bool removeUnpulled, Func<LocalValue, bool> skip, CancellationToken ct) =>
+        UnmanagedChanges(binding, await ReadTargetsAsync(binding, ct), pulled, removeUnpulled, skip);
+
     /// <summary>
-    /// See <see cref="ISyncService.UnmanagedLocalKeysAsync"/>. The keys of a tracked <c>appsettings*.json</c> are never listed: a pull
-    /// never removes its unmanaged keys and reports every change of the file (<see cref="SyncWarningKind.TrackedFileChanged"/>).
+    /// Local keys (sorted, never values) that a pull without a snapshot would remove or change (ADR 0013 amendment 2). Every local copy
+    /// in the values and the secrets target counts; a key that only moves between the targets with the same value does not. Secrets are
+    /// compared by fingerprint. Unmanaged keys of a tracked <c>appsettings*.json</c> and its Key Vault keys are never touched, so they
+    /// are not listed. With <paramref name="removeUnpulled"/> a key absent from <paramref name="pulled"/> is removed (full pull),
+    /// else it is untouched (selected keys only).
     /// </summary>
-    public async Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct)
+    private IReadOnlyList<string> UnmanagedChanges(
+        ProjectBinding binding, (IReadOnlyList<LocalValue> Values, IReadOnlyList<LocalValue> Secrets) local,
+        IReadOnlyDictionary<string, PulledValue> pulled, bool removeUnpulled, Func<LocalValue, bool> skip)
     {
-        if (binding.ActiveEnvironment is not null)
+        var tracked = TrackedFile.IsTracked(binding.ValuesTarget);
+        HashSet<string> keys = new(StringComparer.Ordinal);
+        foreach (var (copy, inValuesFile) in local.Values.Select(v => (v, true)).Concat(local.Secrets.Select(v => (v, false))))
         {
-            return [];
+            if (skip(copy) || (inValuesFile && tracked && !(pulled.TryGetValue(copy.Key, out var managed) && managed is { Value: not null, Secret: false })))
+            {
+                continue;
+            }
+
+            if (pulled.TryGetValue(copy.Key, out var after) ? after.Value is null || !SameValue(copy.Value, after) : removeUnpulled)
+            {
+                keys.Add(copy.Key);
+            }
         }
 
-        var (values, secrets) = await ReadTargetsAsync(binding, ct);
-        var overwritten = TrackedFile.IsTracked(binding.ValuesTarget) ? secrets : values.Concat(secrets);
-        return [.. overwritten.Select(v => v.Key).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        return [.. keys.Order(StringComparer.Ordinal)];
     }
+
+    private bool SameValue(string local, PulledValue after) => after.Secret
+        ? fingerprinter.Fingerprint(new SecretString(local)) == fingerprinter.Fingerprint(new SecretString(after.Value!))
+        : string.Equals(local, after.Value, StringComparison.Ordinal);
 
     /// <summary>Reads the values target and the secrets target separately; a shared target is read once (as values).</summary>
     private async Task<(IReadOnlyList<LocalValue> Values, IReadOnlyList<LocalValue> Secrets)> ReadTargetsAsync(ProjectBinding binding, CancellationToken ct) => (
@@ -988,6 +1065,56 @@ public sealed class SyncService(
             .Where(d => d.Copies.Any(c => included.Contains(c.Target)))
             .Select(d => new SyncWarning(SyncWarningKind.DuplicateLocalKey, d.Key,
                 $"'{d.Key}' is in {string.Join(" and ", d.Copies.Select(c => c.Target.ResolvedFileName))}; the later layer wins. Keep one copy before pushing it."));
+    }
+
+    /// <summary>
+    /// The keys that are secrets locally for a push from local files (ADR 0018): everything read from a separate secrets target
+    /// (D1), or, for a shared values/secrets target, every key under <see cref="SecretLikeKey.IsSecretLike"/> except those chosen
+    /// with <see cref="PushSource.LocalFiles.KeepPlain"/> (amendment 1, A1).
+    /// </summary>
+    private static HashSet<string> SecretKeysOf(ProjectBinding binding, LocalRead? files, PushSource source, ConfigState local)
+    {
+        if (files is null)
+        {
+            return [];
+        }
+
+        if (binding.SecretsTarget != binding.ValuesTarget)
+        {
+            return files.Secrets.Select(v => v.Key).ToHashSet(StringComparer.Ordinal);
+        }
+
+        var keepPlain = (source as PushSource.LocalFiles)?.KeepPlain is { Count: > 0 } patterns ? patterns : null;
+        return local.Items.Values
+            .Where(i => i.Value is StateValue.Plain && SecretLikeKey.IsSecretLike(i.Key) && (keepPlain is null || !KeySelector.IsSelected(keepPlain, i.Key, i.Scope)))
+            .Select(i => i.Key)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// ADR 0018 amendment 1, A2: a <see cref="SyncWarningKind.SecretExists"/> warning when the secret a new write would target exists in
+    /// the vault (properties only) or cannot be checked; <c>null</c> when it is new or is the very secret the key already references
+    /// (a normal value update). Never contains a value.
+    /// </summary>
+    private async Task<SyncWarning?> ExistingSecretWarningAsync(string key, Uri vault, string name, ConfigEntry? before, CancellationToken ct)
+    {
+        var uri = new Uri($"{vault.AbsoluteUri.TrimEnd('/')}/secrets/{name}");
+        if (before?.Value is ConfigValue.KeyVaultRef current && Uri.Compare(Vault(current.SecretUri), vault, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0
+            && string.Equals(KeyMapper.SecretNameOf(current.SecretUri), name, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        try
+        {
+            return await secretStore.ExistsAsync(uri, ct)
+                ? new(SyncWarningKind.SecretExists, key, $"Key Vault secret '{name}' already exists in {vault.Host}; applying writes a new version of it.")
+                : null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return new(SyncWarningKind.SecretExists, key, $"Could not check whether Key Vault secret '{name}' exists in {vault.Host}; applying may write a new version of an existing secret.");
+        }
     }
 
     /// <summary>

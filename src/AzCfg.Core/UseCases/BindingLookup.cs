@@ -8,6 +8,8 @@ namespace AzCfg.Core.UseCases;
 /// nearest ancestor binding (up to a root) whose values or secrets target is this very <c>.csproj</c>. A folder that is not a
 /// project folder (the repository root, <c>src</c>) takes the binding of the projects under it when they share exactly one.
 /// Paths are compared normalised: full path, ignoring case on Windows, without a trailing separator.
+/// This is the only caller of <see cref="IUserStateStore.LoadBindingAsync"/> (ADR 0013 amendment 3). After resolving, everything keyed by
+/// the project (saving the binding, snapshots, the manifest) uses <see cref="ProjectBinding.RepoPath"/>, never the path that was passed.
 /// </summary>
 public static class BindingLookup
 {
@@ -25,7 +27,7 @@ public static class BindingLookup
             return null;
         }
 
-        if (await state.LoadBindingAsync(folder, ct) is { } own)
+        if (await FindOwnAsync(state, folder, ct) is { } own)
         {
             return own;
         }
@@ -33,7 +35,7 @@ public static class BindingLookup
         var top = root is null ? null : Full(root);
         for (var dir = Path.GetDirectoryName(folder); dir is not null && (top is null || IsUnder(dir, top)); dir = Path.GetDirectoryName(dir))
         {
-            if (await state.LoadBindingAsync(dir, ct) is { } ancestor && PointsAt(ancestor, csprojPath))
+            if (await FindOwnAsync(state, dir, ct) is { } ancestor && PointsAt(ancestor, csprojPath))
             {
                 return ancestor;
             }
@@ -72,6 +74,35 @@ public static class BindingLookup
                 + "Run azcfg from one project's folder or pass --project <path>."),
         };
     }
+
+    /// <summary>
+    /// The binding a user means by <paramref name="path"/> (<c>--project</c>): for a <c>.csproj</c> file see
+    /// <see cref="FindForProjectAsync"/>; for a folder its own binding, else that of the projects <paramref name="detector"/> finds in it
+    /// (<see cref="FindForFolderAsync"/>). <c>null</c> when none is bound; several differently bound projects are an
+    /// <see cref="InvalidOperationException"/> naming them.
+    /// </summary>
+    public static async Task<ProjectBinding?> FindForPathAsync(IUserStateStore state, IProjectDetector detector, string path, CancellationToken ct)
+    {
+        if (path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+        {
+            return await FindForProjectAsync(state, path, null, ct);
+        }
+
+        if (await FindOwnAsync(state, path, ct) is { } own)
+        {
+            return own;
+        }
+
+        return await FindForFolderAsync(state, path, await detector.DetectAsync(path, ct), ct);
+    }
+
+    /// <summary>The binding keyed by exactly <paramref name="folder"/> (no ancestor or descendant search); <c>null</c> when there is none.</summary>
+    public static Task<ProjectBinding?> FindOwnAsync(IUserStateStore state, string folder, CancellationToken ct) =>
+        state.LoadBindingAsync(folder, ct);
+
+    /// <summary>The current stored state of an already resolved <paramref name="binding"/>, by its <see cref="ProjectBinding.RepoPath"/>; <c>null</c> when it is gone.</summary>
+    public static Task<ProjectBinding?> ReloadAsync(IUserStateStore state, ProjectBinding binding, CancellationToken ct) =>
+        state.LoadBindingAsync(binding.RepoPath, ct);
 
     private static bool PointsAt(ProjectBinding binding, string csprojPath) =>
         Same(binding.ValuesTarget.ProjectPath, csprojPath) || Same(binding.SecretsTarget.ProjectPath, csprojPath);

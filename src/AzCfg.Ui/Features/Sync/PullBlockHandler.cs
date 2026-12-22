@@ -13,8 +13,8 @@ namespace AzCfg.Ui.Features.Sync;
 public sealed class PullBlockHandler(IDialogService dialogs, INotificationService notifications)
 {
     /// <summary>
-    /// For a pull blocked by <see cref="PullBlockReason.EnvironmentNotConfirmed"/> or <see cref="PullBlockReason.TargetNotPatchable"/>:
-    /// the options to retry with, or <c>null</c> to stop (cancelled, already confirmed, not patchable). <see cref="Handles"/> says
+    /// For a pull blocked by <see cref="PullBlockReason.EnvironmentNotConfirmed"/> <see cref="PullBlockReason.TargetNotPatchable"/> or <see cref="PullBlockReason.UnmanagedLocalKeys"/>
+    /// (a confirmation listing the keys, ADR 0013 amendment 2): the options to retry with, or <c>null</c> to stop (cancelled, already confirmed, not patchable). <see cref="Handles"/> says
     /// whether a result is one of these.
     /// </summary>
     public async Task<PullOptions?> RetryOptionsAsync(PullResult blocked, PullOptions current, ConfigEnvironment env)
@@ -35,6 +35,13 @@ public sealed class PullBlockHandler(IDialogService dialogs, INotificationServic
             case PullBlockReason.EnvironmentNotConfirmed:
                 await notifications.ToastAsync($"Pull of {env.Name} is still blocked: the environment was not confirmed", ToastIntent.Error);
                 return null;
+            case PullBlockReason.UnmanagedLocalKeys when !current.ConfirmUnmanaged:
+                return await dialogs.ConfirmAsync($"Pull {env.Name}", UnmanagedMessage(blocked.LocalChanges, env), "Continue")
+                    ? current with { ConfirmUnmanaged = true }
+                    : null;
+            case PullBlockReason.UnmanagedLocalKeys:
+                await notifications.ToastAsync($"Pull of {env.Name} is still blocked by local keys", ToastIntent.Error);
+                return null;
             case PullBlockReason.TargetNotPatchable:
                 await notifications.ToastAsync(
                     $"Pull of {env.Name} was not written: {blocked.BlockDetail ?? "a local file cannot be updated in place"}",
@@ -47,5 +54,12 @@ public sealed class PullBlockHandler(IDialogService dialogs, INotificationServic
 
     /// <summary><c>true</c> for a blocked result this handler decides (not local changes).</summary>
     public static bool Handles(PullResult result) =>
-        result is { Blocked: true, BlockReason: PullBlockReason.EnvironmentNotConfirmed or PullBlockReason.TargetNotPatchable };
+        result is { Blocked: true, BlockReason: PullBlockReason.EnvironmentNotConfirmed or PullBlockReason.TargetNotPatchable or PullBlockReason.UnmanagedLocalKeys };
+
+    private static string UnmanagedMessage(IReadOnlyList<string> keys, ConfigEnvironment env)
+    {
+        const int shown = 10;
+        var list = string.Join(", ", keys.Take(shown)) + (keys.Count > shown ? $" and {keys.Count - shown} more" : "");
+        return $"{keys.Count} local {(keys.Count == 1 ? "key" : "keys")} azcfg never wrote would be removed or changed by {env.Name}: {list}.";
+    }
 }

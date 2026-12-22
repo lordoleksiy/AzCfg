@@ -39,6 +39,19 @@ Uninstall:
 dotnet tool uninstall --global AzCfg
 ```
 
+## Use it with an AI agent
+
+Install the azcfg skill into your project, then ask your agent in plain words:
+
+```bash
+npx skills add lordoleksiy/AzCfg --skill azcfg
+```
+
+> Which keys are missing in stage? Check every service in this repository.
+
+The agent reads config through `--json`, shows you the plan and asks before it changes Azure. More in
+[AI agents](#ai-agents).
+
 ## Authentication
 
 azcfg authenticates only through `DefaultAzureCredential`. The Azure CLI credential is excluded (a stale `az` token
@@ -110,13 +123,17 @@ and `azcfg ignore`). `pull`/`use --service X` on a project bound to another serv
 azcfg use dev                     # pull dev into the local targets and make it the active environment
 azcfg pull --service orders-api   # first pull when the service cannot be detected from the project
 azcfg pull                        # re-pull the active environment (--env <ENV> for another)
+azcfg pull --yes                  # first pull: overwrite local keys azcfg never wrote, without asking
 azcfg pull --force                # overwrite local changes that were not pushed
 azcfg pull --key "Db:*"           # pull only the matching keys of the active environment (repeatable)
 azcfg pull --key Db:Host --force  # resolve one conflict by keeping the remote value
 ```
 
-`use` is safe by default: it lists the blocking keys when local changes would be overwritten, asks before the first
-activation overwrites unmanaged local keys (`--yes` skips it) and, for a protected environment, before secrets are
+The first pull of a project (also after its service was changed) lists the local keys it would remove or change and asks;
+`--yes` skips the question. With `--json` it writes nothing and returns `"blockReason": "unmanagedLocalKeys"` with exit code 1.
+
+`use` is safe by default: it lists the blocking keys when local changes would be overwritten, asks the same question on the
+first activation and, for a protected environment, before secrets are
 written to local files (`--confirm <ENV>` skips it). `pull` and `use` of a protected environment into a tracked
 `appsettings*.json` always need the typed name (`--confirm <ENV>`). With `--json` it never prompts and reports the refusal as data.
 
@@ -142,6 +159,11 @@ Writes use etags, so a key changed remotely since your last pull is reported ins
 - **New secrets.** A key that exists only in user-secrets (a separate secrets target) is pushed as a new Key Vault secret
   plus a Key Vault reference in App Configuration (`Add secret` in the plan); the value never goes to App Configuration.
   A key that is already plain remotely stays plain and gets a `secretKeyStoredPlain` warning.
+  In a shared `local.settings.json` the same holds for new keys with a secret-like name (`Password`, `ConnectionString`, ...);
+  `--plain <KEY>` (on `plan` and `push`) pushes such a key as a plain value.
+- **Existing secrets.** When a new secret's name already exists in the vault (or that cannot be checked), the plan has a
+  `secretExists` warning with the vault and secret name. Writing a new version of it needs `--overwrite-secrets` (`push`, `edit`,
+  `promote`) or a separate answer to the prompt; `--yes` alone is refused with exit code 1.
 - **Global deletes.** A global key deleted locally is never deleted by accident: `azcfg push --delete --key global:Logging:Level`
   (or removing it from `@global` in the edit JSON) plans the delete, which needs the global confirmation (`--yes` or the prompt).
   Without the explicit `global:` key it is only reported (`deleteSkipped`).
@@ -226,7 +248,8 @@ local targets (file names only in the findings):
 ### 8. Protected environments
 
 Applying to a protected environment (by default `prod`, `production`, `prd`) requires typing its name, or
-`--confirm <ENV>` in scripts. `--yes` skips other confirmation prompts.
+`--confirm <ENV>` in scripts. `--yes` skips other confirmation prompts, except overwriting existing Key Vault secrets
+(`--overwrite-secrets`).
 
 ```bash
 azcfg push --env prod --confirm prod
@@ -408,21 +431,73 @@ azcfg plan --json
 ## AI agents
 
 The repository ships an [Agent Skill](skills/azcfg/SKILL.md) (`SKILL.md`, an open format read by Claude Code, Codex,
-Copilot, Cursor and other agents). It teaches an agent to drive azcfg through `--json`, to read before it writes, to
-show the plan and ask before any write to Azure, never to pass `--confirm` for a protected environment and never to
-handle secret values.
+Copilot, Cursor and other agents). With it an agent can drive azcfg safely instead of guessing.
+
+### What an agent can do
+
+- Check health (`status --check`) and see what changed locally or in Azure (`status`, `diff`).
+- Compare environments and find keys missing in some of them, per service when a repository holds several.
+- Pull the config of an environment and explain a blocked pull.
+- Plan and, after you agree to the plan, push, edit plain keys, point a key at an existing Key Vault secret and promote keys.
+
+It always uses `--json` (no prompts) and reads before it writes.
+
+### Install
 
 ```bash
-npx skills add lordoleksiy/AzCfg --skill azcfg              # into the agents detected in the project
-npx skills add lordoleksiy/AzCfg --skill azcfg -g -a claude-code   # for all your projects, Claude Code only
+npx skills add lordoleksiy/AzCfg --skill azcfg                       # into the project, for the agents detected in it
+npx skills add lordoleksiy/AzCfg --skill azcfg -a claude-code        # Claude Code only (.claude/skills)
+npx skills add lordoleksiy/AzCfg --skill azcfg -a codex -y           # Codex (.agents/skills), no prompts
+npx skills add lordoleksiy/AzCfg --skill azcfg -g -a claude-code     # for all your projects (your user folder)
 ```
 
-Or copy the `skills/azcfg` folder into `.claude/skills/` (Claude Code) or `.agents/skills/` (most other agents) of your
-project. Keep the skill at the version of your azcfg: the commands it names follow this README.
+Without `-g` the skill goes into the current project only. Or copy the `skills/azcfg` folder into `.claude/skills/`
+(Claude Code) or `.agents/skills/` (most other agents) of your project. `npx skills add` installs the version on
+`master`.
+
+### Example requests
+
+- "Which keys are missing in stage? Check every service in this repository."
+- "What would `azcfg push` change for Orders.Api? Show me the plan first."
+- "Pull dev into my local files; tell me if anything of mine would be overwritten."
+- "Is my azcfg setup healthy?"
+
+### Permissions it needs
+
+The agent runs `azcfg` as you, so it has your Azure roles: the read roles under [Required Azure RBAC roles](#required-azure-rbac-roles)
+for reading, the write roles only matter when you approve a write. Sign-in is `DefaultAzureCredential` (a browser may
+open); the agent never asks for or handles credentials. To limit it, give the agent a shell session that is signed in
+with a read-only identity.
+
+### What it must never do
+
+It must not, unless you explicitly agree to that exact action: pass `--yes` to a blocked `pull` (it overwrites local
+keys), `--yes` on `push` / `edit` / `promote` before you saw the plan, `--confirm <ENV>` for a protected environment,
+`--overwrite-secrets` (replaces an existing Key Vault secret), `--plain <KEY>` (stores a secret-like key as a plain value),
+`--force`, `--delete`, or `--global`. It must not read or print secret values, put a secret into `edit --set`, or edit azcfg's
+own state by hand.
 
 The skill is guidance, not a security boundary. An agent with a shell can still read local files and run any command
 as you, so keep secrets in user-secrets (outside the repository) rather than in files in the project folder, and rely on
 Azure RBAC for what your identity may change.
+
+### Keep the skill in step with the tool
+
+The commands in `SKILL.md` follow the azcfg release they ship with. After `dotnet tool update --global AzCfg`, update
+the skill too:
+
+```bash
+npx skills update azcfg
+```
+
+### Troubleshooting
+
+- **`azcfg` not found**: the agent cannot install it for you; run `dotnet tool install --global AzCfg` and restart the agent.
+- **Not signed in** (a command waits or fails with an auth error): sign in yourself (the browser prompt, or any other source of the credential chain) and ask again.
+- **Not bound** (the project has no service yet): run `azcfg use <env>` once in the project folder; it asks for the
+  service and local targets, which the agent must not guess.
+- **The agent does not use the skill**: check that `.claude/skills/azcfg/SKILL.md` or `.agents/skills/azcfg/SKILL.md`
+  exists in the project, and mention azcfg or "App Configuration" in the request.
 
 ## UI
 

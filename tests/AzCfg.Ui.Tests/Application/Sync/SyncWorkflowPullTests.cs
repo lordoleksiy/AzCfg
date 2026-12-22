@@ -56,13 +56,17 @@ public sealed class SyncWorkflowPullTests
     }
 
     [Fact]
-    public async Task UnmanagedLocalKeysAsync_WithoutActiveEnvironment_ListsKeysOfBothTargets()
+    public async Task PullAsync_FirstPullWithLocalKeys_IsBlockedUntilConfirmed()
     {
         var w = new SyncWorld();
+        w.Seed("A", "1");
         await w.World.UserSecrets.WriteAsync(w.Binding.ValuesTarget, [new("Z", "1"), new("Db:Host", "x")], w.Ct);
 
-        Assert.Equal(["Db:Host", "Z"], await w.Workflow.UnmanagedLocalKeysAsync(w.Binding, w.Ct));
-        Assert.Empty(await w.Workflow.UnmanagedLocalKeysAsync(w.Binding with { ActiveEnvironment = "dev" }, w.Ct));
+        var blocked = await w.Workflow.PullAsync(w.Binding, w.Env, new PullOptions(), w.Ct);
+
+        Assert.Equal(PullBlockReason.UnmanagedLocalKeys, blocked.BlockReason);
+        Assert.Equal(["Db:Host", "Z"], blocked.LocalChanges);
+        Assert.False((await w.Workflow.PullAsync(w.Binding, w.Env, new PullOptions(ConfirmUnmanaged: true), w.Ct)).Blocked);
     }
 
     [Fact]

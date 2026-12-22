@@ -141,7 +141,7 @@ public sealed class SyncServicePatchWritesTests
         var s = Create(Plain("Api:Url", "https://new"), Plain("Api:Timeout", "60"));
         s.Values.Contents = [new("Api:Url", "https://old"), new("Api:Timeout", "30")];
 
-        var result = await s.Service.PullSelectedAsync(Binding("dev"), Dev, ["Api:Url"], new PullOptions(), Ct);
+        var result = await s.Service.PullSelectedAsync(Binding("dev"), Dev, ["Api:Url"], new PullOptions(ConfirmUnmanaged: true), Ct);
 
         Assert.False(result.Blocked);
         var (_, patch) = Assert.Single(s.Values.Patches);

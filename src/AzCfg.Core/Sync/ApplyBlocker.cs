@@ -20,4 +20,10 @@ public enum ApplyBlocker
 
     /// <summary>A change of the plan touches a key that is in both local targets (<see cref="SyncWarningKind.DuplicateLocalKey"/>, ADR 0018 D4).</summary>
     DuplicateLocalKey,
+
+    /// <summary>
+    /// A change writes a secret name that already exists in the vault (<see cref="SyncWarningKind.SecretExists"/>) without
+    /// <see cref="ApplyOptions.ConfirmExistingSecrets"/> (ADR 0018 amendment 1).
+    /// </summary>
+    ExistingSecretNotConfirmed,
 }

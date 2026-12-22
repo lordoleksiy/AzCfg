@@ -56,6 +56,9 @@ public sealed class ScenarioHost
 
     public InMemorySecretStore Secrets { get; }
 
+    /// <summary>Replaces <see cref="Secrets"/> as the commands' <see cref="ISecretStore"/> (e.g. one whose existence check fails).</summary>
+    public ISecretStore? SecretStoreOverride { get; set; }
+
     public InMemoryUserStateStore State { get; } = new();
 
     public InMemoryLocalTarget Files { get; } = new();
@@ -106,7 +109,7 @@ public sealed class ScenarioHost
 
         var services = new ServiceCollection()
             .AddSingleton<IConfigStore>(AppConfig)
-            .AddSingleton<ISecretStore>(Secrets)
+            .AddSingleton<ISecretStore>(SecretStoreOverride ?? Secrets)
             .AddSingleton<IUserStateStore>(State)
             .AddSingleton<ILocalTarget>(Files)
             .AddSingleton<IProjectDetector>(Detector)

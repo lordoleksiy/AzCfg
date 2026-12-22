@@ -8,4 +8,5 @@ public enum ApplyBlock
     EnvironmentNotConfirmed,
     GlobalNotConfirmed,
     DuplicateLocalKey,
+    ExistingSecretNotConfirmed,
 }

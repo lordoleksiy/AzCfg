@@ -41,4 +41,11 @@ public enum SyncWarningKind
     /// Move it to Key Vault with <c>azcfg edit</c> (<c>{"@kv": "name", "value": …}</c>).
     /// </summary>
     SecretKeyStoredPlain,
+
+    /// <summary>
+    /// A change creates a Key Vault secret whose name already exists in the vault, or its existence could not be checked
+    /// (ADR 0018 amendment 1). The message names the vault and the secret, never a value. Applying it needs
+    /// <see cref="ApplyOptions.ConfirmExistingSecrets"/>.
+    /// </summary>
+    SecretExists,
 }

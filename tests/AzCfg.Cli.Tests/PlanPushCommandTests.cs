@@ -75,7 +75,6 @@ public sealed class PlanPushCommandTests
             s.Resolved.Add((key, resolution));
             return Task.CompletedTask;
         }
-        public Task<IReadOnlyList<string>> UnmanagedLocalKeysAsync(ProjectBinding binding, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private sealed class StubDiscovery : IResourceDiscovery

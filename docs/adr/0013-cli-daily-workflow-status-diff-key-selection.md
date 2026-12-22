@@ -105,3 +105,22 @@ Replaces the rejected `doctor`/`validate` commands (MVP stage 9). No new top-lev
 - `azcfg status --check [--project <PATH>]`: sign-in line, one line per environment (✓ / ✗ + error), findings grouped by
   severity with the fix command. `--json` = `HealthReport` as-is. Exit code 1 when `HasErrors`, else 0 (warnings do not
   fail). `--check` ignores `--env`.
+
+## Amendment 2 (2026-12-22, 1.4.2): the first pull never deletes silently (owner decision 27)
+Moves G20 (first activation) from `use` and the UI into Core, so every client and `pull` have it.
+- `PullAsync` and `PullSelectedAsync` without a usable snapshot (first activation, after `config set project.service`, a missing
+  snapshot file) compute the local keys the pull would **remove or change**. Any → blocked before the first write with
+  `PullBlockReason.UnmanagedLocalKeys`; `PullResult.LocalChanges` names them (sorted, never values).
+- Not listed: keys whose local value already equals the pulled one (secrets by fingerprint), ignored keys, unmanaged keys of a tracked
+  `appsettings*.json` (never touched), and for `PullSelectedAsync` keys that are not selected.
+- `PullOptions.ConfirmUnmanaged` or `Force` continues. CLI: `pull --yes` / `--force`; interactive `pull` and `use` list the keys and ask
+  (default no), then pull again with the confirmation. The UI activation dialog uses the same result.
+- `ISyncService.UnmanagedLocalKeysAsync` is removed. `use --json` keeps its `UseRefusal` with reason `unmanaged`.
+- **Behaviour change:** `pull --json` on such a project returns the blocked `PullResult` with exit 1 instead of overwriting.
+
+## Amendment 3 (2026-12-22, 1.4.2): one binding resolver (owner decision 19)
+- Only `BindingLookup` (Core) calls `IUserStateStore.LoadBindingAsync`. It gets two more entry points: `FindForPathAsync` (what a user
+  passes as `--project`: a folder or a `.csproj`; own binding, else the projects of the folder) and `ReloadAsync` (the current stored
+  state of a binding already resolved, by its `RepoPath`).
+- After resolving, everything keyed by the project (saving the binding, snapshots, manifest) uses `binding.RepoPath`, never the path passed.
+- `config get|set|list`, `ignore *` and `status --check` resolve like `pull`. A source-rules test forbids other callers.
