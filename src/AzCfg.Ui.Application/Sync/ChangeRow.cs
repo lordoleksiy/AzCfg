@@ -11,4 +11,10 @@ public sealed record ChangeRow(string Key, ChangeKind Kind, ConfigScope Scope, b
 {
     /// <summary>Written to or pointing at Key Vault: a new secret or a Key Vault reference (shows the "Key Vault" badge).</summary>
     public bool IsKeyVault => IsSecret || IsReference || Kind == ChangeKind.CreateSecret;
+
+    /// <summary>
+    /// A new secret of a shared values/secrets target whose key is known (a vault is chosen): it can be pushed as a plain value instead
+    /// (<c>PushSource.LocalFiles.KeepPlain</c>, ADR 0018 amendment 1, A1).
+    /// </summary>
+    public bool CanKeepPlain { get; init; }
 }

@@ -56,12 +56,22 @@ internal sealed class FakeSyncWorkflowService : ISyncWorkflowService
     /// <summary>When set, the plan for the checked global deletes (ADR 0018 D3); else <see cref="PushPlan"/>.</summary>
     public Func<ProjectBinding, ConfigEnvironment, IReadOnlyList<string>, SyncPlan>? GlobalDeletePlan { get; set; }
 
-    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, CancellationToken ct)
+    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, CancellationToken ct) =>
+        PreviewPushAsync(binding, env, includeDeletes, includeLocalOnly, deleteGlobal, [], ct);
+
+    /// <summary>The keep-plain keys of every push preview, in order.</summary>
+    public List<IReadOnlyList<string>> KeptPlain { get; } = [];
+
+    /// <summary>When set, the plan for the keep-plain keys (ADR 0018 amendment 1); else <see cref="PushPlan"/>.</summary>
+    public Func<ProjectBinding, ConfigEnvironment, IReadOnlyList<string>, SyncPlan>? KeepPlainPlan { get; set; }
+
+    public Task<PushPreview> PreviewPushAsync(ProjectBinding binding, ConfigEnvironment env, bool includeDeletes, IReadOnlyList<string> includeLocalOnly, IReadOnlyList<string> deleteGlobal, IReadOnlyList<string> keepPlain, CancellationToken ct)
     {
+        KeptPlain.Add(keepPlain);
         DeletedGlobal.Add(deleteGlobal);
         PushPreviews.Add(binding);
         IncludedLocalOnly.Add(includeLocalOnly);
-        var plan = GlobalDeletePlan is { } globalDelete ? globalDelete(binding, env, deleteGlobal) : LocalOnlyPlan is { } localOnly ? localOnly(binding, env, includeLocalOnly) : PushPlan(binding, env);
+        var plan = KeepPlainPlan is { } plainPlan ? plainPlan(binding, env, keepPlain) : GlobalDeletePlan is { } globalDelete ? globalDelete(binding, env, deleteGlobal) : LocalOnlyPlan is { } localOnly ? localOnly(binding, env, includeLocalOnly) : PushPlan(binding, env);
         return Task.FromResult(PlanRows.Preview(plan, PushOrigin.LocalFiles));
     }
 

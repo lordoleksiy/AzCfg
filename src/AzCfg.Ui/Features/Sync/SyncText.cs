@@ -45,6 +45,7 @@ public static class SyncText
         ApplyBlock.VaultChoiceRequired => "New secrets need a vault: Choose vault…",
         ApplyBlock.EnvironmentNotConfirmed => "Confirmation needed: type the environment name",
         ApplyBlock.DuplicateLocalKey => "A selected key is in both local files; keep one copy before pushing it",
+        ApplyBlock.ExistingSecretNotConfirmed => "Confirmation needed: a selected change writes a Key Vault secret that already exists",
         _ => "Confirmation needed: global keys",
     };
 }

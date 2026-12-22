@@ -16,11 +16,11 @@ public sealed class PlanCommand(IProjectService projects, ISyncService sync, IUs
     public override async Task<int> ExecuteAsync(CommandContext context, PlanSettings settings, CancellationToken ct)
     {
         var (binding, env) = await ResolveAsync(settings, ct);
-        var plan = KeyFilter.Restrict(await sync.PlanPushAsync(binding, env, new PushSource.LocalFiles(settings.Delete, IncludeLocalOnly: settings.Key.Length == 0 ? null : settings.Key, DeleteGlobal: settings.Key.Length == 0 ? null : settings.Key), ct), settings.Key);
+        var plan = KeyFilter.Restrict(await sync.PlanPushAsync(binding, env, new PushSource.LocalFiles(settings.Delete, IncludeLocalOnly: settings.Key.Length == 0 ? null : settings.Key, DeleteGlobal: settings.Key.Length == 0 ? null : settings.Key, KeepPlain: settings.Plain.Length == 0 ? null : settings.Plain), ct), settings.Key);
 
         if (settings.Json)
         {
-            Console.Profile.Out.Writer.WriteLine(CliJson.Serialize(plan));
+            Console.Profile.Out.Writer.WriteLine(CliJson.SerializeMasked(plan));
             return 0;
         }
 

@@ -28,14 +28,25 @@
             I understand this changes global keys shared by all services
         </label>
     }
+    @if (ExistingSecrets.Count > 0)
+    {
+        <label class="az-apply-global az-apply-existing">
+            <input type="checkbox" checked="@_existing" @onchange="e => _existing = e.Value is true" />
+            <span>
+                Write a new version of Key Vault secrets that already exist (or could not be checked):
+                @string.Join(", ", ExistingSecrets.Select(s => $"{s.Vault}/{s.Name}"))
+            </span>
+        </label>
+    }
     <div class="az-apply-actions">
         <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="CancelAsync">Cancel</FluentButton>
-        <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Disabled="@(TouchesGlobal && !_global)" OnClick="ApplyAsync">Apply</FluentButton>
+        <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Disabled="@(!CanApply)" OnClick="ApplyAsync">Apply</FluentButton>
     </div>
 </div>
 
 @code {
     private bool _global;
+    private bool _existing;
 
     [CascadingParameter] public IDialogInstance? Dialog { get; set; }
 
@@ -47,16 +58,24 @@
     /// <summary>Requires the "global keys" checkbox before Apply; the dialog result is whether it was checked.</summary>
     [Parameter] public bool TouchesGlobal { get; set; }
 
+    /// <summary>
+    /// The existing Key Vault secrets the changes would write a new version of: a checkbox naming each vault/secret pair must be checked
+    /// before Apply (ADR 0018 amendment 1, A2).
+    /// </summary>
+    [Parameter] public IReadOnlyList<ExistingSecret> ExistingSecrets { get; set; } = [];
+
     /// <summary>A warning shown above the summary (migration step 2: "Applying restarts the app").</summary>
     [Parameter] public string? Notice { get; set; }
 
     private string Totals => string.Join(" · ", Changes.GroupBy(c => SyncText.Kind(c)).Select(g => $"{g.Count()} {g.Key}"));
 
+    private bool CanApply => (!TouchesGlobal || _global) && (ExistingSecrets.Count == 0 || _existing);
+
     private async Task ApplyAsync()
     {
-        if ((!TouchesGlobal || _global) && Dialog is not null)
+        if (CanApply && Dialog is not null)
         {
-            await Dialog.CloseAsync(_global);
+            await Dialog.CloseAsync(new ApplyDialogResult(_global, _existing));
         }
     }
 

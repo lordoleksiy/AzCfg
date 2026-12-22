@@ -45,10 +45,10 @@ public static class MigrationView
             table.AddColumn("Note");
             foreach (var item in items)
             {
-                var row = new List<string> { Markup.Escape(item.Remote), Markup.Escape(item.Key), Markup.Escape(Show(item.Value)) };
+                var row = new List<string> { Markup.Escape(item.Remote), Markup.Escape(item.Key), Markup.Escape(Show(item.Key, item.Value)) };
                 if (kind == MigrationClassification.Drift)
                 {
-                    row.Add(Markup.Escape(item.AppConfigurationValue is null ? "-" : Show(item.AppConfigurationValue)));
+                    row.Add(Markup.Escape(item.AppConfigurationValue is null ? "-" : Show(item.Key, item.AppConfigurationValue)));
                 }
 
                 row.Add(Markup.Escape(item.Reason ?? ""));
@@ -65,9 +65,9 @@ public static class MigrationView
         }
     }
 
-    private static string Show(ConfigValue value) => value switch
+    private static string Show(string key, ConfigValue value) => value switch
     {
-        ConfigValue.Plain p => p.Value,
+        ConfigValue.Plain p => SecretLikeMasking.Show(key, p.Value)!,
         ConfigValue.KeyVaultRef r => $"kv-ref {r.SecretUri}",
         _ => "(secret)",
     };

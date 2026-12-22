@@ -267,6 +267,7 @@ public sealed class SyncServiceSecretsOnPushTests
     public async Task PlanPushAsync_KeyInBothTargets_WarnsAndApplyGuardBlocksIt()
     {
         var s = Create([Plain("A", "1")], values: [new("A", "2"), new("Dup", "v")], secrets: [new("Dup", SecretText)], snapshot: State(PlainItem("A", "1")));
+        s.SecretStore.ExistsByDefault = false;
 
         var plan = await s.Service.PlanPushAsync(Binding(), Env, new PushSource.LocalFiles(), Ct);
 

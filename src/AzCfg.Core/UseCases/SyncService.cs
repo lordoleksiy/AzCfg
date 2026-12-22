@@ -425,12 +425,19 @@ public sealed class SyncService(
         var diff = WithoutIgnored(TurnedSecrets(ThreeWayDiff.Compute(@base, LocalState(binding, local).State, remote, fingerprinter), binding, local), binding);
         var secretKeys = local.Secrets.Select(s => s.Key)
             .Concat(active?.Items.Values.Where(i => i.Value is StateValue.Secret).Select(i => i.Key) ?? [])
+            .Concat(SharedNewSecretKeys(binding, local, @base, remote))
             .ToHashSet(StringComparer.Ordinal);
         return new([.. diff.Items.Select(i => i.Local is { Value: StateValue.Plain } && secretKeys.Contains(i.Key) ? Redact(i, active) : i)])
         {
             LocalOnly = LocalOnly(local, binding),
         };
     }
+
+    /// <summary>Secret-like keys of a shared values/secrets target that neither base nor remote knows: new secrets in the plan (ADR 0018 amendment 1, A1).</summary>
+    private static IEnumerable<string> SharedNewSecretKeys(ProjectBinding binding, LocalRead local, ConfigState @base, ConfigState remote) =>
+        binding.SecretsTarget == binding.ValuesTarget
+            ? local.Values.Select(v => v.Key).Where(k => SecretLikeKey.IsSecretLike(k) && !@base.Items.ContainsKey(k) && !remote.Items.ContainsKey(k))
+            : [];
 
     private DiffItem Redact(DiffItem item, ConfigState? active) => item with
     {
@@ -542,9 +549,7 @@ public sealed class SyncService(
             local = local with { State = Service(local.State) };
         }
 
-        var secretKeys = files is not null && binding.SecretsTarget != binding.ValuesTarget
-            ? files.Secrets.Select(v => v.Key).ToHashSet(StringComparer.Ordinal)
-            : [];
+        var secretKeys = SecretKeysOf(binding, files, source, local.State);
         var compared = NewSecrets(local.State, secretKeys, @base, remote);
         var diff = files is null ? ThreeWayDiff.Compute(@base, compared, remote, fingerprinter) : TurnedSecrets(ThreeWayDiff.Compute(@base, compared, remote, fingerprinter), binding, files);
         if (source is PushSource.LocalFiles)
@@ -560,6 +565,7 @@ public sealed class SyncService(
         var changes = new List<Change>();
         List<SyncWarning> skipped = [];
         var requiresVaultChoice = false;
+        List<SyncWarning> existing = [];
         foreach (var change in plan.Changes)
         {
             if (change.Kind == ChangeKind.Delete && source is PushSource.LocalFiles { Delete: false })
@@ -605,6 +611,11 @@ public sealed class SyncService(
             var name = created?.Name ?? change.SecretName;
             var vault = (item.Local.Value as StateValue.Secret)?.SecretUri is { } known ? Vault(known) : fallback;
             requiresVaultChoice |= vault is null;
+            if (vault is not null && await ExistingSecretWarningAsync(item.Key, vault, name!, change.Before, ct) is { } exists)
+            {
+                existing.Add(exists);
+            }
+
             changes.Add(change with
             {
                 SecretName = name,
@@ -613,7 +624,7 @@ public sealed class SyncService(
             });
         }
 
-        List<SyncWarning> warnings = [.. readWarnings, .. plan.Warnings, .. skipped, .. files?.Warnings ?? [], .. duplicates];
+        List<SyncWarning> warnings = [.. readWarnings, .. plan.Warnings, .. skipped, .. existing, .. files?.Warnings ?? [], .. duplicates];
         if (env.Remote is { } target && changes.Count > 0 && ProviderFor(target).Capabilities.HasFlag(RemoteCapabilities.RestartsOnWrite))
         {
             warnings.Add(new(SyncWarningKind.RestartsApp, "", $"Applying this plan changes the App Settings of '{target.Name}', which restarts the app."));
@@ -647,6 +658,7 @@ public sealed class SyncService(
                 ApplyBlocker.VaultChoiceRequired => "Choose a Key Vault first.",
                 ApplyBlocker.EnvironmentNotConfirmed => $"Applying to protected environment '{plan.Environment.Name}' requires typing its name.",
                 ApplyBlocker.DuplicateLocalKey => $"'{ApplyGuard.DuplicateKeys(plan).Order(StringComparer.Ordinal).First()}' is in both local targets; keep one copy before pushing it.",
+                ApplyBlocker.ExistingSecretNotConfirmed => $"'{ApplyGuard.ExistingSecretKeys(plan).Order(StringComparer.Ordinal).First()}' writes a Key Vault secret that already exists (or could not be checked); confirm overwriting existing secrets.",
                 ApplyBlocker.GlobalNotSupportedByRemote => $"Remote '{plan.Environment.Remote?.Name}' has no global scope; global keys cannot be written to it.",
                 _ => "Plan changes global keys; confirm global changes.",
             });
@@ -1053,6 +1065,56 @@ public sealed class SyncService(
             .Where(d => d.Copies.Any(c => included.Contains(c.Target)))
             .Select(d => new SyncWarning(SyncWarningKind.DuplicateLocalKey, d.Key,
                 $"'{d.Key}' is in {string.Join(" and ", d.Copies.Select(c => c.Target.ResolvedFileName))}; the later layer wins. Keep one copy before pushing it."));
+    }
+
+    /// <summary>
+    /// The keys that are secrets locally for a push from local files (ADR 0018): everything read from a separate secrets target
+    /// (D1), or, for a shared values/secrets target, every key under <see cref="SecretLikeKey.IsSecretLike"/> except those chosen
+    /// with <see cref="PushSource.LocalFiles.KeepPlain"/> (amendment 1, A1).
+    /// </summary>
+    private static HashSet<string> SecretKeysOf(ProjectBinding binding, LocalRead? files, PushSource source, ConfigState local)
+    {
+        if (files is null)
+        {
+            return [];
+        }
+
+        if (binding.SecretsTarget != binding.ValuesTarget)
+        {
+            return files.Secrets.Select(v => v.Key).ToHashSet(StringComparer.Ordinal);
+        }
+
+        var keepPlain = (source as PushSource.LocalFiles)?.KeepPlain is { Count: > 0 } patterns ? patterns : null;
+        return local.Items.Values
+            .Where(i => i.Value is StateValue.Plain && SecretLikeKey.IsSecretLike(i.Key) && (keepPlain is null || !KeySelector.IsSelected(keepPlain, i.Key, i.Scope)))
+            .Select(i => i.Key)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// ADR 0018 amendment 1, A2: a <see cref="SyncWarningKind.SecretExists"/> warning when the secret a new write would target exists in
+    /// the vault (properties only) or cannot be checked; <c>null</c> when it is new or is the very secret the key already references
+    /// (a normal value update). Never contains a value.
+    /// </summary>
+    private async Task<SyncWarning?> ExistingSecretWarningAsync(string key, Uri vault, string name, ConfigEntry? before, CancellationToken ct)
+    {
+        var uri = new Uri($"{vault.AbsoluteUri.TrimEnd('/')}/secrets/{name}");
+        if (before?.Value is ConfigValue.KeyVaultRef current && Uri.Compare(Vault(current.SecretUri), vault, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0
+            && string.Equals(KeyMapper.SecretNameOf(current.SecretUri), name, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        try
+        {
+            return await secretStore.ExistsAsync(uri, ct)
+                ? new(SyncWarningKind.SecretExists, key, $"Key Vault secret '{name}' already exists in {vault.Host}; applying writes a new version of it.")
+                : null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return new(SyncWarningKind.SecretExists, key, $"Could not check whether Key Vault secret '{name}' exists in {vault.Host}; applying may write a new version of an existing secret.");
+        }
     }
 
     /// <summary>

@@ -15,10 +15,14 @@ public sealed class PushFilesSettings : PushSettings
     [Description("Push only the keys matching the pattern (repeatable; * wildcard, optional global: prefix).")]
     public string[] Key { get; init; } = [];
 
+    [CommandOption("--plain <KEY>")]
+    [Description("Push this new secret-like key of local.settings.json as a plain value instead of a new Key Vault secret (repeatable; * wildcard).")]
+    public string[] Plain { get; init; } = [];
+
     [CommandOption("--force")]
     [Description("With --key: keep the local value of selected keys that also changed remotely (active environment only).")]
     public bool Force { get; init; }
 
     public override ValidationResult Validate() =>
-        Force && Key.Length == 0 ? ValidationResult.Error("--force needs --key (it resolves conflicts of the selected keys).") : KeyFilter.Validate(Key);
+        Force && Key.Length == 0 ? ValidationResult.Error("--force needs --key (it resolves conflicts of the selected keys).") : KeyFilter.Validate(Key.Concat(Plain));
 }
