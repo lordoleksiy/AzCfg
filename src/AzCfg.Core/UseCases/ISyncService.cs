@@ -20,6 +20,14 @@ public interface ISyncService
     /// <summary>Edit JSON of service-scope keys in <paramref name="from"/> missing in <paramref name="to"/>; secrets are <c>{"@kv":"name","value":null}</c>. Global keys are excluded.</summary>
     Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, CancellationToken ct);
 
+    /// <summary>
+    /// <see cref="ExportPromoteJsonAsync(ProjectBinding, ConfigEnvironment, ConfigEnvironment, CancellationToken)"/> plus what
+    /// <paramref name="options"/> adds (ADR 0018 amendment 2, B5): changed keys with the value of <paramref name="from"/>, and its global
+    /// keys under <c>@global</c>. Secret values are never read or compared. The default implementation ignores the options (for test doubles).
+    /// </summary>
+    Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, PromoteOptions options, CancellationToken ct) =>
+        ExportPromoteJsonAsync(binding, from, to, ct);
+
     Task<SyncPlan> PlanPushAsync(ProjectBinding binding, ConfigEnvironment env, PushSource source, CancellationToken ct);
 
     /// <summary>

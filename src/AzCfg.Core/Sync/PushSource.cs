@@ -20,13 +20,16 @@ public abstract record PushSource
     /// matches it (ADR 0018 D3), else it is reported as <see cref="SyncWarningKind.DeleteSkipped"/>.
     /// <paramref name="KeepPlain"/> = <see cref="KeySelector"/> patterns of new secret-like keys of a shared values/secrets target
     /// that are pushed as plain values instead of new Key Vault secrets (ADR 0018 amendment 1).
+    /// <paramref name="SecretChoices"/> = per new secret, "create" or "link to this existing secret" instead of the default
+    /// (ADR 0018 amendment 2, B3).
     /// </summary>
     public sealed record LocalFiles(
         bool Delete = false,
         IReadOnlySet<string>? KeepLocal = null,
         IReadOnlyList<string>? IncludeLocalOnly = null,
         IReadOnlyList<string>? DeleteGlobal = null,
-        IReadOnlyList<string>? KeepPlain = null) : PushSource;
+        IReadOnlyList<string>? KeepPlain = null,
+        IReadOnlyList<SecretChoice>? SecretChoices = null) : PushSource;
 
     /// <summary>
     /// Push from developer-edited JSON (<c>azcfg edit</c>, UI drafts). <paramref name="BaseJson"/> = the edit JSON the edit
@@ -51,6 +54,12 @@ public abstract record PushSource
     /// </summary>
     public sealed record Promote(string Json, string FromEnvironment) : PushSource
     {
+        /// <summary>
+        /// The target environment's edit JSON (<c>ExportJsonAsync</c>) read before the edit (ADR 0018 amendment 2, B5). With it, existing keys
+        /// may change and <c>@global</c> is planned; a key missing in <see cref="Json"/> is never deleted. <c>null</c> = only new service keys.
+        /// </summary>
+        public string? BaseJson { get; init; }
+
         protected override bool PrintMembers(StringBuilder builder)
         {
             builder.Append(nameof(Json)).Append(" = ***, ").Append(nameof(FromEnvironment)).Append(" = ").Append(FromEnvironment);

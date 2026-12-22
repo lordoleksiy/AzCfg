@@ -48,4 +48,10 @@ public enum SyncWarningKind
     /// <see cref="ApplyOptions.ConfirmExistingSecrets"/>.
     /// </summary>
     SecretExists,
+
+    /// <summary>
+    /// A new version is written to a secret that other keys of the environment reference too, so their value changes as well
+    /// (ADR 0018 amendment 2, B2). Not blocking; the message names the vault, the secret and those keys.
+    /// </summary>
+    SecretShared,
 }
