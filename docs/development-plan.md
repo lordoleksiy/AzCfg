@@ -139,8 +139,11 @@ ADR 0011, 0018, 0019; `ThreeWayDiff`, `SyncService.PlanPushAsync` (`ResolveRefer
 `DraftService`, `CompareMatrix`, `CompareCopier`, `ApplyDialog`.
 
 ### Carried over from S12
-- `SecretExists` / `ApplyBlocker.ExistingSecretNotConfirmed` / `--overwrite-secrets` (ADR 0018 amendment 1) are replaced by `SecretAction`.
-  `ISecretStore.ExistsAsync` reports a disabled secret as missing, so it is overwritten without a warning.
+- The guard of ADR 0018 amendment 1 **stays** (owner, 2026-12-22): `SecretAction` classifies the row, and `--overwrite-secrets` /
+  `ApplyBlocker.ExistingSecretNotConfirmed` / the `secretExists` warning remain the confirmation of *New version*. The CLI contract
+  shipped in 1.4.2 changes only additively.
+- `ISecretStore.ExistsAsync` reports a disabled secret as missing, so it is overwritten without a warning. Fixed in S13: a push to the
+  name of a disabled secret is *New version* and needs the same confirmation; a reference to a disabled secret stays invalid.
 - A new secret still waiting for a vault has no key on its `Change`: the UI offers *Keep as plain value* only after the vault is chosen.
 - Not verified in S12: an agent with only the installed skill against a real Azure store ("which keys are missing in stage?", two services).
 - Owner, repository settings: protect `master`.
@@ -153,7 +156,8 @@ Key Vault write). A local delete plus a new key with the same fingerprint is a r
 and "link to existing".
 
 ### Step 0 — contract (orchestrator): ADR 0018 amendment "Secret actions and transfer"
-- `SecretAction` in the plan; additive `--json` fields `secretAction`, `vault`, `secretName`.
+- `SecretAction` in the plan; additive `--json` fields `secretAction`, `vault`, `secretName`; `--overwrite-secrets` confirms `NewVersion`.
+- The secret store port tells a missing secret from a disabled one (state only, never a value).
 - Transfer builds the target's edit JSON on top of its export (`BaseJson`) and uses the existing `PlanPushAsync` / `ApplyAsync`.
 - CLI: `promote --changed` adds changed keys. `promote --global` keeps its meaning (write the keys into the global scope); taking the
   source's own `global` keys gets a new flag, named in the ADR.
@@ -161,13 +165,17 @@ and "link to existing".
 ### Agents
 | Agent | Area | Work |
 | --- | --- | --- |
-| S13a | Core + CLI | `SecretAction` classification, transfer of missing / changed / global keys, `promote` flags, `PlanView` text, JSON regression test, scenario dev → stage with every secret action, skill recipe |
+| S13a | Core + Infrastructure + CLI | `SecretAction` classification, disabled secrets, transfer of missing / changed / global keys, `promote` flags, `PlanView` text, JSON regression test, scenario dev → stage with every secret action, skill recipe |
 | S13b | UI | Compare and Matrix: link a missing or different secret to an existing one, names from the target vault ([#110](https://github.com/lordoleksiy/AzCfg/issues/110)); a larger Apply review where single changes can be removed ([#94](https://github.com/lordoleksiy/AzCfg/issues/94)) |
 
 ### Done when
 - A renamed secret key plans as *Link to existing secret*, an existing name as *New version* with a warning, a new name as *New
   secret*, all with `vault/secret`; dev → stage plans missing + changed + chosen global keys; no secret value in any plan, log or
-  `--json` (canary test); issues #94 and #110 closed; release PR 1.5.0.
+  `--json` (canary test).
+- A push to the name of a disabled secret plans as *New version* and is refused without the confirmation (test); the 1.4.2 scenarios of
+  `--overwrite-secrets` pass unchanged.
+- Issues #94 and #110 closed; release PR 1.5.0. For #94 removing single changes inside the larger Apply review is enough (owner,
+  2026-12-22): no separate selection step before it.
 
 ---
 
