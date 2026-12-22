@@ -398,13 +398,36 @@ public sealed class SyncService(
         await state.SaveSnapshotAsync(binding.RepoPath, env.DisplayName, new ConfigState(items), ct);
     }
 
-    public async Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, CancellationToken ct)
+    public Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, CancellationToken ct) =>
+        ExportPromoteJsonAsync(binding, from, to, new PromoteOptions(), ct);
+
+    /// <summary>
+    /// The service keys of <paramref name="from"/> that <paramref name="to"/> lacks at service scope; with <see cref="PromoteOptions.IncludeChanged"/>
+    /// also those whose value differs, with <see cref="PromoteOptions.IncludeGlobal"/> the source's global keys that the target lacks at global scope
+    /// (and, with both, those that differ), under <c>@global</c> (ADR 0018 amendment 2, B5). Secrets are compared by reference (secret name, or plain
+    /// against secret), never by value: the vaults differ by design. They are exported as <c>{"@kv": name, "value": null}</c>.
+    /// </summary>
+    public async Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, PromoteOptions options, CancellationToken ct)
     {
-        var existing = (await ReadEntriesAsync(to, binding.Service, ct)).Entries
-            .Where(e => e.Scope == ConfigScope.Service).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
-        var added = (await ReadEntriesAsync(from, binding.Service, ct)).Entries
-            .Where(e => e.Scope == ConfigScope.Service && !existing.Contains(e.Key));
-        return JsonProjection.ToEditJson(added, secretPlaceholders: true).ToJsonString(new() { WriteIndented = true });
+        ArgumentNullException.ThrowIfNull(options);
+        var target = (await ReadEntriesAsync(to, binding.Service, ct)).Entries;
+        var taken = (await ReadEntriesAsync(from, binding.Service, ct)).Entries.Where(e =>
+            (e.Scope == ConfigScope.Service || options.IncludeGlobal)
+            && (target.FirstOrDefault(t => t.Scope == e.Scope && t.Key == e.Key) is not { } existing || (options.IncludeChanged && Differs(e.Value, existing.Value))));
+        return JsonProjection.ToEditJson(taken, secretPlaceholders: true).ToJsonString(new() { WriteIndented = true });
+
+        static bool Differs(ConfigValue a, ConfigValue b) => (SecretNameOf(a), SecretNameOf(b)) switch
+        {
+            (null, null) => a is ConfigValue.Plain x && b is ConfigValue.Plain y && !string.Equals(x.Value, y.Value, StringComparison.Ordinal),
+            var (x, y) => !string.Equals(x, y, StringComparison.Ordinal),
+        };
+
+        static string? SecretNameOf(ConfigValue value) => value switch
+        {
+            ConfigValue.KeyVaultRef r => KeyMapper.SecretNameOf(r.SecretUri),
+            ConfigValue.ResolvedSecret r => KeyMapper.SecretNameOf(r.SecretUri),
+            _ => null,
+        };
     }
 
     /// <summary>
@@ -491,7 +514,9 @@ public sealed class SyncService(
 
     /// <summary>
     /// Plans local changes against <paramref name="env"/>. <see cref="PushSource.Promote"/> plans only new service keys
-    /// (<c>Add</c>/<c>CreateSecret</c>, empty base, global ignored); <see cref="PushSource.EditedJson"/> uses its <see cref="PushSource.EditedJson.BaseJson"/>
+    /// (<c>Add</c>/<c>CreateSecret</c>, empty base, global ignored) — with <see cref="PushSource.Promote.BaseJson"/> it is planned like
+    /// <see cref="PushSource.EditedJson"/> over that base restricted to the keys of its JSON (ADR 0018 amendment 2, B5: changed keys, <c>@global</c>,
+    /// conflicts; a key removed in the editor is never deleted); <see cref="PushSource.EditedJson"/> uses its <see cref="PushSource.EditedJson.BaseJson"/>
     /// (parsed with the known secrets) as base, else the current remote state (it was exported from it); a key already in <paramref name="env"/> at service scope is a conflict (a global-only key gets a service override).
     /// <see cref="PushSource.LocalFiles"/> skips ignored keys; without <see cref="PushSource.LocalFiles.Delete"/> (upsert) a local
     /// deletion is not planned but returned as <see cref="SyncWarningKind.DeleteSkipped"/>. Edited and promoted JSON ignore neither.
