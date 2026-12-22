@@ -1,4 +1,5 @@
 using AzCfg.Cli.Commands;
+using AzCfg.Cli.Shortcuts;
 using AzCfg.Ui.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console.Cli;
@@ -115,5 +116,115 @@ public sealed class UiCommandTests
         {
             Assert.Equal(0, app.Run([existing, "--help"]));
         }
+    }
+
+    private sealed class FakeInstaller(Func<ShortcutResult> install, Func<ShortcutResult> remove) : IShortcutInstaller
+    {
+        public int Installs { get; private set; }
+
+        public int Removes { get; private set; }
+
+        public ShortcutResult Install()
+        {
+            Installs++;
+            return install();
+        }
+
+        public ShortcutResult Remove()
+        {
+            Removes++;
+            return remove();
+        }
+    }
+
+    private sealed class ShortcutUiCommand : UiCommand
+    {
+        public static FakeInstaller Installer { get; set; } = new(() => new(ShortcutAction.Installed, []), () => new(ShortcutAction.NotInstalled, []));
+
+        public static StringWriter Out { get; set; } = new();
+
+        public static StringWriter Err { get; set; } = new();
+
+        public static bool HostStarted { get; set; }
+
+        protected override IShortcutInstaller CreateShortcutInstaller() => Installer;
+
+        protected override TextWriter Output => Out;
+
+        protected override TextWriter ErrorOutput => Err;
+
+        protected override Task RunHostAsync(UiHostOptions options, CancellationToken cancellationToken)
+        {
+            HostStarted = true;
+            return Task.CompletedTask;
+        }
+    }
+
+    private static int RunShortcut(FakeInstaller installer, params string[] args)
+    {
+        (ShortcutUiCommand.Installer, ShortcutUiCommand.Out, ShortcutUiCommand.Err, ShortcutUiCommand.HostStarted) = (installer, new(), new(), false);
+        var app = new CommandApp(new TypeRegistrar(new ServiceCollection()));
+        app.Configure(c => c.AddCommand<ShortcutUiCommand>("ui"));
+        return app.Run(["ui", .. args]);
+    }
+
+    [Fact]
+    public void Install_shortcut_installs_prints_the_paths_and_does_not_start_the_host()
+    {
+        var installer = new FakeInstaller(() => new(ShortcutAction.Installed, ["/a/azcfg.desktop"]), () => throw new InvalidOperationException());
+
+        Assert.Equal(0, RunShortcut(installer, "--install-shortcut"));
+
+        Assert.Equal((1, 0, false), (installer.Installs, installer.Removes, ShortcutUiCommand.HostStarted));
+        Assert.Contains("/a/azcfg.desktop", ShortcutUiCommand.Out.ToString());
+    }
+
+    [Fact]
+    public void Install_shortcut_json_is_the_result_record()
+    {
+        var installer = new FakeInstaller(() => new(ShortcutAction.Installed, ["/a/one", "/b/two"]), () => throw new InvalidOperationException());
+
+        Assert.Equal(0, RunShortcut(installer, "--install-shortcut", "--json"));
+
+        Assert.Equal("""{"action":"installed","paths":["/a/one","/b/two"]}""", ShortcutUiCommand.Out.ToString().Trim());
+    }
+
+    [Fact]
+    public void Removing_a_missing_shortcut_is_success_and_says_so()
+    {
+        var installer = new FakeInstaller(() => throw new InvalidOperationException(), () => new(ShortcutAction.NotInstalled, []));
+
+        Assert.Equal(0, RunShortcut(installer, "--remove-shortcut"));
+        Assert.Contains("nothing to remove", ShortcutUiCommand.Out.ToString());
+
+        Assert.Equal(0, RunShortcut(installer, "--remove-shortcut", "--json"));
+        Assert.Equal("""{"action":"notInstalled","paths":[]}""", ShortcutUiCommand.Out.ToString().Trim());
+    }
+
+    [Fact]
+    public void A_missing_shim_exits_1_with_the_install_hint()
+    {
+        var installer = new FakeInstaller(() => throw new InvalidOperationException(ShortcutInstaller.MissingShimMessage), () => throw new InvalidOperationException());
+
+        Assert.Equal(1, RunShortcut(installer, "--install-shortcut"));
+
+        Assert.Contains("dotnet tool install -g AzCfg", ShortcutUiCommand.Err.ToString());
+        Assert.Equal(string.Empty, ShortcutUiCommand.Out.ToString());
+    }
+
+    [Theory]
+    [InlineData("--install-shortcut", "--remove-shortcut")]
+    [InlineData("--install-shortcut", "--demo")]
+    [InlineData("--remove-shortcut", "--demo=empty")]
+    [InlineData("--install-shortcut", "--port=5000")]
+    [InlineData("--remove-shortcut", "--no-browser")]
+    [InlineData("--install-shortcut", ".")]
+    public void Shortcut_options_with_anything_else_are_a_validation_error(params string[] args)
+    {
+        var installer = new FakeInstaller(() => new(ShortcutAction.Installed, []), () => new(ShortcutAction.Removed, []));
+
+        Assert.NotEqual(0, RunShortcut(installer, args));
+
+        Assert.Equal((0, 0, false), (installer.Installs, installer.Removes, ShortcutUiCommand.HostStarted));
     }
 }

@@ -51,9 +51,9 @@ public sealed class DemoSeedTests
     }
 
     [Theory]
-    [InlineData("dev", 41, 7)]
-    [InlineData("stage", 41, 7)]
-    [InlineData("prod", 41, 8)]
+    [InlineData("dev", 41, 10)]
+    [InlineData("stage", 41, 11)]
+    [InlineData("prod", 41, 12)]
     public async Task Full_EachEnvironment_HasServiceGlobalBillingKeysAndSecrets(string env, int orders, int secretRefs)
     {
         await using var demo = await DemoApp.StartAsync("--demo");
