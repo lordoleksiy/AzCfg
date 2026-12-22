@@ -217,6 +217,22 @@ public sealed class CompareMatrixTests : UiTestContext
     }
 
     [Fact]
+    public void LinkExisting_NameTypedWhileTheVaultIsListed_IsKept()
+    {
+        _names.Names.Add(new SecretNameInfo("stage--pw", true));
+        var gate = new TaskCompletionSource();
+        _names.Gate = gate.Task;
+        var cut = RenderMatrix();
+        LinkButton(cut, "Db:Password", 1).Click();
+        cut.Find("input[aria-label='Secret name']").Input("stage--pw");
+
+        gate.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Equal(["stage--pw"], Offered(cut)));
+        Assert.Equal("stage--pw", cut.Find("input[aria-label='Secret name']").GetAttribute("value"));
+    }
+
+    [Fact]
     public void LinkExisting_VaultCannotBeListed_ShowsWhyAndStillLinksATypedName()
     {
         _names.Failure = new InvalidOperationException("403 forbidden");

@@ -12,17 +12,25 @@ internal sealed class FakeSecretNameCatalog : ISecretNameCatalog
 
     public Exception? Failure { get; set; }
 
+    /// <summary>When set, the listing completes only after this task (a slow vault).</summary>
+    public Task? Gate { get; set; }
+
     public int Calls { get; private set; }
 
     /// <summary>The names of the environments whose vault was asked for, in order.</summary>
     public List<string> Environments { get; } = [];
 
-    public Task<SecretNameList> GetAsync(ProjectBinding binding, ConfigEnvironment env, bool refresh, CancellationToken ct)
+    public async Task<SecretNameList> GetAsync(ProjectBinding binding, ConfigEnvironment env, bool refresh, CancellationToken ct)
     {
         Calls++;
         Environments.Add(env.Name);
+        if (Gate is { } gate)
+        {
+            await gate;
+        }
+
         return Failure is { } failure
             ? throw failure
-            : Task.FromResult(new SecretNameList(VaultKnown ? new Uri("https://kv.vault.azure.net") : null, [.. Names]));
+            : new SecretNameList(VaultKnown ? new Uri("https://kv.vault.azure.net") : null, [.. Names]);
     }
 }
