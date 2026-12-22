@@ -1,9 +1,20 @@
+.az-apply {
+    box-sizing: border-box;
+    padding: 20px 24px;
+}
+
+.az-apply h2 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
 .az-apply p {
     margin: 0 0 8px;
 }
 
 .az-apply-rows {
-    max-height: 70vh;
+    max-height: min(70vh, calc(100vh - 320px));
     margin-bottom: 12px;
     overflow: auto;
 }

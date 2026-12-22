@@ -233,6 +233,7 @@ public sealed class CompareMatrixTests : UiTestContext
     [Fact]
     public void LinkExisting_ProtectedTarget_RequiresUnlockFirst()
     {
+        _names.Names.Add(new SecretNameInfo("crm--Db--Password", true));
         var cut = RenderMatrix();
         LinkButton(cut, "Db:Password", 2).Click();
         cut.WaitForAssertion(() => cut.Find("input[aria-label='Secret name']").Input("crm--Db--Password"));

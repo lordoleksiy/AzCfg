@@ -125,6 +125,13 @@
     font-size: 11px;
 }
 
+.az-sync ::deep .az-sync-value .az-sync-action {
+    display: block;
+    margin-left: 0;
+    white-space: normal;
+    word-break: break-all;
+}
+
 .az-sync ::deep .az-sync-kind {
     font-family: var(--az-font-mono);
     font-size: 12px;
