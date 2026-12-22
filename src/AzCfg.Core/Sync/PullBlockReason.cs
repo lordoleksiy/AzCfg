@@ -11,4 +11,10 @@ public enum PullBlockReason
 
     /// <summary>A protected environment into a tracked <c>appsettings*.json</c> without the typed environment name.</summary>
     EnvironmentNotConfirmed,
+
+    /// <summary>
+    /// There is no snapshot of the active environment and the pull would remove or change local keys azcfg never wrote
+    /// (<see cref="PullResult.LocalChanges"/> names them; ADR 0013 amendment 2). <see cref="PullOptions.ConfirmUnmanaged"/> continues.
+    /// </summary>
+    UnmanagedLocalKeys,
 }
