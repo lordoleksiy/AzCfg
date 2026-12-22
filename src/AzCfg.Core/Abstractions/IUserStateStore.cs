@@ -8,6 +8,10 @@ public interface IUserStateStore
     Task<UserProfile?> LoadProfileAsync(CancellationToken ct);
     Task SaveProfileAsync(UserProfile profile, CancellationToken ct);
     Task<ProjectBinding?> LoadBindingAsync(string repoPath, CancellationToken ct);
+
+    /// <summary>Every saved binding, ordered by path. The default implementation (for test doubles) knows none.</summary>
+    Task<IReadOnlyList<ProjectBinding>> ListBindingsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ProjectBinding>>([]);
+
     Task SaveBindingAsync(ProjectBinding binding, CancellationToken ct);
 
     /// <summary>Loads the last-pull snapshot used for 3-way diff. Never contains secret values (decision 5).</summary>

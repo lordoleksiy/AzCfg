@@ -1,0 +1,141 @@
+.az-map-scroll {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+}
+
+.az-map-inner {
+    min-width: var(--az-map-min);
+}
+
+.az-map-head,
+.az-map-row {
+    display: grid;
+    grid-template-columns: var(--az-map-cols);
+    height: var(--az-row-h);
+    align-items: center;
+}
+
+.az-map-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    height: auto;
+    min-height: var(--az-row-h);
+    background: var(--colorNeutralBackground2);
+    border-bottom: 1px solid var(--colorNeutralStroke2);
+}
+
+.az-map-headcell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 3px 8px;
+    min-width: 0;
+    font-weight: 600;
+}
+
+.az-map-reason {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--az-diff-deleted);
+    font-size: 11px;
+    font-weight: 400;
+}
+
+.az-map-keycell {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    overflow: hidden;
+    padding: 0 8px;
+    background: var(--colorNeutralBackground1);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.az-map-head .az-map-keycell {
+    background: var(--colorNeutralBackground2);
+}
+
+.az-map-group {
+    height: var(--az-row-h);
+    background: var(--colorNeutralBackground3);
+    border-top: 1px solid var(--colorNeutralStroke3);
+}
+
+.az-map-group-main {
+    position: sticky;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: max-content;
+    max-width: 100vw;
+    height: 100%;
+    padding: 0 8px;
+}
+
+.az-map-group-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: transparent;
+    border: 0;
+    color: var(--colorNeutralForeground1);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.az-map-project {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--colorNeutralForeground3);
+    font-size: 12px;
+}
+
+.az-map-group-counts {
+    color: var(--colorNeutralForeground3);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.az-map-row {
+    border-bottom: 1px solid var(--colorNeutralStroke3);
+}
+
+.az-map-row:hover,
+.az-map-row:hover .az-map-keycell {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+.az-map-row.selected,
+.az-map-row.selected .az-map-keycell {
+    background: var(--colorNeutralBackground1Selected);
+}
+
+.az-map-row.ignored {
+    opacity: 0.55;
+}
+
+.az-map-cell {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: 100%;
+    padding: 0 8px;
+    cursor: pointer;
+}
+
+.az-map-cell.different {
+    background: color-mix(in srgb, var(--az-diff-modified) 18%, transparent);
+    box-shadow: inset 2px 0 0 var(--az-diff-modified);
+}

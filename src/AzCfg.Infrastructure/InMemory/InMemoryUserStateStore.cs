@@ -40,6 +40,9 @@ public sealed class InMemoryUserStateStore : IUserStateStore
 
     public Task<ProjectBinding?> LoadBindingAsync(string repoPath, CancellationToken ct) => Task.FromResult(Binding(repoPath));
 
+    public Task<IReadOnlyList<ProjectBinding>> ListBindingsAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ProjectBinding>>([.. _bindings.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => Load<ProjectBinding>(b.Value)!)]);
+
     public Task SaveBindingAsync(ProjectBinding binding, CancellationToken ct)
     {
         _bindings[binding.RepoPath] = JsonSerializer.Serialize(binding, Options);

@@ -28,6 +28,7 @@ public sealed partial class KeyTreeGrid<TRow> : IAsyncDisposable
     private string? _loadedGrid;
     private bool _layoutLoaded;
     private (double X, double Y)? _chooser;
+    private bool _disposed;
     private DotNetObjectReference<KeyTreeGrid<TRow>>? _self;
     private IJSObjectReference? _module;
     private IJSObjectReference? _resizer;
@@ -176,6 +177,17 @@ public sealed partial class KeyTreeGrid<TRow> : IAsyncDisposable
         {
             _self = DotNetObjectReference.Create(this);
             _module = await JS.InvokeAsync<IJSObjectReference>("import", ModulePath);
+            if (_disposed)
+            {
+                // The grid closed while the module loaded: DisposeAsync ran before there was anything to release.
+                if (_module is not null)
+                {
+                    await _module.DisposeAsync();
+                }
+
+                return;
+            }
+
             if (_module is not null)
             {
                 _resizer = await _module.InvokeAsync<IJSObjectReference>("attach", _root, _self);
@@ -247,6 +259,7 @@ public sealed partial class KeyTreeGrid<TRow> : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         try
         {
             if (_resizer is not null)

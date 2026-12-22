@@ -20,6 +20,9 @@ public sealed class InMemoryAppConfig : IConfigStore
     /// <summary>Successful writes (add, update, delete) made through <see cref="ApplyAsync"/>.</summary>
     public int Writes { get; private set; }
 
+    /// <summary>Whole-store reads made through <see cref="ReadAllAsync"/>.</summary>
+    public int FullReads { get; private set; }
+
     public RemoteSetting Set(string store, string key, string value, string? label = null, string? contentType = null, IReadOnlyDictionary<string, string>? tags = null) =>
         Put(new Uri(store), key, label, new ConfigValue.Plain(value), contentType, tags);
 
@@ -41,6 +44,18 @@ public sealed class InMemoryAppConfig : IConfigStore
             .OfType<ConfigEntry>()
             .ToList()
             .ToAsyncEnumerable();
+
+    public IAsyncEnumerable<StoreEntry> ReadAllAsync(ConfigEnvironment env, CancellationToken ct)
+    {
+        FullReads++;
+        return ReadLabels(env).SelectMany(label => Query(env.StoreEndpoint, "", label))
+            .Select(s => KeyMapper.TrySplitStoreKey(s.Key, out var service, out var path)
+                ? new StoreEntry(service, new ConfigEntry(path, service is null ? ConfigScope.Global : ConfigScope.Service, s.Value, s.ETag, s.Label) { ContentType = s.ContentType, Tags = s.Tags })
+                : null)
+            .OfType<StoreEntry>()
+            .ToList()
+            .ToAsyncEnumerable();
+    }
 
     public IAsyncEnumerable<string> ListServicePrefixesAsync(ConfigEnvironment env, CancellationToken ct) =>
         ReadLabels(env)

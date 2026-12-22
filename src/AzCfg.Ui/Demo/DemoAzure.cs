@@ -7,7 +7,7 @@ namespace AzCfg.Ui.Demo;
 /// <summary>
 /// The in-memory Azure of the demo: stores <c>appcs-shop-&lt;env&gt;</c> and vaults <c>kv-shop-&lt;env&gt;</c> for <c>dev</c>, <c>stage</c>
 /// and <c>prod</c>; per environment 34 plain keys and 6 secrets of service <c>orders</c>, 10 <c>global:</c> keys and 8 keys of service
-/// <c>billing</c>, plus 5 keys and 1 secret of service <c>storefront</c>. <c>stage</c> carries a duplicate-label key; <c>dev</c> has one key the others lack and <c>prod</c> one dead Key Vault reference (problems panel); <c>prod</c> differs from <c>stage</c> in exactly 5 plain keys.
+/// <c>billing</c>, plus 5 keys and 1 secret of service <c>storefront</c>; <see cref="DemoMapWorld"/> adds services without a project and unreferenced secrets for the environment map. <c>stage</c> carries a duplicate-label key; <c>dev</c> has one key the others lack and <c>prod</c> one dead Key Vault reference (problems panel); <c>prod</c> differs from <c>stage</c> in exactly 5 plain keys.
 /// Secret values are fake and exist only in the in-memory vault.
 /// Apps (ADR 0014 amendment 3 rule 7): <c>orders-func-dev</c> (Function App of <c>Orders.Functions</c>), <c>storefront-web-dev</c>
 /// (web app of <c>Storefront.Web</c>) and the unbound <c>notify-func-dev</c>, with App Settings that fill every migration group for
@@ -142,6 +142,7 @@ public static class DemoAzure
 
             var searchKey = KeyMapper.ToKeyVaultSecretName($"{StorefrontService}:Search:ApiKey");
             world.AppConfig.SetSecretReference(store, $"{StorefrontService}:Search:ApiKey", world.Secrets.Add(vault, searchKey, $"demo-{env}-{searchKey}"));
+            DemoMapWorld.Populate(world, env);
         }
 
         world.AppConfig.Set(StoreUri("stage").ToString(), "orders:Timeout", "45", "Staging");

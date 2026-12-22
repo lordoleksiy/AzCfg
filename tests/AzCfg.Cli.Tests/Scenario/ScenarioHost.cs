@@ -1,6 +1,8 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Environments;
 using AzCfg.Core.Health;
+using AzCfg.Core.Layers;
+using AzCfg.Core.Map;
 using AzCfg.Core.Model;
 using AzCfg.Core.Remotes;
 using AzCfg.Core.Security;
@@ -131,6 +133,8 @@ public sealed class ScenarioHost
             .AddSingleton<IAppSettingsStore>(RemoteSettings)
             .AddSingleton<IRemoteConfigProvider, AppServiceSettingsProvider>()
             .AddSingleton<IMigrationService, MigrationService>()
+            .AddSingleton<IConfigLayersService, ConfigLayersService>()
+            .AddSingleton<IEnvironmentMapService, EnvironmentMapService>()
             .AddSingleton<IConfigComparisonService, ConfigComparisonService>();
         foreach (var target in ExtraTargets)
         {

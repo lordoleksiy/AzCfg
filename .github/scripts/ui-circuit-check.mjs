@@ -131,12 +131,27 @@ try {
     'Fluent web components': `customElements.get('fluent-button')`,
     'Blazor.theme': `typeof window.Blazor?.theme?.setBrandThemeFromSettings === 'function'`,
     'KeyCode JS': `typeof window.Microsoft?.FluentUI?.Blazor?.Components?.KeyCode?.RegisterKeyCode === 'function'`,
-    'welcome tab rendered by the circuit': `document.querySelector('.az-welcome-title')`,
-    'recent demo folder': `document.querySelector('.az-recent-item')`,
+    'environment map rendered by the circuit': `document.querySelector('.az-map-group[data-service="orders"]')`,
   });
-  console.log('ui-circuit-check: initializers ran, workbench rendered');
+  console.log('ui-circuit-check: initializers ran, the environment map rendered');
 
   await sleep(settleMs);
+  // The map is the home tab (ADR 0023); Welcome with the recent folders is a palette command (Ctrl+K).
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK', windowsVirtualKeyCode: 75, modifiers: 2 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'k', code: 'KeyK', windowsVirtualKeyCode: 75, modifiers: 2 });
+  await waitForPage('the command palette', { 'palette input': `document.querySelector('.az-palette-input')` });
+  await evaluate(`(() => {
+    const input = document.querySelector('.az-palette-input');
+    input.value = '> welcome';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await waitForPage('the welcome command', {
+    'Show welcome first': `document.querySelector('.az-palette-item')?.innerText.includes('Show welcome')`,
+  });
+  await evaluate(`document.querySelector('.az-palette-item').click()`);
+  await waitForPage('the Welcome tab', {
+    'recent demo folder': `document.querySelector('.az-recent-item')`,
+  });
   // A server round trip: only a live circuit can open the folder and render its projects.
   await evaluate(`document.querySelector('.az-recent-item').click()`);
   await waitForPage('the circuit to open the demo folder', {

@@ -410,6 +410,7 @@ azcfg config list | get <key> | set <key> <value>   mode, defaultLabel, gitignor
                                              з 0.7.0 project.shared (azcfg.json)  [ADR 0014, ADR 0012 поправка 2]
 azcfg status [--check]                       активне середовище, ⇡/⇣/конфлікти; --check — здоров'я (0.5.0)  [ADR 0013]
 azcfg diff [<a>] [<b>] [--missing --all]     local ↔ env, env ↔ env, ключі, відсутні в частині середовищ  [ADR 0013]
+azcfg diff --services [<a,b>] [--same]       карта: усі сервіси × усі середовища, без прив'язки проєкту (1.6.0)  [ADR 0023]
 azcfg pull [--force] [--service <name>] [--key <p>]   App Config + KV → локальні файли (--key — лише вибрані)
 azcfg use <env> [--force] [--service <name>] pull + зробити середовище активним
 azcfg ignore add|remove <pattern> | list     локальний ігнор ключів
@@ -419,7 +420,7 @@ azcfg edit [--set K=V] [--unset K]           JSON у $EDITOR (або патч б
 azcfg promote <from> <to> [--in <file>]      нові ключі <from> → <to> через редактор;
            [--changed] [--with-global]       також змінені ключі / global-ключі джерела
 (без adopt/standardize/validate: azcfg.json — через майстер і project.shared, перевірки — status --check)
-azcfg ui                                     локальний веб-UI (0.6.0, ADR 0016)
+azcfg ui                                     локальний веб-UI (0.6.0, ADR 0016); --install-shortcut | --remove-shortcut (1.6.0)
 Глобальні: --env, --json, --yes, --project <path>
 ```
 Бюджет команд (ADR 0013): нові команди — лише `status`, `diff` і `ui`; решта — прапорці й ключі `config`.
@@ -446,3 +447,9 @@ value spans and its stamp; every value `LocalSecrecy.IsMaskedInText` matches is 
 reader, an unparseable secrets file is withheld. The Browse File lens joins the spans with the key model for gutter marks. The
 Sync basket (`SyncBasket`, `SyncLane`) lives in `ProjectSession` (keys only, per environment and lane, session lifetime); review
 re-plans in Core and intersects the plan with the basket. Other features add keys through `IBasketFlow` (`SyncBasketFlow`).
+
+## Environment map (ADR 0023, 1.6.0)
+`IEnvironmentMapService` (`Core/Map`) reads each store once (`IConfigStore.ReadAllAsync`), the local layers of bound projects
+(`BindingLookup.ListAsync`, `IConfigLayersService`) and, on request, vault secret names. `EnvironmentMapBuilder` is the pure projection: services are
+key prefixes, a cell relates to the first readable environment that has the key, references compare by secret name. It is a display, not a
+sync engine: nothing is written and `ISecretStore.GetAsync` is never called. Clients: the UI home tab and `azcfg diff --services`.

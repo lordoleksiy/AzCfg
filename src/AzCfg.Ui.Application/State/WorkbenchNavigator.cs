@@ -68,4 +68,7 @@ public sealed class WorkbenchNavigator(TabsState tabs, ProjectSessions sessions,
     public void OpenSettings() => tabs.Open(new TabDescriptor(TabKind.Settings), "Settings");
 
     public void OpenWelcome() => tabs.Open(new TabDescriptor(TabKind.Welcome), "Welcome");
+
+    /// <summary>The environment map (ADR 0023): the home tab once environments are set up.</summary>
+    public void OpenMap() => tabs.Open(new TabDescriptor(TabKind.Map), "Map");
 }

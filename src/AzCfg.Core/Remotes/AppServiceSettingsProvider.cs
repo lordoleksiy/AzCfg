@@ -41,6 +41,18 @@ public sealed partial class AppServiceSettingsProvider(IAppSettingsStore store) 
         }
     }
 
+    public async IAsyncEnumerable<Uri> ReadSecretReferencesAsync(RemoteLocation location, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var snapshot = await store.ReadAsync(location.Address, location.Slot, ct);
+        foreach (var value in snapshot.Settings.Values)
+        {
+            if (ParseValue(value) is ConfigValue.KeyVaultRef reference)
+            {
+                yield return reference.SecretUri;
+            }
+        }
+    }
+
     public Task<ApplyResult> ApplyAsync(RemoteLocation location, string service, IReadOnlyList<Change> changes, CancellationToken ct) =>
         ApplyAsync(location, service, changes, null, ct);
 

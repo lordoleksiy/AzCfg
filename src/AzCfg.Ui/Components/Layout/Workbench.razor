@@ -1,4 +1,5 @@
 @using AzCfg.Ui.Application.State
+@using AzCfg.Ui.Features.Environments
 @using AzCfg.Ui.Features.Platform
 @using AzCfg.Ui.Shared
 @implements IDisposable
@@ -7,6 +8,8 @@
 @inject WorkbenchNavigator Navigator
 @inject ICommandRegistry Commands
 @inject IKeyCodeService KeyCodes
+@inject EnvironmentLoader Loader
+@inject WorkspaceState Workspace
 
 <div class="az-workbench @(Layout.SidebarVisible ? "" : "sidebar-hidden") @(Layout.SidebarOverlayOpen ? "sidebar-overlay-open" : "")"
      style="--az-sidebar-w: @(Layout.SidebarWidth)px; --az-inspector-w: @(Layout.InspectorWidth)px">
@@ -37,12 +40,39 @@
     {
         Layout.Changed += OnChanged;
         KeyCodes.RegisterListener(OnKeyAsync);
-        if (Tabs.Tabs.Count == 0)
+        await OpenStartPageAsync();
+        await Layout.LoadAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Start page (ADR 0023 D9): the environment map when the profile has environments, else Welcome (which stays reachable by a
+    /// command). The environments are read first; a failed read leaves them unset, so Welcome opens.
+    /// </summary>
+    private async Task OpenStartPageAsync()
+    {
+        if (Tabs.Tabs.Count > 0)
+        {
+            return;
+        }
+
+        if (Loader.LoadIfNeededAsync(CancellationToken.None) is { } loading)
+        {
+            await loading;
+        }
+
+        if (Tabs.Tabs.Count > 0)
+        {
+            return;
+        }
+
+        if (Workspace.Environments is { Environments.Count: > 0 })
+        {
+            Navigator.OpenMap();
+        }
+        else
         {
             Navigator.OpenWelcome();
         }
-
-        await Layout.LoadAsync(CancellationToken.None);
     }
 
     private void OnChanged() => InvokeAsync(StateHasChanged);

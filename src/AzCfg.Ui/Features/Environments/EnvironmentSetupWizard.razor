@@ -3,6 +3,7 @@
 @inject IOperationRunner Runner
 @inject EnvironmentLoader Loader
 @inject WorkspaceState Workspace
+@inject WorkbenchNavigator Navigator
 @inject INotificationService Notifications
 
 <div class="az-env-wizard">
@@ -233,6 +234,7 @@
 
         _saving = true;
         _saveError = null;
+        var firstSetup = Workspace.Environments is not { Environments.Count: > 0 };
         var result = await Loader.SaveAsync(Draft.ToProfile());
         _saving = false;
         switch (result)
@@ -242,6 +244,12 @@
                 if (Dialog is not null)
                 {
                     await Dialog.CloseAsync(true);
+                }
+
+                // the map is the home tab once environments exist (ADR 0023 D9)
+                if (firstSetup && Workspace.Environments is { Environments.Count: > 0 })
+                {
+                    Navigator.OpenMap();
                 }
 
                 break;

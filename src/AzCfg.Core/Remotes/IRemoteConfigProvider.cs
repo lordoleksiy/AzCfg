@@ -18,6 +18,12 @@ public interface IRemoteConfigProvider
 
     IAsyncEnumerable<ConfigEntry> ReadAsync(RemoteLocation location, string service, CancellationToken ct);
 
+    /// <summary>
+    /// Key Vault secret URIs referenced by any setting, platform settings included (ADR 0023 D6): a secret behind
+    /// <c>AzureWebJobsStorage</c> is in use although sync never shows that key.
+    /// </summary>
+    IAsyncEnumerable<Uri> ReadSecretReferencesAsync(RemoteLocation location, CancellationToken ct);
+
     Task<ApplyResult> ApplyAsync(RemoteLocation location, string service, IReadOnlyList<Change> changes, CancellationToken ct);
 
     /// <summary>

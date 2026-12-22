@@ -12,6 +12,7 @@
 <nav class="az-activitybar" aria-label="Activity bar">
     <FluentAppBar Orientation="Orientation.Vertical" HideActiveIndicator="false">
         <FluentAppBarItem Text="" Tooltip="Explorer (Ctrl+B)" IconRest="@(new Icons.Regular.Size20.Folder())" OnClick="Layout.ToggleSidebar" />
+        <FluentAppBarItem Text="" Tooltip="Environment map" IconRest="@(new Icons.Regular.Size20.Database())" OnClick="Navigator.OpenMap" />
         <FluentAppBarItem Text="" Tooltip="Search (Ctrl+K)" IconRest="@(new Icons.Regular.Size20.Search())" OnClick="() => Commands.ExecuteAsync(CommandIds.Palette)" />
         <FluentAppBarItem Text="" Tooltip="Settings" IconRest="@(new Icons.Regular.Size20.Settings())" OnClick="Navigator.OpenSettings" />
     </FluentAppBar>

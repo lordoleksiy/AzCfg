@@ -1,0 +1,26 @@
+.az-map-hint {
+    color: var(--colorNeutralForeground3);
+}
+
+.az-map-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.az-map-detail-value {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.az-map-meta {
+    color: var(--colorNeutralForeground3);
+    font-size: 12px;
+}
+
+.az-map-actions {
+    padding: 8px 0;
+}

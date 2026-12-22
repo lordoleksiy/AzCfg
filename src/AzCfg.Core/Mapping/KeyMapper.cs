@@ -87,6 +87,24 @@ public static class KeyMapper
         return false;
     }
 
+    /// <summary>
+    /// Splits a store key of any service: <paramref name="service"/> is its prefix, <c>null</c> for the global scope. <c>false</c> for a key
+    /// without a prefix or without a path.
+    /// </summary>
+    public static bool TrySplitStoreKey(string storeKey, out string? service, out string path)
+    {
+        var separator = storeKey?.IndexOf(Separator, StringComparison.Ordinal) ?? -1;
+        var prefix = separator > 0 ? storeKey![..separator] : "";
+        if (!TryParseStoreKey(storeKey!, prefix, out var scope, out path))
+        {
+            service = null;
+            return false;
+        }
+
+        service = scope == ConfigScope.Global ? null : prefix;
+        return true;
+    }
+
     /// <summary>Converts a configuration key to a Key Vault secret name (<c>:</c> → <c>--</c>).</summary>
     public static string ToKeyVaultSecretName(string key)
     {
@@ -100,12 +118,17 @@ public static class KeyMapper
     /// </summary>
     public static string SecretNameOf(Uri secretUri)
     {
+        return TrySecretNameOf(secretUri)
+            ?? throw new ArgumentException("A Key Vault secret URI must contain a 'secrets/<name>' segment.", nameof(secretUri));
+    }
+
+    /// <summary>As <see cref="SecretNameOf"/>, but <c>null</c> for a malformed URI (one bad setting must not break a view of many).</summary>
+    public static string? TrySecretNameOf(Uri secretUri)
+    {
         ArgumentNullException.ThrowIfNull(secretUri);
         var segments = secretUri.IsAbsoluteUri ? secretUri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries) : [];
         var index = Array.IndexOf(segments, "secrets");
-        return index >= 0 && index + 1 < segments.Length
-            ? segments[index + 1]
-            : throw new ArgumentException("A Key Vault secret URI must contain a 'secrets/<name>' segment.", nameof(secretUri));
+        return index >= 0 && index + 1 < segments.Length ? segments[index + 1] : null;
     }
 
     /// <summary>

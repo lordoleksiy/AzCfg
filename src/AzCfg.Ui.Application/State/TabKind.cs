@@ -5,4 +5,5 @@ public enum TabKind
     Welcome,
     Project,
     Settings,
+    Map,
 }

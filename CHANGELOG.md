@@ -6,6 +6,28 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+## [1.6.0]
+
+### Added
+- **Environment map**, the new home screen of `azcfg ui`: every service in the App Configuration stores × `local` and all environments, also
+  services that are not cloned or bound here. Choose one, several or all services, filter by differences, missing keys, secrets or
+  text, inspect a cell, open the project of a bound service. The map is read-only and never reads a secret value: secrets are compared by
+  name ("same reference"). A store without access shows as an unavailable column; the rest still works.
+- *Unreferenced secrets* on the map: per vault, the names not referenced by App Configuration or bound apps.
+- `azcfg diff --services [NAMES]`: the same map in the CLI, with `--json`; needs no bound project. `--same` lists equal keys too.
+- `azcfg ui --install-shortcut` / `--remove-shortcut`: a per-user launch shortcut (Start menu and desktop on Windows, application menu on
+  Linux, `~/Applications` on macOS).
+- Agent skill: a recipe for checking keys across several services at once.
+
+### Changed
+- `azcfg ui` starts on the map when environments are set up; Welcome opens from the command palette.
+
+### Removed
+- UI: Compare › Matrix, replaced by the map. Copying, linking and setting a missing key stays in the pairwise Compare.
+
+### Fixed
+- UI: closing a project tab while its key grid was still loading no longer logs an error or fails the tab.
+
 ## [1.5.0]
 
 ### Added

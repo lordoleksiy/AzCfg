@@ -1,0 +1,80 @@
+@implements IDisposable
+
+<div class="az-map">
+    @if (Workspace.Environments is null)
+    {
+        <div class="az-map-progress" role="status"><FluentSpinner Size="SpinnerSize.Tiny" /><span>Loading environments…</span></div>
+    }
+    else if (Environments.Count == 0)
+    {
+        <EmptyState Text="Set up environments to see the map" ActionText="Set up…" OnAction="() => Commands.ExecuteAsync(CommandIds.EnvSetup)" />
+    }
+    else
+    {
+        <div class="az-map-toolbar" role="toolbar" aria-label="Environment map">
+            <span class="az-map-viewswitch" role="group" aria-label="View">
+                <FluentButton Appearance="@(_unreferenced ? ButtonAppearance.Subtle : ButtonAppearance.Primary)" Size="ButtonSize.Small"
+                              aria-pressed="@(_unreferenced ? "false" : "true")" OnClick="() => ShowUnreferencedAsync(false)">Keys</FluentButton>
+                <FluentButton Appearance="@(_unreferenced ? ButtonAppearance.Primary : ButtonAppearance.Subtle)" Size="ButtonSize.Small"
+                              aria-pressed="@(_unreferenced ? "true" : "false")" OnClick="() => ShowUnreferencedAsync(true)">Unreferenced secrets</FluentButton>
+            </span>
+            @if (!_unreferenced && _map is { } picked)
+            {
+                <MapServicePicker State="_view" Names="MapProjection.ServiceNames(picked, null)" OnChanged="Rebuild" />
+                <FluentButton Appearance="@(_view.Filters.Differences ? ButtonAppearance.Primary : ButtonAppearance.Outline)" Size="ButtonSize.Small"
+                              aria-pressed="@(_view.Filters.Differences ? "true" : "false")" OnClick="() => SetFilters(_view.Filters with { Differences = !_view.Filters.Differences })">Differences</FluentButton>
+                <FluentButton Appearance="@(_view.Filters.Missing ? ButtonAppearance.Primary : ButtonAppearance.Outline)" Size="ButtonSize.Small"
+                              aria-pressed="@(_view.Filters.Missing ? "true" : "false")" OnClick="() => SetFilters(_view.Filters with { Missing = !_view.Filters.Missing })">Missing</FluentButton>
+                <FluentButton Appearance="@(_view.Filters.Secrets ? ButtonAppearance.Primary : ButtonAppearance.Outline)" Size="ButtonSize.Small"
+                              aria-pressed="@(_view.Filters.Secrets ? "true" : "false")" OnClick="() => SetFilters(_view.Filters with { Secrets = !_view.Filters.Secrets })">Secrets</FluentButton>
+                <input class="az-input az-map-search" type="search" placeholder="Filter keys and services…" aria-label="Filter keys and services"
+                       value="@_view.Filters.Text" @oninput="Search" @onkeydown="ClearOnEscape" />
+                @if (_listing is { } counted)
+                {
+                    <span class="az-map-counts">@counted.GroupCount services · @counted.MatchedRows keys</span>
+                }
+            }
+            <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" Disabled="@Busy" OnClick="RefreshAsync">Refresh</FluentButton>
+        </div>
+        @if (Busy)
+        {
+            <div class="az-map-progress" role="status">
+                <FluentSpinner Size="SpinnerSize.Tiny" />
+                <span>@(_unreferenced ? "Listing secrets…" : "Reading environments…")</span>
+            </div>
+        }
+        @if (_unreferenced)
+        {
+            @if (_secretsError is { } secretsError)
+            {
+                <ErrorBar Message="@($"Listing secrets failed: {secretsError.Message}")" Details="@($"{secretsError.Kind}: {secretsError.Message}")" OnRetry="RefreshAsync" />
+            }
+            else if (_secrets is { } secrets)
+            {
+                <UnreferencedSecretsView Listing="secrets" />
+            }
+        }
+        else if (_error is { } error)
+        {
+            <ErrorBar Message="@($"Reading the map failed: {error.Message}")" Details="@($"{error.Kind}: {error.Message}")" OnRetry="RefreshAsync" />
+        }
+        else if (_map is { } map && _listing is { } listing)
+        {
+            @if (map.Services.Count == 0)
+            {
+                <EmptyState Text="No services found in the environments" />
+            }
+            else if (listing.Items.Count == 0)
+            {
+                <EmptyState Text="No keys match the filters" />
+            }
+            else
+            {
+                <div class="az-map-body">
+                    <MapGrid Map="map" Listing="listing" Selected="_selected" OnSelect="SelectAsync" OnToggle="ToggleGroup" OnOpenProject="OpenProjectAsync" />
+                    <MapInspector Detail="_detail" OnOpenProject="OpenProjectAsync" />
+                </div>
+            }
+        }
+    }
+</div>

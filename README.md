@@ -227,9 +227,15 @@ azcfg diff stage                   # local files <-> stage
 azcfg diff dev stage               # dev <-> stage (either side may be `local`)
 azcfg diff --same                  # also show equal keys
 azcfg diff --missing --all         # keys missing in some environments; exit code 1 if any (usable in CI)
+azcfg diff --services              # every service in the stores across all environments
+azcfg diff --services orders,billing --same   # only these services, equal keys too
 ```
 
 Secret values are never shown: only their names and whether they are the same or different.
+
+`diff --services` needs only the environments from `azcfg init`, not a bound project. It lists keys that are missing or differ, marks an
+environment it could not read instead of calling its keys missing, and, without names, lists the Key Vault secrets that are not
+referenced by App Configuration or bound apps. An app may still read such a secret directly, so check before deleting one.
 
 ```bash
 azcfg status --check               # configuration health; exit code 1 on errors (usable in CI)
@@ -522,7 +528,13 @@ azcfg ui src/Orders.Api  # opens that folder / .csproj / solution and selects it
 azcfg ui --port 5190 --no-browser
 azcfg ui --demo          # in-memory demo world, no Azure needed (--demo=empty: no seed)
 azcfg ui --json          # prints { "url": "..." } and keeps running until Ctrl+C
+azcfg ui --install-shortcut   # Start menu + desktop (Windows), application menu (Linux), ~/Applications (macOS); --remove-shortcut undoes it
 ```
+
+The home screen is the **environment map**: every service in your App Configuration stores × `local` and all environments, also services
+you have not cloned. Pick one, several or all services, filter by **Differences**, **Missing**, **Secrets** or text, and click a cell to
+see where its value comes from. It is read-only and never reads a secret value: "same reference" means the same secret name. To
+change something, open the service's project from the map.
 
 A second `azcfg ui` reuses the running UI: it opens the new path in another window and exits. The UI opens as an app window
 of Edge or Chrome when one is installed, else in the default browser. After a folder opens, the UI shows the project of the
@@ -530,7 +542,7 @@ launch path, else the last project you selected in that folder, else its only ap
 
 Open a folder with your solution, bind each project (per `.csproj` folder) to its local targets, then work in three
 modes per project tab: **Browse** (local vs remote values, edits go to a draft), **Compare** (environment ↔ environment,
-local ↔ environment, consistency matrix) and **Sync** (pull / push with a plan and typed confirmation for protected
+local ↔ environment) and **Sync** (pull / push with a plan and typed confirmation for protected
 environments, and **Migrate** for App Service / Function App settings). The **Problems** panel shows the
 `azcfg status --check` report.
 

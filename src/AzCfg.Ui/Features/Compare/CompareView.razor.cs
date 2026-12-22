@@ -24,7 +24,6 @@ public sealed partial class CompareView : IDisposable
     private OperationResult<ComparisonView>.Failed? _error;
     private string? _environment;
     private bool _differencesOnly = true;
-    private bool _matrix;
     private KeyTreeModel<CompareRow>? _model;
     private (ComparisonView View, bool DifferencesOnly, string? Text)? _modelSource;
     private (string Key, ConfigEnvironment Env, string? Source)? _secretFor;
@@ -80,7 +79,7 @@ public sealed partial class CompareView : IDisposable
 
     private async Task LoadIfNeededAsync()
     {
-        if (_matrix || Session.Comparison is not null || Binding is not { } binding || Sides is not { } sides
+        if (Session.Comparison is not null || Binding is not { } binding || Sides is not { } sides
             || sides is { Left: CompareSide.Local, Right: CompareSide.Local } || sides.Equals(_loading) || sides.Equals(_failedFor))
         {
             return;
@@ -139,12 +138,6 @@ public sealed partial class CompareView : IDisposable
     private void Swap() => SetSides(Sides!.Value.Right, Sides!.Value.Left);
 
     private CompareSide Parse(object? value) => CompareSides.Parse(Binding, Environments, Remotes, value as string);
-
-    private async Task SetMatrix(bool on)
-    {
-        _matrix = on;
-        await LoadIfNeededAsync();
-    }
 
     /// <summary>Copies the plain value of the row's left side into the draft of the right environment (FR-C5).</summary>
     private async Task CopyToRightAsync(CompareRow row)

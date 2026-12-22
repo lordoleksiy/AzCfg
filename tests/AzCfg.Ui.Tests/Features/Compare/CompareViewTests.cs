@@ -86,6 +86,17 @@ public sealed class CompareViewTests : UiTestContext
     private static void ClickButton(IRenderedComponent<CompareView> cut, string text) =>
         cut.FindAll("fluent-button").First(b => b.TextContent.Trim() == text).Click();
 
+    [Fact]
+    public void Render_HasNoMatrixSwitch_OnlyThePairwiseView()
+    {
+        var cut = RenderView();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".az-compare-body")));
+        Assert.DoesNotContain("Matrix", ButtonTexts(cut));
+        Assert.DoesNotContain("Pairwise", ButtonTexts(cut));
+        Assert.Empty(cut.FindAll(".az-matrix"));
+        Assert.Contains("Differences only", ButtonTexts(cut));
+    }
+
     private void BindFunc() =>
         _workspace.UpdateBinding(_session.ProjectId, Binding("dev") with { Remotes = [AzCfg.Ui.Tests.Features.Project.Fakes.FakeRemoteService.Remote("func", "dev", "orders-func-dev")] });
 

@@ -14,11 +14,11 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S1–S8, 1.4.1 | 0.8.0–1.4.1 | Workspace and key grid, `appsettings*.json` values and layers, App Service remotes and migration, secrets on push, format-preserving writes, key model, File lens, Sync basket, `azcfg ui [PATH]`, Key Vault fingerprint cache | done (see git and `CHANGELOG.md`) |
 | S12 | 1.4.2 | Data safety, one binding resolver, discoverable agent skill | done (release PR, see git) |
 | S13 | 1.5.0 | Transfer between environments, explicit secret actions (former S10) | done (release PR, see git) |
-| S14 | 1.6.0 | Environment map of all services, read-only; unreferenced secrets; launch shortcut | not started |
+| S14 | 1.6.0 | Environment map of all services, read-only; unreferenced secrets; launch shortcut | done (release PR, see git) |
 | — | — | Checkpoint: one week of real use of the read-only map | after S14 |
 | S15 | 1.7.0 | Edit on the map: several services at once, services without a local project | not started |
 
-**Next action:** S14. **Order:** S12 → S13 → S14 → checkpoint → S15. Inside a session the agents run in parallel on
+**Next action:** the checkpoint (decision 26) and the owner experiment, then S15. **Order:** S12 → S13 → S14 → checkpoint → S15. Inside a session the agents run in parallel on
 disjoint files. The known gaps after 1.4.0 are fixed only when the owner asks or a session touches that code anyway.
 (When S15 is done, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
 
@@ -132,45 +132,6 @@ Shipped behaviour that differs from the contract or was left out; not scheduled 
 
 ---
 
-## S14. Environment map of all services, read-only (1.6.0)
-
-### Read first
-ADR 0010, 0016, 0017 D6, 0019, 0020; `CompareService.MissingKeysAsync` and `CompareMatrix` (today's one-service map),
-`EnvironmentComparer`, `ConfigLayersService`, `AppConfigStore`, `ISecretStore.ListNamesAsync`; `KeyTreeGrid`; `docs/ui-components.md`.
-
-### Carried over from S13
-- Not verified against real Azure in S12 and S13: an agent with only the installed skill ("which keys are missing in stage?", two
-  services); pushes to disabled and shared secrets; `promote --changed --with-global`.
-- `PlanSelection` selects by key only: a service key and a global key of the same name are selected together.
-- Two unrelated secrets with an equal value are linked by default on push (ADR 0018 B3); the plan shows it, the UI can switch the row.
-- Owner, repository settings: protect `master`.
-
-### Step 0 — contract (orchestrator): ADR 0023 "Environment map"
-- `EnvironmentMap` (Core): every service of the stores (prefixes) plus `global` × the profile's environments, plus `local` for
-  services with a bound project. **A service needs no local clone and no binding.** A cell has the effective value (plain value, or
-  secret name + vault), its origin (store and label, local file / layer) and its relation to the row (missing, same, different).
-- **Secrets on the map compare by reference** (secret name), shown as "same reference", never as "same value". The map never reads a
-  secret value, so it needs no secret-read permission for `prod`.
-- Reads: one store read per environment for all services, Key Vault names once per vault. A store or vault without access shows as an
-  unavailable column or vault; the rest of the map still works.
-- **Unreferenced secrets:** per vault, the secret names that no App Configuration entry and no bound App Service references. Shown as
-  "not referenced by App Configuration or bound apps", never "unused" (an app may read the vault directly). Names only.
-- CLI: the same read model as `--json` through a flag of `diff` (no new command, ADR 0013), so an agent sees all services at once.
-
-### Agents
-| Agent | Area | Work |
-| --- | --- | --- |
-| S14a | Core + Infrastructure + CLI | `EnvironmentMap` builder, all-services store read, unreferenced secrets, the `diff` flag, skill recipe, performance test on a seeded in-memory store (100 services × 3 environments) |
-| S14b | UI | The map as the home screen, extending the Matrix: services as expandable groups, choose **one, several or all services**, filters (differences, missing, secrets, text), cell inspector, the *Unreferenced secrets* view; a service row opens its project tab when cloned. Replaces Compare › Matrix (decision 24) |
-| S14c | Launch + demo | `azcfg ui --install-shortcut` (Start menu / desktop on Windows, application menu on Linux, an app launcher on macOS) that starts or reuses the UI, and removing it again; demo world for the map; `docs/ui.md` screens |
-
-### Done when
-- The demo shows services without a local project, differences across columns, two services side by side and unreferenced secrets;
-  a test proves that building the map never calls `ISecretStore.GetAsync`; the shortcut opens the UI after a restart of Windows;
-  release PR 1.6.0. Then the checkpoint (decision 26) and the owner experiment.
-
----
-
 ## Owner experiment (no code) — release check by an agent
 During the checkpoint, in a real task: an agent with only the shipped skill reads the PR's code and answers "are all configuration
 keys this change needs present in stage?", across every service the change touches. Record what was missing. If the CLI is enough,
@@ -182,6 +143,14 @@ the MCP server stays in the backlog; the remaining reason for it is a confirmati
 
 ### Read first
 ADR 0011, 0018, 0019, 0023; `DraftService`, `RemoteDraft`, `SyncService.PlanPushAsync` / `ApplyAsync`; the checkpoint's notes.
+
+### Carried over from S14
+- Not verified against real Azure since S12: an agent with only the installed skill ("which keys are missing in stage?", two services); pushes
+  to disabled and shared secrets; `promote --changed --with-global`; the map on a real store, its time and its behaviour without access to `prod`.
+- Not verified: the launch shortcut after a restart of Windows, and on Linux and macOS.
+- `PlanSelection` selects by key only: a service key and a global key of the same name are selected together.
+- Two unrelated secrets with an equal value are linked by default on push (ADR 0018 B3); the plan shows it, the UI can switch the row.
+- Owner, repository settings: protect `master`.
 
 ### Step 0 — contract (orchestrator): ADR 0023 amendment "Editing"
 - **Services without a local project are editable.** Reading, planning and applying take a service name; without a binding there is no

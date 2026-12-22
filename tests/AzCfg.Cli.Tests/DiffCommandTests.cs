@@ -3,6 +3,8 @@ using AzCfg.Cli;
 using AzCfg.Cli.Commands;
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Environments;
+using AzCfg.Core.Health;
+using AzCfg.Core.Map;
 using AzCfg.Core.Model;
 using AzCfg.Core.Sync;
 using AzCfg.Core.UseCases;
@@ -26,6 +28,8 @@ public sealed class DiffCommandTests
         public Func<ConfigEnvironment, RemoteConfig> Remote { get; init; } = e => new(e, [], []);
         public List<(CompareSide Left, CompareSide Right)> Compared { get; } = [];
         public List<string> Read { get; } = [];
+        public EnvironmentMap Map { get; init; } = new([], []);
+        public List<EnvironmentMapOptions> Mapped { get; } = [];
     }
 
     private sealed class StubState(Stubs s) : IUserStateStore
@@ -76,6 +80,52 @@ public sealed class DiffCommandTests
         public Task ResolveConflictAsync(ProjectBinding binding, ConfigEnvironment env, string key, ConflictResolution resolution, CancellationToken ct) => throw new NotSupportedException();
     }
 
+    private sealed class StubMap(Stubs s) : IEnvironmentMapService
+    {
+        public Task<EnvironmentMap> GetAsync(IReadOnlyList<ConfigEnvironment> environments, EnvironmentMapOptions options, CancellationToken ct)
+        {
+            s.Mapped.Add(options);
+            return Task.FromResult(s.Map);
+        }
+    }
+
+    private static EnvironmentMap AllDenied() =>
+        new([new("local", true, false, EnvironmentAccess.Ok), .. new[] { "dev", "test", "prod" }.Select(n => new MapColumn(n, false, false, EnvironmentAccess.Forbidden, "no role"))], []);
+
+    [Theory]
+    [InlineData("--services dev")]
+    [InlineData("--services a --missing --all")]
+    [InlineData("dev --services")]
+    [InlineData("--services --remote app")]
+    public async Task Services_takes_nothing_else(string args)
+    {
+        var parts = args == "--services dev" ? ["--services", "a", "dev"] : args.Split(' ');
+
+        await Assert.ThrowsAnyAsync<CommandRuntimeException>(() => Run(new Stubs(), parts));
+    }
+
+    [Fact]
+    public async Task Services_names_are_split_and_skip_the_vaults()
+    {
+        var s = new Stubs { Map = AllDenied() };
+
+        await Run(s, "--services", "orders, billing");
+        await Run(s, "--services");
+
+        Assert.Equal(["orders", "billing"], s.Mapped[0].Services!);
+        Assert.False(s.Mapped[0].Secrets);
+        Assert.Equal(new EnvironmentMapOptions(null, true), s.Mapped[1]);
+    }
+
+    [Fact]
+    public async Task Services_exits_1_when_no_environment_could_be_read()
+    {
+        var (exit, output) = await Run(new Stubs { Map = AllDenied(), Existing = null }, "--services", "orders");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("prod could not be read: no role", output);
+    }
+
     private static ConfigEnvironment Env(string name, bool isProtected = false) => new(name, new Uri($"https://{name}.azconfig.io"), null, isProtected);
 
     private static ProjectBinding Binding(string? active, IReadOnlyList<string>? ignore = null) =>
@@ -100,6 +150,7 @@ public sealed class DiffCommandTests
             .AddSingleton<ISyncService>(new StubSync(s))
             .AddSingleton<IConfigComparisonService>(new StubComparison(s))
             .AddSingleton<IMigrationService, Commands.StubMigrationService>()
+            .AddSingleton<IEnvironmentMapService>(new StubMap(s))
             .AddSingleton<IEnvironmentResolver, SeparateStoresResolver>();
         var app = new CommandApp(new TypeRegistrar(services));
         app.Configure(c =>

@@ -1,8 +1,9 @@
-# AzCfg UI — a tour (1.4.2)
+# AzCfg UI — a tour (1.6.0)
 
 `azcfg ui` is a local web UI shipped in the `azcfg` tool. It runs on `127.0.0.1` with a one-time token and uses the same
 sign-in, RBAC roles and user state as the CLI. Every screen below is from `azcfg ui --demo` (an in-memory world, no Azure
-needed), so you can follow along: `azcfg ui --demo` → recent folder **Shop** → **Orders.Api**.
+needed), so you can follow along: `azcfg ui --demo` opens on the map; for the project
+screens press `Ctrl+K`, run **Show welcome**, then recent folder **Shop** → **Orders.Api**.
 The command-line reference and the full list of UI features are in the [README](../README.md#ui); design decisions are in
 [ADR 0010](adr/0010-ui-architecture-and-hosting.md), [0011](adr/0011-ui-editing-sync-and-secret-safety.md),
 [0020](adr/0020-key-centric-model-file-set-duplicates.md) and [0021](adr/0021-file-lens-and-sync-basket.md).
@@ -12,9 +13,25 @@ The command-line reference and the full list of UI features are in the [README](
 opens the root and the project you used last there (or the only application project); outside any .NET folder it reopens
 the last workspace. `azcfg ui <path>` opens another folder. A second `azcfg ui` reuses the running UI in a new window, which
 is an Edge/Chrome app window when one is installed. (`--demo` always starts its own world and ignores the path.)
+`azcfg ui --install-shortcut` adds a shortcut to the Start menu and desktop (application menu on Linux, `~/Applications` on macOS).
+
+## Environment map
+The home screen: every service in the App Configuration stores × `local` and all environments, also services that are not cloned here.
+Choose one, several or all services; **Differences**, **Missing**, **Secrets** and the text box narrow the rows. A cell shows the value or the
+secret's name; the inspector shows its scope, label, vault or local file. An environment you cannot read is an unavailable column.
+A filter opens the services that match. Plain values of secret-like keys (`…:Password`) are masked.
+The map changes nothing and never reads a secret value. **Open project** leads to the project tab of a bound service.
+
+![Environment map](images/ui-map.png)
+
+**Unreferenced secrets** lists, per vault, the secret names not referenced by App Configuration or bound apps. An app may still read
+such a secret directly.
+
+![Unreferenced secrets](images/ui-map-secrets.png)
 
 ## Welcome
-Sign-in state, environments and recent folders. The left sidebar holds the workspace tree, the environments, the
+Sign-in state, environments and recent folders. It opens first when no environments are set up; later use **Show welcome** in the
+command palette (`Ctrl+K`). The left sidebar holds the workspace tree, the environments, the
 resources of the selected project (App Configuration stores, Key Vaults, App Service / Function App remotes) and the
 Problems panel (the `azcfg status --check` report).
 
@@ -48,8 +65,7 @@ secret-like keys of a shared `local.settings.json` and the `"value"` of `{"@kv":
 ![File lens on user-secrets, every value masked](images/ui-file-lens-secrets.png)
 
 ## Compare
-Environment ↔ environment or local ↔ environment, as a tree or a JSON diff; **Matrix** shows the consistency of a key
-across all environments. Between environments, secrets (Key Vault references) are compared by secret name, not by fingerprint, so a changed
+Environment ↔ environment or local ↔ environment, as a tree or a JSON diff (for all environments at once see the map). Between environments, secrets (Key Vault references) are compared by secret name, not by fingerprint, so a changed
 secret value is not a difference there. Values are never shown. **Link existing** points a missing or different secret at a secret that
 is already in the target vault.
 

@@ -1,0 +1,64 @@
+.az-map-picker {
+    position: relative;
+}
+
+.az-map-picker-pop {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 800;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 280px;
+    max-height: 340px;
+    padding: 6px;
+    background: var(--colorNeutralBackground1);
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 4px;
+    box-shadow: var(--shadow16);
+}
+
+.az-map-picker-search {
+    width: 100%;
+    height: 24px;
+}
+
+.az-map-picker-all {
+    padding: 3px 6px;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: 3px;
+    color: var(--colorNeutralForeground1);
+    font: inherit;
+    cursor: pointer;
+}
+
+.az-map-picker-all:hover,
+.az-map-picker-item:hover {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+.az-map-picker-all.selected {
+    font-weight: 600;
+}
+
+.az-map-picker-list {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+}
+
+.az-map-picker-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 6px;
+    cursor: pointer;
+}
+
+.az-map-picker-none {
+    padding: 4px 6px;
+    color: var(--colorNeutralForeground3);
+}

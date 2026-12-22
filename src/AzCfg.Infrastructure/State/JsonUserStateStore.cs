@@ -38,6 +38,9 @@ public sealed class JsonUserStateStore(string root) : IUserStateStore
     public async Task<ProjectBinding?> LoadBindingAsync(string repoPath, CancellationToken ct) =>
         (await LoadBindingsAsync(ct)).GetValueOrDefault(Path.GetFullPath(repoPath));
 
+    public async Task<IReadOnlyList<ProjectBinding>> ListBindingsAsync(CancellationToken ct) =>
+        [.. (await LoadBindingsAsync(ct)).OrderBy(b => b.Key, PathComparer).Select(b => b.Value)];
+
     public async Task SaveBindingAsync(ProjectBinding binding, CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
