@@ -27,6 +27,14 @@ public sealed class UiSettings : GlobalSettings
     [Description("Run on an in-memory demo world instead of Azure: 'full' (default) or 'empty'.")]
     public FlagValue<string>? Demo { get; init; }
 
+    [CommandOption("--install-shortcut")]
+    [Description("Create a per-user shortcut that runs 'azcfg ui' (Start menu and desktop on Windows, ~/.local/share/applications on Linux, ~/Applications on macOS), then exit.")]
+    public bool InstallShortcut { get; init; }
+
+    [CommandOption("--remove-shortcut")]
+    [Description("Remove the shortcut made by --install-shortcut (none present is not an error), then exit.")]
+    public bool RemoveShortcut { get; init; }
+
     /// <summary>The demo variant, or null when <c>--demo</c> is not given; a bare <c>--demo</c> means <c>full</c>.</summary>
     public string? DemoMode => Demo is { IsSet: true } ? Demo.Value ?? "full" : null;
 
@@ -34,6 +42,10 @@ public sealed class UiSettings : GlobalSettings
     {
         if (Port is < 0 or > 65535)
             return ValidationResult.Error("--port must be between 0 and 65535.");
+        if (InstallShortcut && RemoveShortcut)
+            return ValidationResult.Error("--install-shortcut and --remove-shortcut cannot be used together.");
+        if ((InstallShortcut || RemoveShortcut) && (Path is not null || Port != 0 || NoBrowser || Demo is { IsSet: true }))
+            return ValidationResult.Error("--install-shortcut and --remove-shortcut take no PATH, --port, --no-browser or --demo.");
         if (DemoMode is not (null or "full" or "empty"))
             return ValidationResult.Error("--demo must be 'full' or 'empty'.");
         if (Path is not null && !Directory.Exists(Path) && !File.Exists(Path))
