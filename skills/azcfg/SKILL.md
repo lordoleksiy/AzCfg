@@ -65,7 +65,7 @@ description: Read and change a .NET project's Azure App Configuration and Key Va
 
 `azcfg promote dev stage --json` prints the keys stage lacks (read only). Add `--changed` for keys whose value differs and
 `--with-global` for the global keys of dev (planned as global changes: the person must agree to them; `--global` is another
-thing and cannot be combined with `--with-global`). Neither flag works with `dev@remote` or `--delete`.
+thing and cannot be combined with `--with-global`; a global key that the service overrides in dev is not taken). Neither flag works with `dev@remote` or `--delete`.
 
 1. `azcfg promote dev stage --changed --with-global --json` → save the output as `promote.json`.
 2. Secrets come as `{"@kv": "name", "value": null}`: dev's secret value is never copied to stage's vault. For each one ask

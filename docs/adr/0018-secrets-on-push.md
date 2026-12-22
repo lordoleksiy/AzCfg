@@ -172,7 +172,8 @@ Replaces the last-but-one bullet of D1 ("a shared target is unchanged").
 ### B5. Transfer between environments
 - `ExportPromoteJsonAsync(binding, from, to, PromoteOptions, ct)`: `IncludeChanged` adds keys whose value differs; secrets are compared **by
   reference** (secret name, or plain against secret), never by value, because the vaults differ by design. `IncludeGlobal` adds the source's
-  `global` keys (missing, and with `IncludeChanged` changed) under `@global`. Secrets keep the `{"@kv": name, "value": null}` placeholder:
+  `global` keys (missing, and with `IncludeChanged` changed) under `@global`, except one that the
+  source service overrides (edit JSON holds one entry per key: the service value is transferred). Secrets keep the `{"@kv": name, "value": null}` placeholder:
   type a value to create it, or remove `"value"` to link to the secret of that name in the target vault.
 - `PushSource.Promote.BaseJson` = the target's export taken before the edit. With it the plan's base is that JSON restricted to the keys
   present in `Json`: a changed key is an `Update`, a key changed in Azure meanwhile is a conflict, a key removed in the editor is left alone and

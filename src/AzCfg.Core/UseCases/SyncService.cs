@@ -405,14 +405,17 @@ public sealed class SyncService(
     /// The service keys of <paramref name="from"/> that <paramref name="to"/> lacks at service scope; with <see cref="PromoteOptions.IncludeChanged"/>
     /// also those whose value differs, with <see cref="PromoteOptions.IncludeGlobal"/> the source's global keys that the target lacks at global scope
     /// (and, with both, those that differ), under <c>@global</c> (ADR 0018 amendment 2, B5). Secrets are compared by reference (secret name, or plain
-    /// against secret), never by value: the vaults differ by design. They are exported as <c>{"@kv": name, "value": null}</c>.
+    /// against secret), never by value: the vaults differ by design. A global key that the source service overrides is left out: edit JSON
+    /// holds one entry per key. Secrets are exported as <c>{"@kv": name, "value": null}</c>.
     /// </summary>
     public async Task<string> ExportPromoteJsonAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, PromoteOptions options, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(options);
         var target = (await ReadEntriesAsync(to, binding.Service, ct)).Entries;
-        var taken = (await ReadEntriesAsync(from, binding.Service, ct)).Entries.Where(e =>
-            (e.Scope == ConfigScope.Service || options.IncludeGlobal)
+        var source = (await ReadEntriesAsync(from, binding.Service, ct)).Entries;
+        var overridden = source.Where(e => e.Scope == ConfigScope.Service).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
+        var taken = source.Where(e =>
+            (e.Scope == ConfigScope.Service || (options.IncludeGlobal && !overridden.Contains(e.Key)))
             && (target.FirstOrDefault(t => t.Scope == e.Scope && t.Key == e.Key) is not { } existing || (options.IncludeChanged && Differs(e.Value, existing.Value))));
         return JsonProjection.ToEditJson(taken, secretPlaceholders: true).ToJsonString(new() { WriteIndented = true });
 

@@ -133,6 +133,23 @@ public sealed class TransferScenarioTests : IDisposable
     }
 
     [Fact]
+    public async Task A_global_key_that_the_source_service_overrides_is_transferred_as_the_service_key()
+    {
+        var host = await HostAsync();
+        host.AppConfig.Set(Dev, "global:Limits:Max", "10", "Development");
+        host.AppConfig.Set(Dev, "orders:Limits:Max", "20", "Development");
+
+        var (exit, export) = await host.RunAsync("promote", "dev", "stage", "--with-global", "--key", "Limits:*", "--key", "global:Limits:*", "--json");
+        Assert.Equal(0, exit);
+        await File.WriteAllTextAsync(_file, export);
+        (exit, var output) = await host.RunAsync("promote", "dev", "stage", "--with-global", "--in", _file, "--yes", "--json");
+
+        Assert.True(exit == 0, output);
+        Assert.Equal("20", host.AppConfig.Get(Stage, "orders:Limits:Max", "Development")!.Text);
+        Assert.Null(host.AppConfig.Get(Stage, "global:Limits:Max", "Development"));
+    }
+
+    [Fact]
     public async Task Without_the_new_flags_promote_still_only_adds_missing_service_keys()
     {
         var host = await HostAsync();
