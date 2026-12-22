@@ -10,6 +10,12 @@ internal sealed class FakeSecretStore(Dictionary<Uri, string> values, List<strin
     public HashSet<Uri> ExistsThrows { get; } = [];
     public HashSet<Uri> Missing { get; } = [];
 
+    /// <summary>URIs that exist even when <see cref="ExistsByDefault"/> is <c>false</c>.</summary>
+    public HashSet<Uri> Existing { get; } = [];
+
+    /// <summary>Secrets that exist but are disabled: <see cref="ExistsAsync"/> says <c>false</c>, <see cref="GetPresenceAsync"/> says <see cref="SecretPresence.Disabled"/>.</summary>
+    public HashSet<Uri> Disabled { get; } = [];
+
     /// <summary>What <see cref="ExistsAsync"/> answers for a URI that is neither in <see cref="Missing"/> nor throws.</summary>
     public bool ExistsByDefault { get; set; } = true;
 
@@ -39,6 +45,9 @@ internal sealed class FakeSecretStore(Dictionary<Uri, string> values, List<strin
         ExistsCalls.Add(secretUri);
         return ExistsThrows.Contains(secretUri)
             ? throw new UnauthorizedAccessException("no access, value=CANARY")
-            : Task.FromResult(ExistsByDefault && !Missing.Contains(secretUri));
+            : Task.FromResult((ExistsByDefault || Existing.Contains(secretUri)) && !Missing.Contains(secretUri) && !Disabled.Contains(secretUri));
     }
+
+    public async Task<SecretPresence> GetPresenceAsync(Uri secretUri, CancellationToken ct) =>
+        await ExistsAsync(secretUri, ct) ? SecretPresence.Enabled : Disabled.Contains(secretUri) ? SecretPresence.Disabled : SecretPresence.Missing;
 }

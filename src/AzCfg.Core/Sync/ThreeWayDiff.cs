@@ -36,7 +36,8 @@ public static class ThreeWayDiff
     /// otherwise a key that came from global becomes a service override. Deleting a key whose base is global plans a delete of the
     /// global entry (ADR 0018 D3; the caller decides whether it is explicit enough) and counts as a global change. A changed
     /// secret yields <see cref="ChangeKind.CreateSecret"/> without a value (named from its URI, unless it came from
-    /// another scope, else from the key). <see cref="Change.Before"/> is the matching raw remote entry.
+    /// another scope, else from the key); it carries <see cref="Change.PendingKey"/> and <see cref="Change.PendingScope"/> so the planner
+    /// finds its diff item by key, never by secret name (several keys may reference one secret). <see cref="Change.Before"/> is the matching raw remote entry.
     /// Labels (ADR 0008): Update/Delete keep the label of <see cref="Change.Before"/>, Add uses
     /// <see cref="ConfigEnvironment.WriteLabel"/>. With a read label (label mode) an entry under another label is never
     /// changed: a change becomes an Add override (<see cref="SyncWarningKind.LabelOverride"/>), a delete is skipped
@@ -82,7 +83,7 @@ public static class ThreeWayDiff
 
         return item.Local.Value switch
         {
-            StateValue.Secret => new(ChangeKind.CreateSecret, before, null, SecretName(item, service)),
+            StateValue.Secret => new(ChangeKind.CreateSecret, before, null, SecretName(item, service)) { PendingKey = item.Key, PendingScope = scope },
             StateValue.Plain plain => new(before is null ? ChangeKind.Add : ChangeKind.Update, before, new ConfigEntry(item.Key, scope, new ConfigValue.Plain(plain.Value), Label: before?.Label ?? env.WriteLabel)),
             _ => null,
         };
