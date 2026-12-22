@@ -15,7 +15,25 @@ internal sealed class FakeDraftService : IDraftService
         return Task.FromResult(draft with { Json = "{\"resolved\":true}" });
     }
 
-    public IReadOnlyList<DraftKey> PendingKeys(RemoteDraft draft) => [new DraftKey(ConfigScope.Service, "A")];
+    /// <summary>The applied keys of every <see cref="CompleteAsync"/>.</summary>
+    public List<IReadOnlyCollection<string>> Completed { get; } = [];
+
+    /// <summary>Set: <see cref="CompleteAsync"/> fails with it (the re-read after an apply failed).</summary>
+    public Exception? CompleteFailure { get; set; }
+
+    /// <summary>The pending keys the fake reports; one key "A" by default.</summary>
+    public IReadOnlyList<DraftKey> Pending { get; set; } = [new DraftKey(ConfigScope.Service, "A")];
+
+    public Task<RemoteDraft> CompleteAsync(RemoteDraft draft, IReadOnlyCollection<string> appliedKeys, CancellationToken ct)
+    {
+        Completed.Add(appliedKeys);
+        return CompleteFailure is { } failure ? throw failure : Task.FromResult(draft with { Json = "{\"completed\":true}" });
+    }
+
+    public IReadOnlyList<DraftKey> PendingKeys(RemoteDraft draft) => Pending;
+
+    /// <summary>The reference links of every <see cref="SetSecretReference"/>.</summary>
+    public List<(DraftKey Key, string Name)> Linked { get; } = [];
 
     public Task<RemoteDraft> StartAsync(ProjectBinding binding, ConfigEnvironment env, CancellationToken ct) => throw new NotSupportedException();
 
@@ -23,7 +41,11 @@ internal sealed class FakeDraftService : IDraftService
 
     public RemoteDraft SetSecretValue(RemoteDraft draft, DraftKey key, SecretString value) => throw new NotSupportedException();
 
-    public RemoteDraft SetSecretReference(RemoteDraft draft, DraftKey key, string secretName) => throw new NotSupportedException();
+    public RemoteDraft SetSecretReference(RemoteDraft draft, DraftKey key, string secretName)
+    {
+        Linked.Add((key, secretName));
+        return draft with { Json = "{\"linked\":true}" };
+    }
 
     public RemoteDraft MoveToKeyVault(RemoteDraft draft, DraftKey key) => throw new NotSupportedException();
 

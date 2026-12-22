@@ -18,6 +18,13 @@
                 <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Title="@($"Copy the value into the draft of {right.Env.Name}")"
                               OnClick="() => OnCopyToRight.InvokeAsync(Row)">Copy to @right.Env.Name</FluentButton>
             }
+            @if (View.Right is CompareSide.Environment { Env.Remote: null } target && OffersSecret(Row))
+            {
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Title="@($"Type a new secret value for {target.Env.Name}")"
+                              OnClick="() => OnSetSecret.InvokeAsync(Row)">Set secret value</FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Title="@($"Point it at a secret that already exists in the vault of {target.Env.Name}")"
+                              OnClick="() => OnLinkExisting.InvokeAsync(Row)">Link existing</FluentButton>
+            }
         </div>
     }
 </InspectorPane>
@@ -33,6 +40,16 @@
 
     /// <summary>Raised with the row when "Copy to ‹right env›" is chosen (plain, service-scope left value, right side an environment).</summary>
     [Parameter] public EventCallback<CompareRow> OnCopyToRight { get; set; }
+
+    /// <summary>Raised with the row when "Set secret value" is chosen (secret, service-scope left value; right side an environment that lacks it or differs).</summary>
+    [Parameter] public EventCallback<CompareRow> OnSetSecret { get; set; }
+
+    /// <summary>Raised with the row when "Link existing" is chosen (same rows as <see cref="OnSetSecret"/>).</summary>
+    [Parameter] public EventCallback<CompareRow> OnLinkExisting { get; set; }
+
+    /// <summary>A secret on the left that the right side lacks or holds differently: its value is typed or its reference pointed at an existing secret.</summary>
+    private static bool OffersSecret(CompareRow row) =>
+        row.Left is { IsSecret: true, Scope: ConfigScope.Service } && (row.Right is null || row.Result == CompareResult.Different);
 
     private static RenderFragment Side(CompareCell? cell) =>
         @<div class="az-compare-side-detail">

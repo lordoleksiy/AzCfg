@@ -18,6 +18,7 @@ using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using DiffEditor = AzCfg.Ui.Components.Editors.DiffEditor;
+using FakeSecretNameCatalog = AzCfg.Ui.Tests.Features.Browse.Fakes.FakeSecretNameCatalog;
 using RecordingDraftService = AzCfg.Ui.Tests.Features.Browse.Fakes.RecordingDraftService;
 
 namespace AzCfg.Ui.Tests.Features.Compare;
@@ -30,6 +31,7 @@ public sealed class CompareViewTests : UiTestContext
     private static readonly ConfigEnvironment Stage = new("stage", new Uri("https://stage.azconfig.io"), null, false);
 
     private readonly FakeCompareService _compare = new();
+    private readonly FakeSecretNameCatalog _names = new();
     private readonly FakeOperationRunner _runner = new();
     private readonly AzCfg.Ui.Tests.Features.Project.Fakes.FakeRemoteService Remotes = new();
     private readonly WorkspaceState _workspace = new();
@@ -40,6 +42,7 @@ public sealed class CompareViewTests : UiTestContext
     public CompareViewTests()
     {
         Services.AddSingleton<ICompareService>(_compare);
+        Services.AddSingleton<ISecretNameCatalog>(_names);
         Services.AddSingleton<IRemoteService>(Remotes);
         Services.AddSingleton<IOperationRunner>(_runner);
         Services.AddSingleton(_workspace);
@@ -310,6 +313,85 @@ public sealed class CompareViewTests : UiTestContext
         cut.InvokeAsync(() => _session.Select("Features:Old"));
         cut.WaitForAssertion(() => Assert.Contains("Open in Browse", ButtonTexts(cut)));
         Assert.DoesNotContain("Copy to dev", ButtonTexts(cut));
+    }
+
+    private static CompareCell SecretCell(string name) => new(Sentinel, true, name, ConfigScope.Service, null);
+
+    [Fact]
+    public void Inspector_SecretOnTheLeft_OffersSetValueAndLinkExisting_OnlyWhenTheRightLacksOrDiffers()
+    {
+        _compare.Rows =
+        [
+            new("Db:Password", CompareResult.OnlyLeft, SecretCell("crm--Db--Password"), null),
+            new("Api:Key", CompareResult.Different, SecretCell("crm--Api--Key"), SecretCell("other--key")),
+            new("Same:Key", CompareResult.Same, SecretCell("crm--Same"), SecretCell("crm--Same")),
+            new("Plain:Key", CompareResult.OnlyLeft, Plain("v"), null),
+        ];
+        var cut = RenderView();
+        foreach (var (key, offered) in new[] { ("Db:Password", true), ("Api:Key", true), ("Same:Key", false), ("Plain:Key", false) })
+        {
+            cut.InvokeAsync(() => _session.Select(key));
+            cut.WaitForAssertion(() => Assert.Contains(key, cut.Find(".az-inspector").TextContent));
+            Assert.Equal(offered, ButtonTexts(cut).Contains("Link existing"));
+            Assert.Equal(offered, ButtonTexts(cut).Contains("Set secret value"));
+        }
+
+        Assert.DoesNotContain(Sentinel, cut.Markup);
+    }
+
+    [Fact]
+    public void Inspector_LinkExisting_PicksFromTheRightVaultAndWritesAReferenceWithoutAValue()
+    {
+        _names.Names.AddRange([new SecretNameInfo("crm--Db--Password", true), new SecretNameInfo("crm--off", false)]);
+        _compare.Rows = [new("Db:Password", CompareResult.OnlyLeft, SecretCell("crm--Db--Password"), null)];
+        _session.Select("Db:Password");
+        var cut = RenderView();
+
+        ClickButton(cut, "Link existing");
+
+        cut.WaitForAssertion(() => Assert.Equal("crm--Db--Password", cut.Find("input[aria-label='Secret name']").GetAttribute("value")));
+        Assert.Equal(["dev"], _names.Environments);
+        Assert.DoesNotContain("crm--off", cut.Markup);
+        ClickButton(cut, "Link secret");
+
+        cut.WaitForAssertion(() => Assert.Equal(1, _session.PendingCount("dev")));
+        Assert.Contains("SetSecretReference Service:Db:Password=crm--Db--Password", _drafts.Calls);
+        Assert.DoesNotContain(_drafts.Calls, c => c.StartsWith("SetSecretValue", StringComparison.Ordinal));
+        Assert.Empty(cut.FindAll("[aria-label='Link existing secret']"));
+        Assert.DoesNotContain(Sentinel, cut.Markup);
+    }
+
+    [Fact]
+    public void Inspector_LinkExisting_UnknownVault_ShowsWhyAndAllowsTyping()
+    {
+        _names.VaultKnown = false;
+        _compare.Rows = [new("Db:Password", CompareResult.OnlyLeft, SecretCell("crm--Db--Password"), null)];
+        _session.Select("Db:Password");
+        var cut = RenderView();
+
+        ClickButton(cut, "Link existing");
+
+        cut.WaitForAssertion(() => Assert.Contains("no Key Vault is known for dev yet", cut.Find(".az-secret-picker-error").TextContent));
+        cut.Find("input[aria-label='Secret name']").Input("typed--name");
+        ClickButton(cut, "Link secret");
+        cut.WaitForAssertion(() => Assert.Contains("SetSecretReference Service:Db:Password=typed--name", _drafts.Calls));
+    }
+
+    [Fact]
+    public void Inspector_SetSecretValue_TypedValueGoesToTheDraftAndNeverIntoMarkup()
+    {
+        _compare.Rows = [new("Db:Password", CompareResult.OnlyLeft, SecretCell("crm--Db--Password"), null)];
+        _session.Select("Db:Password");
+        var cut = RenderView();
+
+        ClickButton(cut, "Set secret value");
+        cut.Find("input[aria-label='New secret value']").Input(Sentinel + "-new");
+        cut.Find("[aria-label='Set secret value']").QuerySelectorAll("fluent-button").First(b => b.TextContent.Trim() == "Set secret value").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(1, _session.PendingCount("dev")));
+        Assert.Contains("SetSecretValue Service:Db:Password", _drafts.Calls);
+        Assert.DoesNotContain(Sentinel, cut.Markup);
+        Assert.DoesNotContain(Sentinel, string.Join("|", _drafts.Calls));
     }
 
     [Fact]

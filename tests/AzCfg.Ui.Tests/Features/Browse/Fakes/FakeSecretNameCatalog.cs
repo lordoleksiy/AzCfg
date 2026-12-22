@@ -7,15 +7,22 @@ internal sealed class FakeSecretNameCatalog : ISecretNameCatalog
 {
     public List<SecretNameInfo> Names { get; } = [];
 
+    /// <summary>False: the environment has no vault yet (<c>SecretNameList.Vault</c> is <c>null</c>).</summary>
+    public bool VaultKnown { get; set; } = true;
+
     public Exception? Failure { get; set; }
 
     public int Calls { get; private set; }
 
+    /// <summary>The names of the environments whose vault was asked for, in order.</summary>
+    public List<string> Environments { get; } = [];
+
     public Task<SecretNameList> GetAsync(ProjectBinding binding, ConfigEnvironment env, bool refresh, CancellationToken ct)
     {
         Calls++;
+        Environments.Add(env.Name);
         return Failure is { } failure
             ? throw failure
-            : Task.FromResult(new SecretNameList(new Uri("https://kv.vault.azure.net"), [.. Names]));
+            : Task.FromResult(new SecretNameList(VaultKnown ? new Uri("https://kv.vault.azure.net") : null, [.. Names]));
     }
 }

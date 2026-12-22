@@ -9,7 +9,7 @@ using Microsoft.FluentUI.AspNetCore.Components;
 namespace AzCfg.Ui.Features.Compare;
 
 /// <summary>
-/// Copy to environment (FR-C5, FR-C6): puts a plain value, or a secret value typed by the user, into the target environment's
+/// Copy to environment (FR-C5, FR-C6): puts a plain value, a secret value typed by the user or a link to an existing secret into the target environment's
 /// <see cref="RemoteDraft"/> through <see cref="IDraftService"/> (the draft starts from a fresh export on the first edit). A protected,
 /// locked target asks for the unlock first (<see cref="ProtectionFlow"/>). Secret values are never copied from another environment.
 /// A failure becomes an error toast naming the key, and the method returns <c>false</c>.
@@ -23,6 +23,10 @@ public sealed class CompareCopier(IDraftService drafts, ProtectionFlow protectio
     /// <summary>Sets a new secret value typed by the user (a Key Vault reference in the draft).</summary>
     public Task<bool> SetSecretAsync(ProjectSession session, ProjectBinding binding, ConfigEnvironment target, string key, SecretString value, CancellationToken ct = default) =>
         EditAsync(session, binding, target, d => drafts.SetSecretValue(d, new DraftKey(ConfigScope.Service, key), value), ct);
+
+    /// <summary>Points <paramref name="key"/> in the draft of <paramref name="target"/> at the existing secret <paramref name="secretName"/>: a reference without a value.</summary>
+    public Task<bool> LinkSecretAsync(ProjectSession session, ProjectBinding binding, ConfigEnvironment target, string key, string secretName, CancellationToken ct = default) =>
+        EditAsync(session, binding, target, d => drafts.SetSecretReference(d, new DraftKey(ConfigScope.Service, key), secretName), ct);
 
     private async Task<bool> EditAsync(ProjectSession session, ProjectBinding binding, ConfigEnvironment target, Func<RemoteDraft, RemoteDraft> edit, CancellationToken ct)
     {

@@ -256,7 +256,7 @@ public sealed partial class MigrateView : IDisposable
         : $"App Configuration ({preview.Environment.Name})";
 
     /// <summary>
-    /// The apply flow of each preview in order (summary dialog, global confirmation, typed name once for a protected environment,
+    /// The apply flow of each preview in order (summary dialog where changes can be removed, global confirmation, typed name once for a protected environment,
     /// <see cref="ISyncWorkflowService.Check"/>). Null when cancelled or failed; else the number of applied changes.
     /// </summary>
     private async Task<int?> ApplyAllAsync(IReadOnlyList<PushPreview> previews, IReadOnlyList<string>? notices)
@@ -274,20 +274,15 @@ public sealed partial class MigrateView : IDisposable
 
             var notice = notices?[i];
             var target = Target(preview);
-            var dialog = await Dialogs.ShowDialogAsync<ApplyDialog>(o =>
-            {
-                o.Header.Title = $"Apply to {target}";
-                o.Parameters.Add(nameof(ApplyDialog.Environment), target);
-                o.Parameters.Add(nameof(ApplyDialog.Changes), preview.Changes);
-                o.Parameters.Add(nameof(ApplyDialog.TouchesGlobal), preview.Plan.TouchesGlobal);
-                o.Parameters.Add(nameof(ApplyDialog.Notice), notice);
-                o.Parameters.Add(nameof(ApplyDialog.ExistingSecrets), PlanRows.ExistingSecrets(preview.Plan));
-            });
-            if (dialog.Cancelled)
+            var review = await Dialogs.ShowApplyAsync(target, preview, notice);
+            if (review is null)
             {
                 return null;
             }
 
+            // A removed row only drops that change from this apply (a copy that is not made, or a key that stays in the app); each
+            // preview is narrowed on its own, so nothing is ever deleted that was not planned and selected.
+            preview = review.Remaining(Workflow, preview);
             var count = preview.Changes.Count;
             if (Environment.IsProtected && !typed)
             {
@@ -299,8 +294,7 @@ public sealed partial class MigrateView : IDisposable
                 typed = true;
             }
 
-            var confirmed = dialog.GetValue<ApplyDialogResult>();
-            var confirmation = new ApplyConfirmation(Environment.IsProtected ? Environment.Name : null, confirmed.GlobalConfirmed, confirmed.ExistingSecretsConfirmed);
+            var confirmation = new ApplyConfirmation(Environment.IsProtected ? Environment.Name : null, review.GlobalConfirmed, review.ExistingSecretsConfirmed);
             if (Workflow.Check(preview, confirmation).Count > 0)
             {
                 return null;

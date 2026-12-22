@@ -67,4 +67,7 @@ internal sealed class RecordingDraftService(IDraftService inner) : IDraftService
 
     public Task<RemoteDraft> ResolveConflictAsync(RemoteDraft draft, string key, ConflictChoice choice, CancellationToken ct) =>
         inner.ResolveConflictAsync(draft, key, choice, ct);
+
+    public Task<RemoteDraft> CompleteAsync(RemoteDraft draft, IReadOnlyCollection<string> appliedKeys, CancellationToken ct) =>
+        inner.CompleteAsync(draft, appliedKeys, ct);
 }

@@ -34,11 +34,15 @@ public static class PlanRows
             isSecret,
             PlainOf(change.Before),
             PlainOf(change.After),
-            isSecret ? change.SecretName ?? SecretNameOf(entry) : null,
+            isSecret || change.SecretAction is not null ? change.SecretName ?? SecretNameOf(entry) : null,
             change.Kind == ChangeKind.CreateSecret && change.After is null,
             change.Kind is ChangeKind.Add or ChangeKind.Update && change.After?.Value is ConfigValue.KeyVaultRef)
         {
             CanKeepPlain = change is { Kind: ChangeKind.CreateSecret, Before: null, After: not null } && binding.SecretsTarget == binding.ValuesTarget,
+            IsNewKey = change.Before is null,
+            Action = change.SecretAction,
+            Vault = change.SecretAction is null ? null : change.Vault ?? VaultOf(entry),
+            RenamedFrom = change.RenamedFrom,
         };
     }
 
@@ -76,6 +80,13 @@ public static class PlanRows
     private static string? PlainOf(ConfigEntry? entry) => (entry?.Value as ConfigValue.Plain)?.Value;
 
     private static string? PlainOf(StateItem? item) => (item?.Value as StateValue.Plain)?.Value;
+
+    private static string? VaultOf(ConfigEntry? entry) => entry?.Value switch
+    {
+        ConfigValue.KeyVaultRef r => r.SecretUri.Host,
+        ConfigValue.ResolvedSecret r => r.SecretUri.Host,
+        _ => null,
+    };
 
     private static string? SecretNameOf(ConfigEntry? entry) => entry?.Value switch
     {

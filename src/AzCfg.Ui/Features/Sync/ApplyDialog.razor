@@ -3,38 +3,80 @@
     {
         <FluentMessageBar Intent="MessageBarIntent.Warning" Layout="MessageBarLayout.SingleLine" AllowDismiss="false" class="az-apply-notice">@Notice</FluentMessageBar>
     }
-    <p>Apply @Changes.Count @(Changes.Count == 1 ? "change" : "changes") to <strong>@Environment</strong>: @Totals</p>
-    <div class="az-apply-rows">
-        <table class="az-apply-table">
-            <thead>
-                <tr><th>Kind</th><th>Key</th><th>Scope</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var row in Changes)
+    <p>Apply @Remaining.Count @(Remaining.Count == 1 ? "change" : "changes") to <strong>@Environment</strong>@(Remaining.Count == 0 ? "" : $": {Totals}")</p>
+    @if (Remaining.Count == 0)
+    {
+        <p class="az-apply-empty" role="status">No changes left to apply. Restore a removed change or cancel.</p>
+    }
+    else
+    {
+        <div class="az-apply-rows">
+            <table class="az-apply-table">
+                <thead>
+                    <tr><th>Kind</th><th>Key</th><th>Scope</th><th>Value</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Remaining)
+                    {
+                        <tr data-key="@row.Key">
+                            <td>@SyncText.Kind(row)</td>
+                            <td class="az-mono az-apply-key">
+                                @row.Key
+                                @if (row.RenamedFrom is not null)
+                                {
+                                    <span class="az-apply-sub az-apply-renamed">renamed from <span class="az-mono">@row.RenamedFrom</span></span>
+                                }
+                            </td>
+                            <td>@(row.Scope == ConfigScope.Global ? "global" : "service")</td>
+                            <td class="az-apply-value">@Value(row)</td>
+                            <td>
+                                @if (!row.AwaitsVault)
+                                {
+                                    <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" IconOnly="true" Class="az-apply-remove"
+                                                  Title="@($"Remove {row.Key} from this apply")" aria-label="@($"Remove {row.Key}")" OnClick="() => Remove(row.Key)">
+                                        <FluentIcon Value="@(new Icons.Regular.Size16.Dismiss())" />
+                                    </FluentButton>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (RemovedRows.Count > 0)
+    {
+        <div class="az-apply-removed" role="group" aria-label="Removed changes">
+            <div class="az-apply-removed-head">
+                <span>@RemovedRows.Count removed from this apply (they stay pending)</span>
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="RestoreAll">Restore all</FluentButton>
+            </div>
+            <ul>
+                @foreach (var row in RemovedRows)
                 {
-                    <tr>
-                        <td>@SyncText.Kind(row)</td>
-                        <td class="az-mono">@row.Key</td>
-                        <td>@(row.Scope == ConfigScope.Global ? "global" : "service")</td>
-                    </tr>
+                    <li data-removed="@row.Key">
+                        <span class="az-mono">@row.Key</span>
+                        <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" Class="az-apply-restore" aria-label="@($"Restore {row.Key}")"
+                                      OnClick="() => Restore(row.Key)">Restore</FluentButton>
+                    </li>
                 }
-            </tbody>
-        </table>
-    </div>
-    @if (TouchesGlobal)
+            </ul>
+        </div>
+    }
+    @if (GlobalRequired)
     {
         <label class="az-apply-global">
             <input type="checkbox" checked="@_global" @onchange="e => _global = e.Value is true" />
             I understand this changes global keys shared by all services
         </label>
     }
-    @if (ExistingSecrets.Count > 0)
+    @if (Existing.Count > 0)
     {
         <label class="az-apply-global az-apply-existing">
             <input type="checkbox" checked="@_existing" @onchange="e => _existing = e.Value is true" />
             <span>
                 Write a new version of Key Vault secrets that already exist (or could not be checked):
-                @string.Join(", ", ExistingSecrets.Select(s => $"{s.Vault}/{s.Name}"))
+                @string.Join(", ", Existing.Select(s => $"{s.Vault}/{s.Name}"))
             </span>
         </label>
     }
@@ -45,6 +87,7 @@
 </div>
 
 @code {
+    private readonly HashSet<string> _removed = new(StringComparer.Ordinal);
     private bool _global;
     private bool _existing;
 
@@ -52,30 +95,89 @@
 
     [Parameter, EditorRequired] public string Environment { get; set; } = string.Empty;
 
-    /// <summary>The selected changes (plain values only; the summary shows no values).</summary>
+    /// <summary>The selected changes (plain values only; secrets show their action and <c>vault/secret</c>, never a value).</summary>
     [Parameter, EditorRequired] public IReadOnlyList<ChangeRow> Changes { get; set; } = [];
 
-    /// <summary>Requires the "global keys" checkbox before Apply; the dialog result is whether it was checked.</summary>
+    /// <summary>Requires the "global keys" checkbox before Apply while a remaining change touches a global key; the dialog result is whether it was checked.</summary>
     [Parameter] public bool TouchesGlobal { get; set; }
 
     /// <summary>
     /// The existing Key Vault secrets the changes would write a new version of: a checkbox naming each vault/secret pair must be checked
-    /// before Apply (ADR 0018 amendment 1, A2).
+    /// before Apply (ADR 0018 amendment 1, A2). Only the pairs of the remaining changes count.
     /// </summary>
     [Parameter] public IReadOnlyList<ExistingSecret> ExistingSecrets { get; set; } = [];
 
     /// <summary>A warning shown above the summary (migration step 2: "Applying restarts the app").</summary>
     [Parameter] public string? Notice { get; set; }
 
-    private string Totals => string.Join(" · ", Changes.GroupBy(c => SyncText.Kind(c)).Select(g => $"{g.Count()} {g.Key}"));
+    private IReadOnlyList<ChangeRow> Remaining => [.. Changes.Where(c => !_removed.Contains(c.Key))];
 
-    private bool CanApply => (!TouchesGlobal || _global) && (ExistingSecrets.Count == 0 || _existing);
+    private IReadOnlyList<ChangeRow> RemovedRows => [.. Changes.Where(c => _removed.Contains(c.Key))];
+
+    private IReadOnlyList<ExistingSecret> Existing => [.. ExistingSecrets.Where(s => !_removed.Contains(s.Key))];
+
+    private bool GlobalRequired => TouchesGlobal && (_removed.Count == 0 || Remaining.Any(c => c.Scope == ConfigScope.Global));
+
+    private string Totals => string.Join(" · ", Remaining.GroupBy(c => SyncText.Kind(c)).Select(g => $"{g.Count()} {g.Key}"));
+
+    private bool CanApply => Remaining.Count > 0 && (!GlobalRequired || _global) && (Existing.Count == 0 || _existing);
+
+    private string GlobalSignature => string.Join('|', Remaining.Where(c => c.Scope == ConfigScope.Global).Select(c => c.Key));
+
+    private string ExistingSignature => string.Join('|', Existing.Select(s => $"{s.Key}={s.Vault}/{s.Name}"));
+
+    /// <summary>The value cell: a secret's action and <c>vault/secret</c> or the mask; a plain value as in the push review.</summary>
+    private RenderFragment Value(ChangeRow row) =>
+        @<text>
+            @if (row.Action is { } action)
+            {
+                <span class="az-apply-action">@SyncText.Action(action)</span>
+                @if (row.Vault is not null && row.SecretName is not null)
+                {
+                    <span class="az-apply-sub az-mono">@($"{row.Vault}/{row.SecretName}")</span>
+                }
+            }
+            else if (row.IsSecret)
+            {
+                <span class="az-mono">@SecretPolicy.Mask</span>
+            }
+            else
+            {
+                @if (row.Before is not null)
+                {
+                    <span class="az-apply-before az-mono">@row.Before</span>
+                }
+                @if (row.Before is not null && row.After is not null)
+                {
+                    <span> → </span>
+                }
+                @if (row.After is not null)
+                {
+                    <span class="az-mono">@row.After</span>
+                }
+            }
+        </text>;
+
+    /// <summary>Removes the change from this apply; a ticked confirmation whose set of items changes is reset.</summary>
+    private void Remove(string key) => Change(() => _removed.Add(key));
+
+    private void Restore(string key) => Change(() => _removed.Remove(key));
+
+    private void RestoreAll() => Change(_removed.Clear);
+
+    private void Change(Action edit)
+    {
+        var (global, existing) = (GlobalSignature, ExistingSignature);
+        edit();
+        _global &= global == GlobalSignature;
+        _existing &= existing == ExistingSignature;
+    }
 
     private async Task ApplyAsync()
     {
         if (CanApply && Dialog is not null)
         {
-            await Dialog.CloseAsync(new ApplyDialogResult(_global, _existing));
+            await Dialog.CloseAsync(new ApplyDialogResult(_global, _existing, Remaining.Select(c => c.Key).ToHashSet(StringComparer.Ordinal)));
         }
     }
 

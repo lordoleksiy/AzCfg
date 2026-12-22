@@ -44,4 +44,10 @@ public interface IDraftService
 
     /// <summary>Fresh export; KeepRemote: <c>CopyKey(fresh → Json)</c> and <c>CopyKey(fresh → BaseJson)</c> (the key leaves <c>PendingKeys</c>); KeepLocal: <c>CopyKey(fresh → BaseJson)</c>.</summary>
     Task<RemoteDraft> ResolveConflictAsync(RemoteDraft draft, string key, ConflictChoice choice, CancellationToken ct);
+
+    /// <summary>
+    /// After <paramref name="appliedKeys"/> were applied: one fresh export, then for each key as in <see cref="ResolveConflictAsync"/> with
+    /// KeepRemote (the key leaves <c>PendingKeys</c>, its pending secret value is dropped). Every other pending edit and secret value stays.
+    /// </summary>
+    Task<RemoteDraft> CompleteAsync(RemoteDraft draft, IReadOnlyCollection<string> appliedKeys, CancellationToken ct);
 }

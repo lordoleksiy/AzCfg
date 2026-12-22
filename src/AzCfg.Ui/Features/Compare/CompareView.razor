@@ -54,6 +54,18 @@
     {
         <ErrorBar Message="@($"Compare failed: {error.Message}")" Details="@($"{error.Kind}: {error.Message}")" OnRetry="RetryAsync" />
     }
+    @if (!_matrix && _secretFor is { } target && Binding is { } secretBinding)
+    {
+        @if (_link)
+        {
+            <SecretLinkPanel Binding="secretBinding" Env="target.Env" Preselect="@target.Source" OnLink="LinkSecretAsync" OnCancel="CancelSecret"
+                             Title="@($"Link {target.Key} in {target.Env.Name} to an existing secret:")" />
+        }
+        else
+        {
+            <SecretValuePanel Key="@target.Key" EnvName="@target.Env.Name" OnSet="SetSecretAsync" OnCancel="CancelSecret" />
+        }
+    }
     <div class="az-compare-body">
         @if (Binding is null)
         {
@@ -95,7 +107,8 @@
                     <EmptyState Text="@(string.IsNullOrEmpty(Session.Filter.Text) ? "No differences" : $"No keys match ‘{Session.Filter.Text}’")" />
                 }
             </div>
-            <CompareInspector View="view" Row="SelectedRow(view)" OnOpenInBrowse="OpenInBrowse" OnCopyToRight="CopyToRightAsync" />
+            <CompareInspector View="view" Row="SelectedRow(view)" OnOpenInBrowse="OpenInBrowse" OnCopyToRight="CopyToRightAsync"
+                              OnSetSecret="row => OpenSecret(row, false)" OnLinkExisting="row => OpenSecret(row, true)" />
         }
     </div>
 </div>
