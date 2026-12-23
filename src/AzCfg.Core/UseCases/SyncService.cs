@@ -5,6 +5,7 @@ using AzCfg.Core.Model;
 using AzCfg.Core.Remotes;
 using AzCfg.Core.Security;
 using AzCfg.Core.Sync;
+using static AzCfg.Core.Sync.SecretVaults;
 
 namespace AzCfg.Core.UseCases;
 
@@ -413,24 +414,8 @@ public sealed class SyncService(
         ArgumentNullException.ThrowIfNull(options);
         var target = (await ReadEntriesAsync(to, binding.Service, ct)).Entries;
         var source = (await ReadEntriesAsync(from, binding.Service, ct)).Entries;
-        var overridden = source.Where(e => e.Scope == ConfigScope.Service).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
-        var taken = source.Where(e =>
-            (e.Scope == ConfigScope.Service || (options.IncludeGlobal && !overridden.Contains(e.Key)))
-            && (target.FirstOrDefault(t => t.Scope == e.Scope && t.Key == e.Key) is not { } existing || (options.IncludeChanged && Differs(e.Value, existing.Value))));
+        var taken = TransferSelection.Select(source, target, options);
         return JsonProjection.ToEditJson(taken, secretPlaceholders: true).ToJsonString(new() { WriteIndented = true });
-
-        static bool Differs(ConfigValue a, ConfigValue b) => (SecretNameOf(a), SecretNameOf(b)) switch
-        {
-            (null, null) => a is ConfigValue.Plain x && b is ConfigValue.Plain y && !string.Equals(x.Value, y.Value, StringComparison.Ordinal),
-            var (x, y) => !string.Equals(x, y, StringComparison.Ordinal),
-        };
-
-        static string? SecretNameOf(ConfigValue value) => value switch
-        {
-            ConfigValue.KeyVaultRef r => KeyMapper.SecretNameOf(r.SecretUri),
-            ConfigValue.ResolvedSecret r => KeyMapper.SecretNameOf(r.SecretUri),
-            _ => null,
-        };
     }
 
     /// <summary>
@@ -708,32 +693,9 @@ public sealed class SyncService(
     /// </summary>
     public async Task<ApplyResult> ApplyAsync(SyncPlan plan, ApplyOptions options, CancellationToken ct)
     {
-        if (ApplyGuard.Check(plan, options) is [var blocker, ..])
-        {
-            throw new InvalidOperationException(blocker switch
-            {
-                ApplyBlocker.Conflicts => "Plan has conflicts; resolve them before applying.",
-                ApplyBlocker.VaultChoiceRequired => "Choose a Key Vault first.",
-                ApplyBlocker.EnvironmentNotConfirmed => $"Applying to protected environment '{plan.Environment.Name}' requires typing its name.",
-                ApplyBlocker.DuplicateLocalKey => $"'{ApplyGuard.DuplicateKeys(plan).Order(StringComparer.Ordinal).First()}' is in both local targets; keep one copy before pushing it.",
-                ApplyBlocker.ExistingSecretNotConfirmed => $"'{ApplyGuard.ExistingSecretKeys(plan).Order(StringComparer.Ordinal).First()}' writes a Key Vault secret that already exists (or could not be checked); confirm overwriting existing secrets.",
-                ApplyBlocker.GlobalNotSupportedByRemote => $"Remote '{plan.Environment.Remote?.Name}' has no global scope; global keys cannot be written to it.",
-                _ => "Plan changes global keys; confirm global changes.",
-            });
-        }
+        ApplySteps.EnsureConfirmed(plan, options);
 
-        var changes = new List<Change>();
-        foreach (var change in plan.Changes)
-        {
-            if (change.Kind != ChangeKind.CreateSecret)
-            {
-                changes.Add(change);
-                continue;
-            }
-
-            var uri = await secretStore.SetAsync(Vault(((ConfigValue.KeyVaultRef)change.After!.Value).SecretUri), change.SecretName!, change.SecretValue!.Reveal(), ct);
-            changes.Add(new(change.Before is null ? ChangeKind.Add : ChangeKind.Update, change.Before, change.After with { Value = new ConfigValue.KeyVaultRef(uri) }));
-        }
+        var changes = await ApplySteps.WriteSecretsAsync(secretStore, plan.Changes, ct);
 
         var result = plan.Environment.Remote is { } bound
             ? await ProviderFor(bound).ApplyAsync(bound.Location, plan.Binding.Service, changes, bound.Keep, ct)
@@ -1159,41 +1121,17 @@ public sealed class SyncService(
     {
         if (before?.Value is ConfigValue.KeyVaultRef current && RefersTo(current.SecretUri, vault, name))
         {
-            return (SecretAction.NewVersion, null);
+            return SecretActions.Decide(key, vault, name, before, null);
         }
 
         try
         {
-            return await secretStore.GetPresenceAsync(new($"{vault.AbsoluteUri.TrimEnd('/')}/secrets/{name}"), ct) switch
-            {
-                SecretPresence.Missing => (SecretAction.NewSecret, null),
-                SecretPresence.Disabled => (SecretAction.NewVersion, new SyncWarning(SyncWarningKind.SecretExists, key, $"Key Vault secret '{name}' in {vault.Host} is disabled; applying writes a new version of it.")),
-                _ => (SecretAction.NewVersion, new SyncWarning(SyncWarningKind.SecretExists, key, $"Key Vault secret '{name}' already exists in {vault.Host}; applying writes a new version of it.")),
-            };
+            return SecretActions.Decide(key, vault, name, before, await secretStore.GetPresenceAsync(new($"{vault.AbsoluteUri.TrimEnd('/')}/secrets/{name}"), ct));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            return (SecretAction.NewVersion, new SyncWarning(SyncWarningKind.SecretExists, key, $"Could not check whether Key Vault secret '{name}' exists in {vault.Host}; applying may write a new version of an existing secret."));
+            return SecretActions.Decide(key, vault, name, before, null);
         }
-    }
-
-    private static bool RefersTo(Uri secretUri, Uri vault, string name) =>
-        Uri.Compare(Vault(secretUri), vault, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0
-        && string.Equals(KeyMapper.SecretNameOf(secretUri), name, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// ADR 0018 amendment 2, B2: <see cref="SyncWarningKind.SecretShared"/> when other keys of the environment (service or <c>global</c>) reference
-    /// the secret that a new version is written to; <c>null</c> when none does. Names keys, never values.
-    /// </summary>
-    private static SyncWarning? SharedSecretWarning(string key, ConfigScope scope, Uri vault, string name, IReadOnlyList<ConfigEntry> raw)
-    {
-        var others = raw
-            .Where(e => !(e.Key == key && e.Scope == scope) && (e.Value switch { ConfigValue.KeyVaultRef r => r.SecretUri, ConfigValue.ResolvedSecret r => r.SecretUri, _ => null }) is { } uri && RefersTo(uri, vault, name))
-            .Select(e => e.Scope == ConfigScope.Global ? $"global:{e.Key}" : e.Key)
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        return others.Count == 0
-            ? null
-            : new(SyncWarningKind.SecretShared, key, $"Key Vault secret '{name}' is also used by {string.Join(", ", others)}; a new version changes their value too.");
     }
 
     /// <summary>A planned link of a new key to an existing secret (ADR 0018 amendment 2, B3); <see cref="RenamedFrom"/> = the locally deleted key it replaces.</summary>
@@ -1380,11 +1318,4 @@ public sealed class SyncService(
 
         return vault is null ? new(null, []) : new(vault, await secretStore.ListNamesAsync(vault, ct));
     }
-
-    private static Uri Vault(Uri uri) => new(uri.GetLeftPart(UriPartial.Authority));
-
-    private static Uri? MostFrequentVault(IEnumerable<ConfigEntry> raw, ConfigScope scope) => raw.Where(e => e.Scope == scope)
-        .Select(e => e.Value switch { ConfigValue.KeyVaultRef r => r.SecretUri, ConfigValue.ResolvedSecret r => r.SecretUri, _ => null })
-        .OfType<Uri>().Select(Vault).GroupBy(v => v).OrderByDescending(g => g.Count()).ThenBy(g => g.Key.AbsoluteUri, StringComparer.Ordinal)
-        .Select(g => g.Key).FirstOrDefault();
 }
