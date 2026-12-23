@@ -67,6 +67,10 @@ Visual Studio, VS Code, Azure PowerShell and `azd`, and finally opens an interac
 | Key Vault (secrets) | Key Vault Secrets User | Key Vault Secrets Officer |
 | App Service / Function App settings (`--remote`) | Website Contributor on the app (`Microsoft.Web/sites/config/list/action`) | Website Contributor on the app (`Microsoft.Web/sites/config/write`); slots the same |
 
+Checking and applying a [plan file](#10-plan-files-prepare-check-apply) (`plan --in`, `push --in`) needs the read roles for the check and the write roles
+for the apply; the check only lists the names of the vault's secrets (Key Vault Secrets User is enough) and **never reads a secret value**.
+`diff --secret-values` is the one exception: it reads the secrets of both environments (Key Vault Secrets User) and appears in the Key Vault logs.
+
 `init` also lists App Configuration stores through Azure Resource Graph, so the account needs Reader on the
 subscriptions that hold them (or add a store endpoint manually).
 Discovering App Service / Function App remotes uses Resource Graph too, so the account needs Reader on the
@@ -305,6 +309,41 @@ UI under **Sync › Migrate** (see [UI](#ui)).
 `AzureWebJobsStorage` or `ServiceBusConnection*`) and the App Configuration endpoint itself, because the app needs them
 before it can read App Configuration. Mark them with `config set project.remote.app.keep`.
 
+### 10. Plan files: prepare, check, apply
+
+A plan file is a prepared change that somebody else (a person without portal access, a reviewer, an AI agent) can make now and a person
+completes and applies later. It is checked against Azure again every time it is read, so a plan made at 12:00 never silently overwrites
+what a colleague changed at 12:10.
+
+```bash
+azcfg promote dev stage --changed --with-global --plan transfer.json   # make: what promote would take, written to a file
+azcfg edit --env stage --set Api:Url=https://x --set Feature:Flag --secret Db:Password=orders--Db--Password --unset Old:Key --plan edit.json
+azcfg plan --in transfer.json            # check against Azure now: rows by status; exit 1 unless every row is ready or needs no change
+azcfg ui --review transfer.json          # review and complete it in the UI
+azcfg push --in transfer.json            # apply it: asks for the missing values, then the usual confirmations
+```
+
+- `--plan` without a file name prints the plan JSON to stdout and nothing else. An existing file is overwritten only with `--yes` (or after
+  a prompt in a terminal); `--json` also prints the plan. `--plan` does not work with `promote --global`, `--delete`, `--in` or an
+  `env@remote`, nor with `edit` without `--set`/`--unset`/`--secret`. With `--plan`, `edit --set KEY` (no `=`) means "the value is given when it is applied".
+- A plan file holds **no secret value**. A secret row says "a value is needed" with the Key Vault secret name and the vault it will go to.
+  At `push --in` you type it (hidden), or turn the row into a reference to a secret that exists (`edit --secret KEY=NAME --plan`). A key whose
+  name only looks like a secret can be kept plain: `push --in FILE --plain KEY`. `--yes` and `--json` never ask; a missing value refuses the push.
+- Rows are `ready`, `requiresInput` (a value is needed), `blocked` (with the reason: `stale` = changed in Azure since the plan,
+  `secretUpdated` = the secret changed since the plan or was applied already, `vaultUnknown`, `secretNotFound`, ...) or `noChange`.
+  One selected row that is not ready or unchanged refuses the whole push and nothing is written; `--key PATTERN` narrows the rows.
+- The environment comes from the file; a different `--env` is an error. Protected environments, global keys and existing secrets need the
+  same confirmations as `push`.
+- **Do not commit plan files**: a plain value can still be private. Plan files are not a secret store, and not a way to share a secret.
+- `promote --in FILE --changed` (the edited promote JSON) keeps working, but it reads the target at the moment it is applied and warns; use `--plan` instead.
+
+### Compare the values of secrets
+
+`azcfg diff dev stage --secret-values` also says, per key that is a secret in both environments, whether the values are `same`, `different` or
+`unreadable` (compared by fingerprint, no value is shown). It **reads the secrets** and appears in the Key Vault logs. Without the flag two
+environments are compared by secret name only. Two keys that reference the same secret in the same vault are marked `same secret` (in `diff --services`: `≡`);
+that needs no read and is only a hint, some secrets are shared on purpose.
+
 ## Environment modes
 
 `azcfg init` asks how environments are separated (`--mode stores|labels`):
@@ -457,6 +496,8 @@ Copilot, Cursor and other agents). With it an agent can drive azcfg safely inste
 - Compare environments and find keys missing in some of them, per service when a repository holds several.
 - Pull the config of an environment and explain a blocked pull.
 - Plan and, after you agree to the plan, push, edit plain keys, point a key at an existing Key Vault secret and promote keys.
+- Prepare a plan file (`promote --plan`, `edit --plan`), check it (`plan --in`) and hand it to you: you review it with `azcfg ui --review FILE`
+  or apply it with `azcfg push --in FILE`. It never applies a plan file itself and never asks for a secret value.
 
 It always uses `--json` (no prompts) and reads before it writes.
 
@@ -492,7 +533,7 @@ with a read-only identity.
 It must not, unless you explicitly agree to that exact action: pass `--yes` to a blocked `pull` (it overwrites local
 keys), `--yes` on `push` / `edit` / `promote` before you saw the plan, `--confirm <ENV>` for a protected environment,
 `--overwrite-secrets` (replaces an existing Key Vault secret), `--plain <KEY>` (stores a secret-like key as a plain value),
-`--force`, `--delete`, or `--global`. It must not read or print secret values, put a secret into `edit --set`, or edit azcfg's
+`--force`, `--delete`, or `--global`; `push --in FILE` at all (a person applies plan files); `diff --secret-values` (it reads secrets). It must not read or print secret values, put a secret into `edit --set`, or edit azcfg's
 own state by hand.
 
 The skill is guidance, not a security boundary. An agent with a shell can still read local files and run any command
@@ -528,6 +569,7 @@ azcfg ui src/Orders.Api  # opens that folder / .csproj / solution and selects it
 azcfg ui --port 5190 --no-browser
 azcfg ui --demo          # in-memory demo world, no Azure needed (--demo=empty: no seed)
 azcfg ui --json          # prints { "url": "..." } and keeps running until Ctrl+C
+azcfg ui --review transfer.json   # opens the Review plan tab with a plan file (also in a running instance, and with --demo)
 azcfg ui --install-shortcut   # Start menu + desktop (Windows), application menu (Linux), ~/Applications (macOS); --remove-shortcut undoes it
 ```
 
