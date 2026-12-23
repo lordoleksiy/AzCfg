@@ -17,6 +17,10 @@ else
 {
     <span class="az-mono az-compare-plain @(Pending is null ? null : "az-compare-superseded")" title="@Cell.Value">@Cell.Value</span>
 }
+@if (SameSecret)
+{
+    <span class="az-compare-same-secret" title="Both environments reference the same secret in the same vault">same secret</span>
+}
 @if (Pending is { } pending)
 {
     <span class="az-mono az-compare-pending" title="Pending edit, not in Azure yet">→ @(pending.Removed ? "deleted" : pending.AfterIsSecret ? SecretPolicy.Mask : pending.After)</span>
@@ -28,6 +32,9 @@ else
 
     /// <summary>The pending edit of the key on this side; null when there is none. A secret shows only the mask.</summary>
     [Parameter] public PendingEdit? Pending { get; set; }
+
+    /// <summary>Both environments reference the same secret in the same vault (ADR 0024 D8): a hint, not a warning.</summary>
+    [Parameter] public bool SameSecret { get; set; }
 
     /// <summary>Shown when the key is absent on this side.</summary>
     [Parameter] public string MissingText { get; set; } = string.Empty;

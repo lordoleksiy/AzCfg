@@ -2,6 +2,7 @@ using AzCfg.Core.Model;
 using AzCfg.Core.UseCases;
 using AzCfg.Ui.Application.Launch;
 using AzCfg.Ui.Application.Operations;
+using AzCfg.Ui.Application.PlanReview;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Workspace;
 using AzCfg.Ui.Components.Common;
@@ -27,14 +28,16 @@ public sealed class WorkspaceActions(
     IWorkspaceRegistry registry,
     LaunchRequests launches,
     ProjectAutoOpen autoOpen,
-    WorkbenchNavigator navigator)
+    WorkbenchNavigator navigator,
+    IPlanReviewOpener planReviews)
 {
     private string? _autoOpenedRoot;
     private string? _launchPath;
 
     /// <summary>
-    /// Takes the launch request <paramref name="launchId"/> (once) and opens its folder, else the most recently opened workspace;
-    /// <c>false</c> when there is no request, nothing to reopen or the scan failed (a toast says why).
+    /// Takes the launch request <paramref name="launchId"/> (once) and opens its folder, else the most recently opened workspace; then
+    /// the plan file of <c>--review</c> in the Review plan tab (ADR 0024 D7). <c>false</c> when there is no request, nothing to reopen or
+    /// the scan failed (a toast says why); a plan file is opened in any case.
     /// </summary>
     public async Task<bool> LaunchAsync(string? launchId)
     {
@@ -43,6 +46,17 @@ public sealed class WorkspaceActions(
             return false;
         }
 
+        var opened = await OpenLaunchFolderAsync(request);
+        if (request.Review is { } review)
+        {
+            await planReviews.OpenFileAsync(review, request.From ?? request.Path, CancellationToken.None);
+        }
+
+        return opened;
+    }
+
+    private async Task<bool> OpenLaunchFolderAsync(LaunchRequest request)
+    {
         var root = request.Path ?? (await registry.ListAsync(CancellationToken.None)).MaxBy(e => e.LastOpened)?.RootPath;
         if (root is null)
         {

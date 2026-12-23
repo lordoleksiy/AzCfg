@@ -1,0 +1,74 @@
+@using AzCfg.Core.Mapping
+
+<div class="az-plan-input" role="group" aria-label="@($"Input for {Row.Key}")">
+    @if (_linking && Binding is not null && Env is not null)
+    {
+        <SecretLinkPanel Binding="Binding" Env="Env" Title="@($"Link {Row.Key} to an existing secret of {Env.Name}:")" OnLink="LinkAsync" OnCancel="() => _linking = false" />
+    }
+    else
+    {
+        <label class="az-plan-input-field">
+            <span class="az-plan-input-text">@Prompt</span>
+            @* No value attribute: what is typed is never rendered back; @key starts a fresh element once the value was given. *@
+            <input @key="_generation" class="az-input" type="@(Row.Sensitive ? "password" : "text")" autocomplete="off" spellcheck="false"
+                   aria-label="@($"Value of {Row.Key}")" disabled="@Disabled" @oninput="OnTyped" @onkeydown:stopPropagation="true" />
+        </label>
+        <div class="az-plan-input-actions">
+            <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Disabled="@(Disabled || _text.Length == 0)" OnClick="() => GiveAsync(false)">Use value</FluentButton>
+            @if (Row.CanKeepPlain)
+            {
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(Disabled || _text.Length == 0)"
+                              Title="Store the value as an ordinary setting, not as a Key Vault secret" OnClick="() => GiveAsync(true)">Keep as plain value</FluentButton>
+            }
+            @if (Row.Sensitive && Binding is not null && Env is not null)
+            {
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@Disabled" OnClick="() => _linking = true">Link an existing secret</FluentButton>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private string _text = string.Empty;
+    private bool _linking;
+    private int _generation;
+
+    [Parameter, EditorRequired] public PlanReviewRow Row { get; set; } = default!;
+
+    /// <summary>Needed to list the secrets of the vault for <em>Link an existing secret</em>.</summary>
+    [Parameter] public ProjectBinding? Binding { get; set; }
+
+    [Parameter] public ConfigEnvironment? Env { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>Raised with the input; the tab keeps it in memory and checks again. The typed text is forgotten here.</summary>
+    [Parameter] public EventCallback<PlanInput> OnInput { get; set; }
+
+    private string Prompt => Row.Sensitive
+        ? Row.SecretName is { } name
+            ? $"Creates or updates the secret {name} in {Row.Vault ?? "the vault of this environment"}. Value:"
+            : "Value of this secret:"
+        : "Value:";
+
+    private void OnTyped(ChangeEventArgs e) => _text = e.Value as string ?? string.Empty;
+
+    private async Task GiveAsync(bool keepPlain)
+    {
+        if (_text.Length == 0)
+        {
+            return;
+        }
+
+        var input = new PlanInput.Value(new SecretString(_text), keepPlain);
+        _text = string.Empty;
+        _generation++;
+        await OnInput.InvokeAsync(input);
+    }
+
+    private async Task LinkAsync(string name)
+    {
+        _linking = false;
+        await OnInput.InvokeAsync(new PlanInput.Link(name));
+    }
+}

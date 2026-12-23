@@ -1,0 +1,125 @@
+.az-plan {
+    height: 100%;
+    overflow: auto;
+    padding: 12px 16px;
+    font-size: 13px;
+}
+
+.az-plan-head h2 {
+    margin: 0 0 6px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.az-plan-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    margin: 0 0 10px;
+}
+
+.az-plan-facts div {
+    display: flex;
+    gap: 6px;
+}
+
+.az-plan-facts dt {
+    color: var(--colorNeutralForeground3);
+}
+
+.az-plan-facts dd {
+    margin: 0;
+}
+
+.az-plan-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin: 8px 0;
+}
+
+.az-plan-summary {
+    margin-right: auto;
+    color: var(--colorNeutralForeground3);
+    font-size: 12px;
+}
+
+.az-plan-loading {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--colorNeutralForeground3);
+}
+
+.az-plan-group h3 {
+    margin: 14px 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.az-plan-count {
+    color: var(--colorNeutralForeground3);
+    font-weight: 400;
+}
+
+.az-plan-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.az-plan-table th,
+.az-plan-table td {
+    padding: 3px 10px 3px 0;
+    text-align: left;
+    vertical-align: top;
+}
+
+.az-plan-table th {
+    color: var(--colorNeutralForeground3);
+    font-weight: 600;
+}
+
+.az-plan-table tbody {
+    border-top: 1px solid var(--colorNeutralStroke2);
+}
+
+.az-plan-key,
+.az-plan-change {
+    word-break: break-all;
+}
+
+.az-plan-sub {
+    display: block;
+    color: var(--colorNeutralForeground3);
+    font-size: 11px;
+}
+
+.az-plan-before {
+    color: var(--colorNeutralForeground3);
+}
+
+.az-plan-status {
+    font-weight: 600;
+}
+
+.az-plan-outcome {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.az-plan-given {
+    margin-right: 8px;
+    color: var(--colorNeutralForeground3);
+}
+
+.az-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}

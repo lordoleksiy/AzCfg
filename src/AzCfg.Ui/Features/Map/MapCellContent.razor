@@ -25,6 +25,10 @@ else
 {
     <span class="az-map-global" title="Inherited from the global scope">global</span>
 }
+@if (View.SameSecret)
+{
+    <span class="az-map-same-secret" title="Another environment references the same secret in the same vault">same secret</span>
+}
 @if (View.Different)
 {
     <span class="az-map-diffmark" title="Differs from the reference environment" aria-label="differs">≠</span>

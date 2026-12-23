@@ -69,6 +69,9 @@ public sealed class WorkbenchNavigator(TabsState tabs, ProjectSessions sessions,
 
     public void OpenWelcome() => tabs.Open(new TabDescriptor(TabKind.Welcome), "Welcome");
 
+    /// <summary>The Review plan tab of the plan <paramref name="planId"/> (ADR 0024 D7); an open tab of the same plan is activated.</summary>
+    public void OpenPlanReview(string planId, string title) => tabs.Open(new TabDescriptor(TabKind.PlanReview, PlanId: planId), title);
+
     /// <summary>The environment map (ADR 0023): the home tab once environments are set up.</summary>
     public void OpenMap() => tabs.Open(new TabDescriptor(TabKind.Map), "Map");
 }

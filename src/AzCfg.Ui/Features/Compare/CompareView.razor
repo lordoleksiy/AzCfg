@@ -20,11 +20,28 @@
         {
             <span class="az-compare-counts">
                 @Counts(counted)
+                @if (counted.SecretValuesCompared)
+                {
+                    <span class="az-compare-secrets-read" title="The secrets of both environments were read to compare their values"> · secret values compared</span>
+                }
                 @if (counted.IgnoredCount > 0)
                 {
                     <span class="az-compare-ignored" title="Ignored keys are not compared"> · @counted.IgnoredCount ignored</span>
                 }
             </span>
+        }
+        @if (Binding is not null && Sides is { } pair)
+        {
+            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(_planning || ComparePair.Refusal(pair.Left, pair.Right) is not null)"
+                          Title="@(ComparePair.Refusal(pair.Left, pair.Right) ?? $"Prepare a plan that brings the missing and changed keys of {CompareSides.Name(pair.Left)} to {CompareSides.Name(pair.Right)}; nothing is written")"
+                          OnClick="PrepareTransferAsync">Prepare transfer</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@(_comparingSecrets || ComparePair.Refusal(pair.Left, pair.Right) is not null)"
+                          Title="@(ComparePair.Refusal(pair.Left, pair.Right) ?? "Read the secrets of both environments and tell which values are the same; no value is shown")"
+                          OnClick="CompareSecretValuesAsync">Compare secret values</FluentButton>
+            @if (ComparePair.Refusal(pair.Left, pair.Right) is { } why)
+            {
+                <span class="az-compare-why" role="note">@why</span>
+            }
         }
         <span class="az-compare-viewswitch" role="group" aria-label="View">
             <FluentButton Appearance="@(Session.JsonView ? ButtonAppearance.Subtle : ButtonAppearance.Primary)" Size="ButtonSize.Small"
@@ -38,6 +55,13 @@
         <div class="az-compare-progress" role="status">
             <FluentSpinner Size="SpinnerSize.Tiny" />
             <span>@(loading.Left is CompareSide.Local || loading.Right is CompareSide.Local ? "Reading secrets…" : "Comparing…")</span>
+        </div>
+    }
+    @if (_comparingSecrets)
+    {
+        <div class="az-compare-progress" role="status">
+            <FluentSpinner Size="SpinnerSize.Tiny" />
+            <span>Reading and comparing the secrets…</span>
         </div>
     }
     @if (_error is { } error)
@@ -109,9 +133,18 @@
     private IReadOnlyList<KeyTreeColumn<CompareRow>> Columns(ComparisonView view) =>
     [
         new(CompareSides.Name(view.Left), "minmax(160px, 1fr)", row => @<CompareCellValue Cell="row.Item?.Left" />, Key: "Left"),
-        new(CompareSides.Name(view.Right), "minmax(160px, 1fr)", row => @<CompareCellValue Cell="row.Item?.Right" Pending="PendingOf(row.Item)" />, Key: "Right"),
+        new(CompareSides.Name(view.Right), "minmax(160px, 1fr)", row => @<CompareCellValue Cell="row.Item?.Right" Pending="PendingOf(row.Item)" SameSecret="row.Item?.SameSecret == true" />, Key: "Right"),
         new("Result", "64px", row => Result(row.Item, view)),
+        .. view.SecretValuesCompared ? [new KeyTreeColumn<CompareRow>("Secret value", "120px", row => SecretValue(row.Item))] : Array.Empty<KeyTreeColumn<CompareRow>>(),
     ];
+
+    private static RenderFragment SecretValue(CompareRow? row) =>
+        @<text>
+            @if (row?.SecretValues is { } comparison)
+            {
+                <span class="az-compare-secret-value" data-comparison="@comparison">@CompareSides.SecretValueText(comparison)</span>
+            }
+        </text>;
 
     private static RenderFragment Result(CompareRow? row, ComparisonView view) =>
         @<text>

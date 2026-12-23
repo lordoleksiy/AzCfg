@@ -9,7 +9,8 @@ namespace AzCfg.Ui.Hosting;
 /// Single instance of <c>azcfg ui</c> (ADR 0016 amendment, 1.4.1). A real (non-demo) host records itself in
 /// <c>&lt;state root&gt;/ui/host.json</c> (per-user folder: process id, loopback address, its login token) and removes the file when
 /// it stops. A second launch whose host file names a live process posts its path to <c>POST /api/launch</c> with the token in
-/// <see cref="TokenHeader"/>; the running host queues the request and answers with a login URL that opens it in a new window. Any
+/// <see cref="TokenHeader"/>; the running host queues the request and answers with a login URL that opens it in a new window. 1.7.0:
+/// the request may carry the plan file of <c>--review</c>, which opens the Review plan tab there (the same single-instance mechanism). Any
 /// failure (no file, dead process, no answer within 3 s, a refusal) means: start a new host. The demo never reuses a host.
 /// </summary>
 public static class RunningHost
@@ -69,7 +70,7 @@ public static class RunningHost
             client.Timeout = TimeSpan.FromSeconds(3);
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{host.Address.TrimEnd('/')}/api/launch")
             {
-                Content = JsonContent.Create(new LaunchBody(options.Open, options.OpenIsDefault)),
+                Content = JsonContent.Create(new LaunchBody(options.Open, options.OpenIsDefault, options.Review)),
             };
             request.Headers.Add(TokenHeader, host.Token);
             using var response = await client.SendAsync(request, ct);
@@ -94,8 +95,8 @@ public static class RunningHost
         }
     }
 
-    /// <summary>The body of <c>POST /api/launch</c>.</summary>
-    public sealed record LaunchBody(string? Path, bool IsDefault);
+    /// <summary>The body of <c>POST /api/launch</c>. <paramref name="Review"/> = the full path of the plan file of <c>--review</c> (ADR 0024 D7).</summary>
+    public sealed record LaunchBody(string? Path, bool IsDefault, string? Review = null);
 
     /// <summary>The answer of <c>POST /api/launch</c>.</summary>
     public sealed record LaunchReply(string Url);

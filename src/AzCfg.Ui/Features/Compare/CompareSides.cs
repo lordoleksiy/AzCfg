@@ -48,6 +48,14 @@ public static class CompareSides
         return (source, target);
     }
 
+    /// <summary>The words of <see cref="SecretValueComparison"/>; never a value.</summary>
+    public static string SecretValueText(SecretValueComparison comparison) => comparison switch
+    {
+        SecretValueComparison.Same => "same value",
+        SecretValueComparison.Different => "different value",
+        _ => "unreadable",
+    };
+
     /// <summary>"Local", the environment name, or <c>env@remote</c> (<see cref="ConfigEnvironment.DisplayName"/>).</summary>
     public static string Name(CompareSide side) => side is CompareSide.Environment e ? e.Env.DisplayName : "Local";
 
@@ -93,6 +101,11 @@ public static class CompareSides
     /// </summary>
     public static string Describe(CompareRow row, CompareSide left, CompareSide right)
     {
+        if (row.SecretValues is { } values)
+        {
+            return $"{SecretValueText(values)} (both secrets were read and compared)";
+        }
+
         var secret = row.Left?.IsSecret == true || row.Right?.IsSecret == true;
         var byName = left is CompareSide.Environment && right is CompareSide.Environment;
         return (row.Result, secret, byName) switch

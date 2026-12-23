@@ -79,12 +79,17 @@ public static partial class HostSecurityExtensions
     /// <summary>A second <c>azcfg ui</c> (<see cref="RunningHost"/>): queues its launch request and returns the login URL that opens it.</summary>
     private static IResult Launch(HttpContext context, AccessToken token, LaunchRequests launches, UiHostOptions options, RunningHost.LaunchBody body)
     {
-        if (!token.Matches(context.Request.Headers[RunningHost.TokenHeader].ToString()) || options.Demo is not null || body.Path is null)
+        if (!token.Matches(context.Request.Headers[RunningHost.TokenHeader].ToString()) || options.Demo is not null || (body.Path is null && body.Review is null))
         {
             return Results.StatusCode(StatusCodes.Status401Unauthorized);
         }
 
-        var id = launches.Add(LaunchTargets.Resolve(body.Path, body.IsDefault));
+        if (body.Review is not null && LaunchTargets.ReviewPath(body.Review) is null)
+        {
+            return Results.StatusCode(StatusCodes.Status400BadRequest); // a plan file is given as a full local path only
+        }
+
+        var id = launches.Add(LaunchTargets.Resolve(body.Path, body.IsDefault, body.Review));
         return Results.Json(new RunningHost.LaunchReply($"{context.Request.Scheme}://{context.Request.Host}/login?t={token.Value}&launch={id}"));
     }
 
@@ -111,9 +116,12 @@ public static partial class HostSecurityExtensions
 
         var options = app.Services.GetRequiredService<UiHostOptions>();
         var token = app.Services.GetRequiredService<AccessToken>().Value;
-        var launch = options.Demo is null && options.Open is not null
-            ? $"&launch={app.Services.GetRequiredService<LaunchRequests>().Add(LaunchTargets.Resolve(options.Open, options.OpenIsDefault))}"
-            : string.Empty;
+        // The demo opens no folder, but it opens a plan file.
+        var review = LaunchTargets.ReviewPath(options.Review);
+        var request = options.Demo is null && options.Open is not null
+            ? LaunchTargets.Resolve(options.Open, options.OpenIsDefault, review)
+            : review is null ? null : new LaunchRequest(null, Review: review);
+        var launch = request is null ? string.Empty : $"&launch={app.Services.GetRequiredService<LaunchRequests>().Add(request)}";
         var url = $"{address.TrimEnd('/')}/login?t={token}{launch}";
         if (options.Demo is null)
         {

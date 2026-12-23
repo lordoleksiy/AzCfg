@@ -6,4 +6,7 @@ public enum TabKind
     Project,
     Settings,
     Map,
+
+    /// <summary>The Review plan tab (ADR 0024 D7): a plan file or a transfer made in Compare.</summary>
+    PlanReview,
 }

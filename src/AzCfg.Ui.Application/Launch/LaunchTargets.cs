@@ -11,6 +11,29 @@ public static class LaunchTargets
 {
     private static readonly string[] Markers = ["*.sln", "*.slnx", "*.csproj", "azcfg.json"];
 
+    /// <summary>
+    /// As <see cref="Resolve(string, bool)"/> for <c>azcfg ui [PATH] --review FILE</c>: <paramref name="path"/> may be <c>null</c> (only a
+    /// plan file is opened), <see cref="LaunchRequest.Review"/> is <see cref="ReviewPath"/> of <paramref name="review"/>.
+    /// </summary>
+    public static LaunchRequest Resolve(string? path, bool isDefault, string? review) =>
+        (path is null ? new LaunchRequest(null) : Resolve(path, isDefault)) with { Review = ReviewPath(review) };
+
+    /// <summary>
+    /// The plan file path of <c>--review</c>, or <c>null</c> when it is none. Only a full local path is accepted: no relative path (the
+    /// host's working directory is not the caller's), no network share (<c>\\server\share</c>) and no device path (<c>\\?\</c>).
+    /// The file itself is untrusted input and is read later.
+    /// </summary>
+    public static string? ReviewPath(string? file)
+    {
+        if (string.IsNullOrWhiteSpace(file) || file.Contains('\0') || !Path.IsPathFullyQualified(file)
+            || file.StartsWith(@"\\", StringComparison.Ordinal) || file.StartsWith("//", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return Path.GetFullPath(file);
+    }
+
     public static LaunchRequest Resolve(string path, bool isDefault)
     {
         var full = Path.GetFullPath(path);

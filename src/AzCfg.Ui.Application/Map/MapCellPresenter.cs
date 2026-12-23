@@ -32,7 +32,7 @@ public static class MapCellPresenter
             var title = name is null
                 ? "Local secret: never shown"
                 : cell.Relation == MapRelation.Same ? $"Key Vault secret {name}: same reference" : $"Key Vault secret {name}";
-            return new MapCellView(MapCellKind.Secret, text, title, different, inherited);
+            return new MapCellView(MapCellKind.Secret, text, title, different, inherited) { SameSecret = cell.SameSecret };
         }
 
         // the same display rule as `azcfg diff --services` (ADR 0018 amendment 1): a password stored as a plain value is not shown on a home screen
