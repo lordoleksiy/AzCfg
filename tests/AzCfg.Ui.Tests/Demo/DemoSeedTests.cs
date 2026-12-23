@@ -51,7 +51,7 @@ public sealed class DemoSeedTests
     }
 
     [Theory]
-    [InlineData("dev", 41, 10)]
+    [InlineData("dev", 42, 11)]
     [InlineData("stage", 41, 11)]
     [InlineData("prod", 41, 12)]
     public async Task Full_EachEnvironment_HasServiceGlobalBillingKeysAndSecrets(string env, int orders, int secretRefs)
@@ -125,7 +125,7 @@ public sealed class DemoSeedTests
         Assert.Contains("PageSize", local);
         var binding = await demo.BindingAsync();
         var secrets = (await demo.World.UserSecrets.ReadAsync(binding.SecretsTarget, CancellationToken.None)).ToDictionary(v => v.Key, v => v.Value);
-        Assert.Equal(7, secrets.Count); // 6 pulled + the duplicate Cache:Ttl of ADR 0020
+        Assert.Equal(8, secrets.Count); // 7 pulled (incl. the dev-only Experiments:ApiKey of ADR 0024) + the duplicate Cache:Ttl of ADR 0020
         Assert.All(secrets.Values, v => Assert.StartsWith("demo-", v, StringComparison.Ordinal));
         foreach (var file in Directory.EnumerateFiles(demo.Location.Root, "*", SearchOption.AllDirectories))
         {

@@ -105,6 +105,18 @@ public static partial class HostSecurityExtensions
     private static bool IsStaticAsset(object? resource) =>
         resource is HttpContext context && context.GetEndpoint()?.Metadata.GetMetadata<StaticAssetDescriptor>() is not null;
 
+    /// <summary>
+    /// What the first launch of the host opens: the folder of <c>azcfg ui [PATH]</c> (not in the demo, which opens its own workspace) and the
+    /// plan file of <c>--review</c> (also in the demo); <c>null</c> when it opens nothing.
+    /// </summary>
+    public static LaunchRequest? InitialLaunch(UiHostOptions options)
+    {
+        var review = LaunchTargets.ReviewPath(options.Review);
+        return options.Demo is null && options.Open is not null
+            ? LaunchTargets.Resolve(options.Open, options.OpenIsDefault, review)
+            : review is null ? null : new LaunchRequest(null, Review: review);
+    }
+
     /// <summary>Prints the real login URL (G22) to the console only — never through <see cref="ILogger"/> — and opens the browser unless <c>--no-browser</c>.</summary>
     private static void Announce(WebApplication app)
     {
@@ -116,12 +128,7 @@ public static partial class HostSecurityExtensions
 
         var options = app.Services.GetRequiredService<UiHostOptions>();
         var token = app.Services.GetRequiredService<AccessToken>().Value;
-        // The demo opens no folder, but it opens a plan file.
-        var review = LaunchTargets.ReviewPath(options.Review);
-        var request = options.Demo is null && options.Open is not null
-            ? LaunchTargets.Resolve(options.Open, options.OpenIsDefault, review)
-            : review is null ? null : new LaunchRequest(null, Review: review);
-        var launch = request is null ? string.Empty : $"&launch={app.Services.GetRequiredService<LaunchRequests>().Add(request)}";
+        var launch = InitialLaunch(options) is { } request ? $"&launch={app.Services.GetRequiredService<LaunchRequests>().Add(request)}" : string.Empty;
         var url = $"{address.TrimEnd('/')}/login?t={token}{launch}";
         if (options.Demo is null)
         {

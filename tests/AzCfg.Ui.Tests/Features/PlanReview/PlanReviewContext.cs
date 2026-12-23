@@ -18,10 +18,10 @@ using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
+using static AzCfg.Ui.Tests.Application.PlanReview.PlanFixtures;
 using FakeAzureStatusService = AzCfg.Ui.Tests.Components.Layout.Fakes.FakeAzureStatusService;
 using FakeEnvironmentService = AzCfg.Ui.Tests.Features.Environments.Fakes.FakeEnvironmentService;
 using FakeSecretNameCatalog = AzCfg.Ui.Tests.Features.Browse.Fakes.FakeSecretNameCatalog;
-using static AzCfg.Ui.Tests.Application.PlanReview.PlanFixtures;
 
 namespace AzCfg.Ui.Tests.Features.PlanReview;
 

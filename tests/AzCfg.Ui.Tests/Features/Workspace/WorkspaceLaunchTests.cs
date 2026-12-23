@@ -1,4 +1,5 @@
 using AzCfg.Ui.Application.Launch;
+using AzCfg.Ui.Application.PlanReview;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Workspace;
 using AzCfg.Ui.Features.Workspace;
@@ -17,7 +18,13 @@ public sealed class WorkspaceLaunchTests : ShellContext
 {
     private readonly FakeBindingFlow _binding = new();
 
-    public WorkspaceLaunchTests() => Services.AddScoped<IBindingFlow>(_ => _binding);
+    private readonly RecordingOpener _plans = new();
+
+    public WorkspaceLaunchTests()
+    {
+        Services.AddScoped<IBindingFlow>(_ => _binding);
+        Services.AddScoped<IPlanReviewOpener>(_ => _plans);
+    }
 
     private LaunchRequests Launches => Services.GetRequiredService<LaunchRequests>();
 
@@ -60,6 +67,41 @@ public sealed class WorkspaceLaunchTests : ShellContext
         Render<WorkspaceSection>();
 
         Assert.Equal(["C:/src/Shop"], WorkspaceService.Opened);
+    }
+
+    [Fact]
+    public void LaunchWithAPlanFile_OpensTheFolderAndThenThePlan_PreferringTheLaunchPath()
+    {
+        WorkspaceService.Tree = TwoApps();
+        NavigateToLaunch(Launches.Add(new LaunchRequest(Root, $"{Root}/Billing", Review: "C:/plans/orders.plan.json")));
+
+        Render<WorkspaceSection>();
+
+        Assert.Equal([Root], WorkspaceService.Opened);
+        Assert.Equal([("C:/plans/orders.plan.json", $"{Root}/Billing")], _plans.Opened);
+    }
+
+    [Fact]
+    public void LaunchWithOnlyAPlanFile_ReopensTheLastWorkspace_AndOpensThePlan()
+    {
+        WorkspaceService.Tree = TwoApps();
+        NavigateToLaunch(Launches.Add(new LaunchRequest(null, Review: "C:/plans/orders.plan.json")));
+
+        Render<WorkspaceSection>();
+
+        Assert.Equal(["C:/src/Shop"], WorkspaceService.Opened);
+        Assert.Equal([("C:/plans/orders.plan.json", (string?)null)], _plans.Opened);
+    }
+
+    [Fact]
+    public void LaunchWithoutAPlanFile_OpensNoPlan()
+    {
+        WorkspaceService.Tree = TwoApps();
+        NavigateToLaunch(Launches.Add(new LaunchRequest(Root)));
+
+        Render<WorkspaceSection>();
+
+        Assert.Empty(_plans.Opened);
     }
 
     [Fact]
@@ -108,5 +150,19 @@ public sealed class WorkspaceLaunchTests : ShellContext
         await row.InvokeAsync(() => row.Instance.SelectedChanged.InvokeAsync(true));
 
         Assert.Contains((Root, IdOf("Billing")), Registry.LastProjects);
+    }
+
+    private sealed class RecordingOpener : IPlanReviewOpener
+    {
+        public List<(string Path, string? PreferPath)> Opened { get; } = [];
+
+        public Task OpenFileAsync(string path, string? preferPath, CancellationToken ct)
+        {
+            Opened.Add((path, preferPath));
+            return Task.CompletedTask;
+        }
+
+        public Task<string?> OpenTransferAsync(AzCfg.Core.Model.ProjectBinding binding, AzCfg.Core.Sync.CompareSide left, AzCfg.Core.Sync.CompareSide right, CancellationToken ct) =>
+            Task.FromResult<string?>(null);
     }
 }

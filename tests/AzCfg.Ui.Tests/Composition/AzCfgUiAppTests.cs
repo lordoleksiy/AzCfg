@@ -50,6 +50,17 @@ public sealed class AzCfgUiAppTests
     }
 
     [Fact]
+    public async Task Build_BindsTheReviewPlanFile_AndResolvesTheReviewServices()
+    {
+        var plan = Path.Combine(StateRoot, "plan.json");
+        await using var app = AzCfgUiApp.Build(["--review", plan, "--no-browser", "--state-root", StateRoot]);
+        Assert.Equal(plan, app.Services.GetRequiredService<UiHostOptions>().Review);
+        using var scope = app.Services.CreateScope();
+        Assert.IsType<AzCfg.Ui.Application.PlanReview.PlanReviewService>(scope.ServiceProvider.GetRequiredService<AzCfg.Ui.Application.PlanReview.IPlanReviewOpener>());
+        Assert.Contains(scope.ServiceProvider.GetServices<TabRegistration>(), r => r.Kind == TabKind.PlanReview);
+    }
+
+    [Fact]
     public async Task Build_Defaults_NoDemoAndDynamicPort()
     {
         await using var app = AzCfgUiApp.Build([]);

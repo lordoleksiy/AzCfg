@@ -10,9 +10,9 @@ using AzCfg.Ui.Components.Common;
 using AzCfg.Ui.Components.KeyTree;
 using AzCfg.Ui.Features.Browse;
 using AzCfg.Ui.Features.Sync;
-using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.FluentUI.AspNetCore.Components;
 
 namespace AzCfg.Ui.Features.Compare;
 
@@ -291,18 +291,22 @@ public sealed partial class CompareView : IDisposable
         var source = (view, _differencesOnly, Session.Filter.Text);
         if (_model is null || !source.Equals(_modelSource))
         {
-            var rows = view.Rows.Where(r => (!_differencesOnly || r.Result != CompareResult.Same) && Matches(r, Session.Filter.Text));
-            _model = new KeyTreeModel<CompareRow>(rows, r => r.Key, r => r.Result != CompareResult.Same, initiallyExpanded: true);
+            var rows = view.Rows.Where(r => (!_differencesOnly || IsDifference(r)) && Matches(r, Session.Filter.Text));
+            _model = new KeyTreeModel<CompareRow>(rows, r => r.Key, IsDifference, initiallyExpanded: true);
             _modelSource = source;
         }
 
         return _model;
     }
 
+    /// <summary>A key that is not equal, or one whose secret values differ or could not be read (after <i>Compare secret values</i>, ADR 0024 D8).</summary>
+    private static bool IsDifference(CompareRow row) =>
+        row.Result != CompareResult.Same || row.SecretValues is SecretValueComparison.Different or SecretValueComparison.Unreadable;
+
     /// <summary>Equal keys that match the filter but are hidden by "differences only"; 0 without a filter.</summary>
     private int HiddenEqual(ComparisonView view) =>
         _differencesOnly && !string.IsNullOrEmpty(Session.Filter.Text)
-            ? view.Rows.Count(r => r.Result == CompareResult.Same && Matches(r, Session.Filter.Text))
+            ? view.Rows.Count(r => !IsDifference(r) && Matches(r, Session.Filter.Text))
             : 0;
 
     /// <summary>The pending edit of the row's key in the draft of the right environment: the service key, else the global key the row shows.</summary>

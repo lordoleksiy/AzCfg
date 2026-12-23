@@ -45,6 +45,7 @@ public sealed class CompareViewTests : UiTestContext
         Services.AddSingleton<ISecretNameCatalog>(_names);
         Services.AddSingleton<IRemoteService>(Remotes);
         Services.AddSingleton<IOperationRunner>(_runner);
+        Services.AddSingleton<AzCfg.Ui.Application.PlanReview.IPlanReviewOpener, NoOpPlanReviewOpener>();
         Services.AddSingleton(_workspace);
         Services.AddScoped<LayoutState>();
         Services.AddSingleton<ILayoutStore>(_layout);
