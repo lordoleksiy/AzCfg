@@ -11,4 +11,12 @@ public interface IConfigComparisonService
     /// <see cref="ArgumentException"/>. Secret values are never returned.
     /// </summary>
     Task<ConfigComparison> CompareAsync(ProjectBinding binding, CompareSide left, CompareSide right, CancellationToken ct);
+
+    /// <summary>
+    /// As the overload above; with <see cref="CompareOptions.SecretValues"/> two environments are also compared by secret value (ADR 0024
+    /// D8). With a local side the option changes nothing: those secrets are compared by fingerprint already. The default implementation
+    /// ignores the options (for test doubles).
+    /// </summary>
+    Task<ConfigComparison> CompareAsync(ProjectBinding binding, CompareSide left, CompareSide right, CompareOptions options, CancellationToken ct) =>
+        CompareAsync(binding, left, right, ct);
 }

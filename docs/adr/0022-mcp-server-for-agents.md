@@ -76,3 +76,7 @@ one shape.
 - Agents find azcfg without a skill and call typed tools; the person, not the model, confirms protected writes.
 - One more client surface to keep in step with the CLI (tests: tool → record parity with `--json`).
 - The skill stays the guidance for agents that use the shell; it is a convention, this ADR is the enforcement.
+
+## Amendment 1 (2026-12-23): the plan file comes first
+`plan_edit` and `plan_promote` exist as `edit --plan` and `promote --plan` (ADR 0024). A later MCP server returns that file and hands it to the
+person; it does not need its own plan format. Still not scheduled (owner decision 34).

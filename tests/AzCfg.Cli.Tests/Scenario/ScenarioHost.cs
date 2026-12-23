@@ -4,6 +4,7 @@ using AzCfg.Core.Health;
 using AzCfg.Core.Layers;
 using AzCfg.Core.Map;
 using AzCfg.Core.Model;
+using AzCfg.Core.Plans;
 using AzCfg.Core.Remotes;
 using AzCfg.Core.Security;
 using AzCfg.Core.UseCases;
@@ -125,7 +126,9 @@ public sealed class ScenarioHost
             .AddSingleton<IProjectSettingsService, ProjectSettingsService>()
             .AddSingleton<IProjectService, ProjectService>()
             .AddSingleton<IAzureAccountProbe>(Account)
+            .AddSingleton<SecretFingerprints>()
             .AddSingleton<ISyncService, SyncService>()
+            .AddSingleton<IPlanFileService, PlanFileService>()
             .AddSingleton<IAccessErrorClassifier, AzureAccessErrorClassifier>()
             .AddSingleton<ITrackedSettingsReader>(new FixedTrackedSettingsReader())
             .AddSingleton<IProjectManifestStore>(Manifests)

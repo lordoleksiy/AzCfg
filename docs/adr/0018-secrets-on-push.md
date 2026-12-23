@@ -184,3 +184,8 @@ Replaces the last-but-one bullet of D1 ("a shared target is unchanged").
 ### Consequences
 - Renaming a secret key no longer creates a duplicate secret. Two unrelated secrets with the same value are linked by default; the plan shows it.
 - `--json` consumers see only new optional fields and one new warning kind (`secretShared`).
+
+## Amendment 3 (2026-12-23, 1.7.0): plan file
+- B5: `promote --changed --in` still reads its base when it runs, so a change made after the export is not seen. The CLI warns and points to
+  `promote --plan` + `push --in`, which are bound to the state the plan was made from (ADR 0024).
+- New warning `plainValueReplaced` for every change of a plain value into a Key Vault reference (ADR 0024 D9). Not blocking.

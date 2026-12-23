@@ -3,6 +3,7 @@ using AzCfg.Core.Environments;
 using AzCfg.Core.Health;
 using AzCfg.Core.Layers;
 using AzCfg.Core.Map;
+using AzCfg.Core.Plans;
 using AzCfg.Core.Remotes;
 using AzCfg.Core.Security;
 using AzCfg.Core.UseCases;
@@ -62,6 +63,7 @@ public static class DependencyInjection
         services.AddSingleton<SecretFingerprints>();
         services.AddSingleton<ISecretFingerprintCache>(sp => sp.GetRequiredService<SecretFingerprints>());
         services.AddSingleton<ISyncService, SyncService>();
+        services.AddSingleton<IPlanFileService, PlanFileService>();
         services.AddSingleton<IConfigComparisonService, ConfigComparisonService>();
         services.AddSingleton<IAzureAccountProbe, AzureAccountProbe>();
         services.AddSingleton<IAccessErrorClassifier, AzureAccessErrorClassifier>();

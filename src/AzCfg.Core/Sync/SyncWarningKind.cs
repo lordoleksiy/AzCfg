@@ -54,4 +54,10 @@ public enum SyncWarningKind
     /// (ADR 0018 amendment 2, B2). Not blocking; the message names the vault, the secret and those keys.
     /// </summary>
     SecretShared,
+
+    /// <summary>A plain value is replaced with a Key Vault reference, so it is no longer in the current configuration (ADR 0024 D9). Not blocking.</summary>
+    PlainValueReplaced,
+
+    /// <summary>The source of a plan file changed since the plan was made, or could not be read (ADR 0024 D5). Not blocking.</summary>
+    SourceChanged,
 }
