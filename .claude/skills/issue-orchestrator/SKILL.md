@@ -18,8 +18,14 @@ argument-hint: <issue number> [extra acceptance criteria]
   section numbers, exact signatures, files allowed/forbidden, verify commands, the report format. Do not paste
   conversation history or whole documents; reference `path:line` instead. No `fork` subagents (they inherit everything).
 - **Short reports:** ask for ≤ 15 lines: branch, commit hash, public API added, test counts, anything not done. No diffs.
-- Agents never push, open PRs or merge unless the run's protocol (e.g. `docs/development-plan.md`) says so and the
-  brief repeats it.
+- Agents never push, open PRs or merge: they commit on their own branch; the orchestrator merges those branches.
+
+## Merge rule (owner's decision, overrides any plan or protocol)
+- **One pull request into `master` per run** — contract, every agent's work, integration fixes, docs and the release
+  bump all go into one integration branch `feature/<id>-<slug>` from `origin/master`, then one PR into `master`.
+- The PR description is short: what the run delivers (3–6 bullets), test count, what is not verified. No per-agent log.
+- **Nobody merges into `master` except the owner.** The orchestrator opens the PR, waits for CI and asks; it never runs
+  `gh pr merge`, never pushes to `master`, never enables auto-merge. Merging a `<Version>` change publishes to NuGet.
 
 ## 1. Understand (no agents yet)
 - `gh issue view <N> --repo lordoleksiy/AzCfg` (always pass `--repo`; plain `gh issue view` may print nothing).
@@ -35,8 +41,8 @@ argument-hint: <issue number> [extra acceptance criteria]
 
 ## 3. Foundation yourself
 - Model/record changes every later step depends on (new properties, enums, warnings channel, port methods +
-  fakes) — TDD in `tests/AzCfg.Core.Tests`, keep the solution compiling, commit locally (no push) so worktree
-  agents branch from it.
+  fakes) — TDD in `tests/AzCfg.Core.Tests`, keep the solution compiling, commit on the integration branch and push it
+  (no PR yet) so worktree agents branch from it.
 - New list init-properties on result records default to `[]`; when empty, assign `Array.Empty<T>()` (a fresh
   empty `List` breaks record value equality in existing tests).
 - Writing files from Bash heredocs can fail on quotes; use PowerShell `[IO.File]::WriteAllText` or the Write
@@ -55,11 +61,11 @@ argument-hint: <issue number> [extra acceptance criteria]
 - CLI agents use `/add-cli-command`.
 
 ## 5. Merge and verify
-- `git merge --no-ff <agent-branch>` one by one; resolve `CliApp.cs`/stub conflicts by keeping both sides.
+- Into the integration branch (never `master`): `git merge --no-ff <agent-branch>` one by one; resolve `CliApp.cs`/stub conflicts by keeping both sides.
 - Full build + test after each merge; then the end-to-end scenario test (`/cli-scenario-test`) covering the
   user's workflow (init → pull → ignore → push modes) in every mode the issue touches.
 - `dotnet format AzCfg.slnx --verify-no-changes`; fix with `dotnet format AzCfg.slnx`.
 
 ## 6. Report
 - What works now (commands), decisions taken for open questions, what is not verified against real Azure.
-- Offer commit/PR; never push without the user's yes.
+- Open the single PR into `master` (see *Merge rule*), wait for CI, give the link and ask the owner to merge.
