@@ -14,7 +14,8 @@ namespace AzCfg.Core.Remotes;
 /// untouched on writes. The <c>keep</c> patterns reach the provider through the additive overloads of
 /// <see cref="IRemoteConfigProvider"/> (the forms without it use no patterns).
 /// Apply (rule 4): re-reads, checks every change's <see cref="Change.Before"/> still holds, then replaces the whole dictionary
-/// with the read ETag; if any key conflicts nothing is written and those keys are returned in <see cref="ApplyResult.Failed"/>.
+/// with the read ETag; if any key conflicts nothing is written and those keys are returned in <see cref="ApplyResult.Failed"/>;
+/// a stale ETag returns every planned key. Keys are reported as <c>A:B</c>, without a scope prefix.
 /// </summary>
 public sealed partial class AppServiceSettingsProvider(IAppSettingsStore store) : IRemoteConfigProvider
 {
@@ -103,7 +104,8 @@ public sealed partial class AppServiceSettingsProvider(IAppSettingsStore store) 
         }
 
         var result = await store.ReplaceAsync(location.Address, location.Slot, settings, snapshot.ETag, ct);
-        return result.Failed.Count > 0 ? new ApplyResult(0, result.Failed) : new ApplyResult(changes.Count, []);
+        // The store reports every raw name of the app; only the planned keys are the caller's business.
+        return result.Failed.Count > 0 ? new ApplyResult(0, [.. changes.Select(c => (c.After ?? c.Before)!.Key)]) : new ApplyResult(changes.Count, []);
     }
 
     private bool IsHidden(string rawName, string key, IReadOnlyList<string>? keep) =>

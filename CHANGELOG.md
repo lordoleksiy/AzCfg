@@ -6,6 +6,12 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+### Fixed
+- UI Sync: after a partial apply (412) the failed key stays in the basket, marked as failed. It used to leave the basket like an applied key. A
+  conflict in App Settings, where nothing is written, now keeps every key in the basket.
+- App Settings that changed during an apply: the error, and `failed` in `push --json`, name only the planned keys (`A:B`), not every setting of
+  the app.
+
 ## [1.7.0]
 
 ### Added

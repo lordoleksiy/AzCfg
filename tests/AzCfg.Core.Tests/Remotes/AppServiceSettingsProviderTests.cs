@@ -136,13 +136,13 @@ public sealed class AppServiceSettingsProviderTests
     [Fact]
     public async Task Apply_UsesTheEtagOfTheRead_StaleEtagFails()
     {
-        var (_, store) = Create(("A", "1"));
+        var (_, store) = Create(("Db__Host", "1"), ("Other", "x"));
         var provider = new AppServiceSettingsProvider(new RacingStore(store, Id));
 
-        var result = await provider.ApplyAsync(Location, "api", [new(ChangeKind.Update, Plain("A", "1"), Plain("A", "2"))], Ct);
+        var result = await provider.ApplyAsync(Location, "api", [new(ChangeKind.Update, Plain("Db:Host", "1"), Plain("Db:Host", "2"))], Ct);
 
-        Assert.NotEmpty(result.Failed);
-        Assert.Equal("1", store.Get(Id)["A"]);
+        Assert.Equal(["Db:Host"], result.Failed);
+        Assert.Equal("1", store.Get(Id)["Db__Host"]);
     }
 
     private sealed class RacingStore(FakeAppSettingsStore inner, string id) : AzCfg.Core.Abstractions.IAppSettingsStore

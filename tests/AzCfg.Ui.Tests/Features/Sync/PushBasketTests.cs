@@ -1,3 +1,5 @@
+using AzCfg.Core.Model;
+using AzCfg.Core.Remotes;
 using AzCfg.Core.Sync;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Shared;
@@ -72,7 +74,7 @@ public sealed class PushBasketTests : SyncContext
     public void Apply_AppliedKeysLeave_FailedKeyStaysMarked()
     {
         FourChanges();
-        Workflow.ApplyResult = new ApplyResult(2, ["B"]);
+        Workflow.ApplyResult = new ApplyResult(2, ["orders:B"]);
         var session = Seed(Binding());
         session.AddToBasket("dev", SyncLane.Push, ["A", "B", "C"]);
         var providers = Providers;
@@ -83,6 +85,43 @@ public sealed class PushBasketTests : SyncContext
 
         cut.WaitForAssertion(() => Assert.Equal(["B"], session.BasketFor("dev", SyncLane.Push).Keys));
         Assert.Equal(["B"], session.BasketFor("dev", SyncLane.Push).Failed);
+    }
+
+    [Fact]
+    public void Apply_FailedGlobalKey_StaysMarkedByItsPath()
+    {
+        Workflow.PushPlan = (b, e) => Plan(b, e, [Add("Payments:Timeout", "1", ConfigScope.Global), Add("Payments:Url", "2")]);
+        Workflow.ApplyResult = new ApplyResult(1, ["global:Payments:Timeout"]);
+        var session = Seed(Binding());
+        session.AddToBasket("dev", SyncLane.Push, ["Payments:Timeout", "Payments:Url"]);
+        var providers = Providers;
+        var cut = RenderSync(session);
+
+        Apply(cut).Click();
+        providers.WaitForAssertion(() => providers.Find("input[type=checkbox]").Change(true));
+        Click(providers, "Apply");
+
+        cut.WaitForAssertion(() => Assert.Equal(["Payments:Timeout"], session.BasketFor("dev", SyncLane.Push).Keys));
+        Assert.Equal(["Payments:Timeout"], session.BasketFor("dev", SyncLane.Push).Failed);
+    }
+
+    /// <summary>App Settings are replaced as a whole: one conflict means nothing was written, and the keys are reported without a scope.</summary>
+    [Fact]
+    public void Apply_AppServiceConflict_NothingLeaves_FailedKeyIsMarked()
+    {
+        var remote = new BoundRemote("func", RemoteResolver.ParseLocation("/subscriptions/s/resourceGroups/rg/providers/Microsoft.Web/sites/app"));
+        Workflow.PushPlan = (b, e) => Plan(b, e with { Remote = remote }, [Add("A", "1"), Add("B", "2")]);
+        Workflow.ApplyResult = new ApplyResult(0, ["B"]);
+        var session = Seed(Binding());
+        session.AddToBasket("dev", SyncLane.Push, ["A", "B"]);
+        var providers = Providers;
+        var cut = RenderSync(session);
+
+        Apply(cut).Click();
+        Click(providers, "Apply");
+
+        cut.WaitForAssertion(() => Assert.Equal(["B"], session.BasketFor("dev", SyncLane.Push).Failed));
+        Assert.Equal(["A", "B"], session.BasketFor("dev", SyncLane.Push).Keys.Order());
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using AzCfg.Core.Mapping;
 using AzCfg.Core.Model;
 using AzCfg.Core.Sync;
 using AzCfg.Ui.Application.Operations;
@@ -484,7 +485,7 @@ public sealed partial class PushView : IDisposable
         Session.Invalidate(InvalidationCause.RemoteWrite);
         if (result is OperationResult<ApplyResult>.Success { Value: var applied })
         {
-            Session.CompleteBasket(Environment.Name, Lane, selection.Changes.Select(c => c.Key).Except(applied.Failed, StringComparer.Ordinal), applied.Failed);
+            CompleteBasket(selection, applied);
         }
 
         switch (result)
@@ -508,6 +509,22 @@ public sealed partial class PushView : IDisposable
                 _applyError = f.Message;
                 break;
         }
+    }
+
+    /// <summary>
+    /// The basket holds key paths, <see cref="ApplyResult.Failed"/> the names of the target: scoped store keys of App Configuration,
+    /// plain paths of App Settings. App Settings are written as a whole, so one failed key there means that no key was applied.
+    /// </summary>
+    private void CompleteBasket(PushPreview selection, ApplyResult result)
+    {
+        var isRemote = selection.Plan.Environment.Remote is not null;
+        var reported = result.Failed.ToHashSet(StringComparer.Ordinal);
+        var failed = selection.Changes
+            .Where(c => reported.Contains(isRemote ? c.Key : KeyMapper.ToStoreKey(c.Scope, selection.Plan.Binding.Service, c.Key)))
+            .Select(c => c.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        var applied = isRemote && reported.Count > 0 ? [] : selection.Changes.Select(c => c.Key).Where(k => !failed.Contains(k));
+        Session.CompleteBasket(Environment.Name, Lane, applied, failed);
     }
 
     /// <summary>

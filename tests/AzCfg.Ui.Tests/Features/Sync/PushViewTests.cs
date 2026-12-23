@@ -175,12 +175,12 @@ public sealed class PushViewTests : SyncContext
     [Fact]
     public void Apply_FailedKey_ShowsRefreshPlan()
     {
-        Workflow.ApplyResult = new ApplyResult(1, ["A"]);
+        Workflow.ApplyResult = new ApplyResult(1, ["orders:A"]);
         var providers = Providers;
         var cut = RenderSync(Seed(Binding()));
         Apply(cut).Click();
         Click(providers, "Apply");
-        cut.WaitForAssertion(() => Assert.Contains("1 change failed: A changed in Azure (412)", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("1 change failed: orders:A changed in Azure (412)", cut.Markup));
         Click(cut, "Refresh plan");
         cut.WaitForAssertion(() => Assert.DoesNotContain("Refresh plan", cut.Markup));
         Assert.Equal(2, Workflow.PushPreviews.Count);
