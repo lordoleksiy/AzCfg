@@ -411,16 +411,22 @@ azcfg config list | get <key> | set <key> <value>   mode, defaultLabel, gitignor
 azcfg status [--check]                       активне середовище, ⇡/⇣/конфлікти; --check — здоров'я (0.5.0)  [ADR 0013]
 azcfg diff [<a>] [<b>] [--missing --all]     local ↔ env, env ↔ env, ключі, відсутні в частині середовищ  [ADR 0013]
 azcfg diff --services [<a,b>] [--same]       карта: усі сервіси × усі середовища, без прив'язки проєкту (1.6.0)  [ADR 0023]
+azcfg diff <a> <b> --secret-values           порівняння значень секретів: читає їх, лише на запит  [ADR 0024]
 azcfg pull [--force] [--service <name>] [--key <p>]   App Config + KV → локальні файли (--key — лише вибрані)
 azcfg use <env> [--force] [--service <name>] pull + зробити середовище активним
 azcfg ignore add|remove <pattern> | list     локальний ігнор ключів
 azcfg plan [--delete] / push [--delete]      локальні файли → App Config (за замовчуванням upsert);
            [--key <p>] [--force]          --key — лише вибрані; push --key K --force — конфлікт на користь local
+azcfg plan --in <FILE> [--key <p>] [--plain <KEY>]  перевірка файлу плану, нічого не пише; exit 1, поки не всі рядки ready/noChange  [ADR 0024]
+azcfg push --in <FILE> [--key <p>] [--plain <KEY>]  застосування файлу плану: перевірка заново, запис лише коли всі рядки готові  [ADR 0024]
 azcfg edit [--set K=V] [--unset K]           JSON у $EDITOR (або патч без редактора) → plan → підтвердження → push
+azcfg edit --set/--unset/--secret --plan [FILE]  той самий план для правки, без запису  [ADR 0024]
 azcfg promote <from> <to> [--in <file>]      нові ключі <from> → <to> через редактор;
            [--changed] [--with-global]       також змінені ключі / global-ключі джерела
+azcfg promote <from> <to> --plan [FILE]      план переносу у файл (1.7.0), без запису  [ADR 0024]
 (без adopt/standardize/validate: azcfg.json — через майстер і project.shared, перевірки — status --check)
 azcfg ui                                     локальний веб-UI (0.6.0, ADR 0016); --install-shortcut | --remove-shortcut (1.6.0)
+azcfg ui --review <FILE>                     вкладка Review plan для файлу плану  [ADR 0024]
 Глобальні: --env, --json, --yes, --project <path>
 ```
 Бюджет команд (ADR 0013): нові команди — лише `status`, `diff` і `ui`; решта — прапорці й ключі `config`.
@@ -453,3 +459,20 @@ re-plans in Core and intersects the plan with the basket. Other features add key
 (`BindingLookup.ListAsync`, `IConfigLayersService`) and, on request, vault secret names. `EnvironmentMapBuilder` is the pure projection: services are
 key prefixes, a cell relates to the first readable environment that has the key, references compare by secret name. It is a display, not a
 sync engine: nothing is written and `ISecretStore.GetAsync` is never called. Clients: the UI home tab and `azcfg diff --services`.
+
+## Plan file (ADR 0024, 1.7.0)
+`Core/Plans`: `PlanFile` (versioned, `PlanFile.Version = 1`) with `PlanFileRow`, `PlanFileSide` and `PlanExpected` is the contract
+between CLI, UI and agents, read and written only by `PlanFileSerializer` (strict: an unknown or duplicate property is a
+`PlanFileException`). It is never a serialized `SyncPlan`.
+`IPlanFileService` makes a file (`CreateTransferAsync`, `CreateEditAsync`), checks it (`CheckAsync` returns `PlanCheck` and writes
+nothing) and applies it (`ApplyAsync`). `PlanInput` (a typed value or a secret link) lives in memory only.
+The file is input, not authority: status, secret action and warnings are computed on every read; `sensitive` can only be raised;
+no secret value is ever in the file. A check runs before any write; an apply refuses the whole file when a selected row is neither
+`ready` nor `noChange`.
+Plans never read a secret value; `PlanTarget` lists vault names (`ListNamesAsync`) only. Helpers shared with `SyncService` live in
+Core/Sync: `TransferSelection`, `SecretVaults`, `SecretActions`, `ApplySteps`.
+`CompareOptions.SecretValues` is the only comparison that reads secret values (`SecretValueComparison`: `Same`, `Different`,
+`Unreadable`). `SameSecret` (`ConfigComparisonItem`, `MapCell`) is a name-level hint that reads nothing.
+Known limit: the write is not a transaction. A key changed between check and write fails alone (412); the other rows stay applied.
+Clients: CLI `promote`/`edit --plan`, `plan --in`, `push --in`, `diff --secret-values`; UI Review plan tab (`ui --review`) and
+Compare *Prepare transfer*.

@@ -251,6 +251,15 @@ The home tab when environments are set up. Columns `local` + every environment, 
 of services, combinable filters (Differences, Missing, Secrets, text), a cell inspector and the *Unreferenced secrets* view, loaded on demand.
 Secrets show their name and "same reference", never a value or "unused". Read-only: *Open project* leads to where a change is made.
 
+### 2.5b Review plan (1.7.0, ADR 0024)
+Tab `TabKind.PlanReview`, opened by `azcfg ui --review FILE` (also in a running host) or by Compare *Prepare transfer*. Groups in
+order: *Needs input*, *Blocked*, *Ready*, *No change*, *Applied* (rows this tab wrote). Only ready rows are selectable; a blocked
+row says why. A needs-input row takes a typed value (*Use value*, masked for a sensitive key), an existing secret (*Link an
+existing secret*) or, when sensitive by name alone, *Keep as plain value*. A stale row shows the current value and *Plan again*,
+which takes what the person saw as the basis. *Review and apply* opens the existing Apply review; a selected row that is no longer
+ready writes nothing (`PlanApplyKind.NothingWritten`). Typed values are in memory only. A transfer (`PlanOrigin.Transfer`)
+preselects missing keys and not changed ones.
+
 ### 2.6 Compare mode
 - **Toolbar:** Left [Local │ dev │ stage │ prod ▾] ⇄ Right [… ▾], swap; default Local ⇄ selected env when it is
   active, else active env ⇄ selected env; "Differences only" (on); search; Tree │ JSON diff.
@@ -272,6 +281,12 @@ Secrets show their name and "same reference", never a value or "unused". Read-on
 - **Remotes (1.0.0):** side pickers also list `env@remote` for every remote bound for that env (name = `DisplayName`);
   "Copy to ‹right›" is disabled when the right side is an app. Preset `CompareLeft/Right` (from Migrate or Problems) win
   over the defaults. Browse on an app is remote-only and read-only (no edit, draft or JSON edit).
+- **Prepare transfer (1.7.0):** between two environments (not Local, not an app; `ComparePair.Refusal`) makes the transfer plan in
+  memory and opens the Review plan tab (2.5b): missing keys preselected, changed keys not.
+- **Compare secret values (1.7.0):** explicit, asks first; reads the secrets of both environments and shows per secret `same
+  value`, `different value` or `unreadable` (`SecretValueComparison`). No value, length or fingerprint is shown or kept
+  (`ComparisonView.SecretValuesCompared`).
+- **Same secret (1.7.0):** a hint on rows whose two sides reference the same secret in the same vault (`SameSecret`); no read.
 
 ### 2.7 Sync mode
 - **Sub-views:** Push (Local → ‹active›) · Pull (‹active› → Local) · Pending edits (→ ‹selected›, only when a draft
