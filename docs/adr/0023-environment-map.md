@@ -81,3 +81,7 @@ bound project, and takes no sides, `--missing` or `--remote`.
 - A large store is read whole for one view; it is one paged query per label, not one per service.
 - In label mode, labels outside the profile are not read, so a secret referenced only there is listed as unreferenced.
 - `local` on the map is what the files say in `Development`, not what a running application resolves.
+
+## Amendment 1 (2026-12-23, 1.7.0): the same secret in several environments
+- D3: `MapCell.SameSecret` marks environment cells of a row that reference the same secret in the same vault (ADR 0024 D8). `Relation` is unchanged.
+- D5 stays: the map never reads a secret. Comparing secret values is an explicit action of `diff A B --secret-values` and Compare.

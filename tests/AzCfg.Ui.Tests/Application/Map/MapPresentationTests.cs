@@ -46,6 +46,19 @@ public sealed class MapPresentationTests
     }
 
     [Fact]
+    public void Present_SecretOfTheSameVault_CarriesTheHint_WithoutBeingDifferent()
+    {
+        var same = MapPresentation(MapFixtures.Secret("orders--Db--Password") with { SameSecret = true });
+        var other = MapPresentation(MapFixtures.Secret("orders--Db--Password"));
+
+        Assert.True(same.SameSecret);
+        Assert.False(same.Different);
+        Assert.False(other.SameSecret);
+
+        static MapCellView MapPresentation(MapCell cell) => MapCellPresenter.Present("Db:Password", cell, Dev, Orders);
+    }
+
+    [Fact]
     public void Present_LocalSecret_IsMasked()
     {
         var view = MapCellPresenter.Present("Db:Host", new MapCell(MapRelation.NotCompared) { IsSecret = true }, Local, Orders);

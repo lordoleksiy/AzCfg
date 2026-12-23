@@ -100,7 +100,8 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
   0020 key-centric model as a projection, project file set, same-layer local duplicates,
   0021 File lens (read-only masked real file text) and Sync basket,
   0022 MCP server for AI agents with human confirmation — **proposed**, not scheduled; agent guidance ships as `skills/azcfg/SKILL.md`,
-  0023 environment map: all services × environments, read-only, no secret values, unreferenced secrets, `diff --services`, launch shortcut)
+  0023 environment map: all services × environments, read-only, no secret values, unreferenced secrets, `diff --services`, launch shortcut,
+  0024 plan file: agent prepares, person completes; stale check before any write, `--plan` / `--in` / `ui --review`, secret value comparison)
 
 ## Skills
 - `/feature` — one task → branch from `origin/master` → tests → code → PR into `master`

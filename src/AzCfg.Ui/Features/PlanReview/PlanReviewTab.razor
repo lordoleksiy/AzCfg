@@ -1,0 +1,153 @@
+@implements IDisposable
+
+<div class="az-plan">
+    @if (State is null)
+    {
+        <EmptyState Text="This plan is no longer open. Open the plan file again." />
+    }
+    else if (State.Error is { } error)
+    {
+        <header class="az-plan-head">
+            <h2>Review plan</h2>
+            @if (State.FileName is not null)
+            {
+                <span class="az-plan-file az-mono">@State.FileName</span>
+            }
+        </header>
+        <FluentMessageBar Intent="MessageBarIntent.Error" Layout="MessageBarLayout.SingleLine" AllowDismiss="false" role="alert">@error</FluentMessageBar>
+    }
+    else
+    {
+        <header class="az-plan-head">
+            <h2>@(State.Origin == PlanOrigin.Transfer ? State.Title : "Review plan")</h2>
+            <dl class="az-plan-facts">
+                <div><dt>Service</dt><dd class="az-mono">@State.File?.Service</dd></div>
+                <div><dt>Change</dt><dd class="az-mono">@Direction</dd></div>
+                <div><dt>Plan made</dt><dd>@Age</dd></div>
+                @if (State.FileName is not null)
+                {
+                    <div><dt>File</dt><dd class="az-mono">@State.FileName</dd></div>
+                }
+            </dl>
+        </header>
+        @if (State.CheckError is { } checkError)
+        {
+            <ErrorBar Message="@checkError" OnRetry="CheckAsync" />
+        }
+        @if (State.ApplyMessage is { } message)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Info" Layout="MessageBarLayout.SingleLine" AllowDismiss="false" role="status">@message</FluentMessageBar>
+        }
+        @if (State.Check is null && State.CheckError is null)
+        {
+            <div class="az-plan-loading" role="status"><FluentSpinner Size="SpinnerSize.Tiny" /><span>Checking the plan against Azure…</span></div>
+        }
+        else if (State.Check is not null)
+        {
+            <div class="az-plan-toolbar" role="toolbar" aria-label="Plan">
+                <label class="az-plan-all">
+                    <input type="checkbox" checked="@AllSelected" disabled="@(Busy || ReadyCount == 0)" @onchange="ToggleAll" />
+                    Select all ready rows
+                </label>
+                <span class="az-plan-summary" role="status">@Summary</span>
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@Busy" OnClick="CheckAsync">Check again</FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Disabled="@(Busy || State.Selected.Count == 0)" OnClick="ReviewAndApplyAsync">Review and apply (@State.Selected.Count)</FluentButton>
+            </div>
+            @if (Rows.Any(r => r.NeedsVault))
+            {
+                <VaultPicker Environment="@State.Check.Plan.Environment.Name" Disabled="@Busy" OnChosen="SetVaultAsync" />
+            }
+            @foreach (var group in Groups)
+            {
+                <section class="az-plan-group" aria-label="@group.Title">
+                    <h3>@group.Title <span class="az-plan-count">(@group.Rows.Count)</span></h3>
+                    <table class="az-plan-table">
+                        <colgroup><col class="az-plan-col-select" /><col class="az-plan-col-key" /><col class="az-plan-col-short" /><col class="az-plan-col-short" /><col /><col class="az-plan-col-status" /></colgroup>
+                        <thead>
+                            <tr><th><span class="az-visually-hidden">Select</span></th><th>Key</th><th>Scope</th><th>Operation</th><th>Change</th><th>Status</th></tr>
+                        </thead>
+                        @foreach (var row in group.Rows)
+                        {
+                            <tbody data-key="@row.Key" data-scope="@row.ScopeText">
+                                <tr>
+                                    <td>
+                                        <input type="checkbox" checked="@State.Selected.Contains(row.Id)" disabled="@(Busy || !row.Selectable)"
+                                               aria-label="@($"Select {row.Key}")" title="@(row.Selectable ? null : row.Message ?? PlanReviewText.Status(row.Status))"
+                                               @onchange="e => Select(row, e)" />
+                                    </td>
+                                    <td class="az-mono az-plan-key">@row.Key</td>
+                                    <td>@row.ScopeText</td>
+                                    <td>@row.OperationText</td>
+                                    <td class="az-plan-change">@Change(row)</td>
+                                    <td>@StatusCell(row)</td>
+                                </tr>
+                                @if (row.NeedsInput || State.Inputs.ContainsKey(row.Id))
+                                {
+                                    <tr class="az-plan-detail"><td></td><td colspan="5">@Input(row)</td></tr>
+                                }
+                            </tbody>
+                        }
+                    </table>
+                </section>
+            }
+        }
+    }
+</div>
+
+@code {
+    private RenderFragment Change(PlanReviewRow row) =>
+        @<text>
+            @if (row.SecretLine is { } secret)
+            {
+                <span class="az-plan-secret"><FluentIcon Value="@(new Icons.Regular.Size16.Key())" Title="Secret" /> @secret</span>
+            }
+            else
+            {
+                <span class="az-mono az-plan-before" title="@(row.IsStale ? "In Azure now" : "In Azure")">@row.CurrentText</span>
+                @if (row.NewText is not null)
+                {
+                    <span> → </span>
+                    <span class="az-mono">@row.NewText</span>
+                }
+            }
+            @if (row.IsStale)
+            {
+                <span class="az-plan-sub">The value above is what Azure holds now, not what the plan expected.</span>
+            }
+        </text>;
+
+    private RenderFragment StatusCell(PlanReviewRow row) =>
+        @<text>
+            @if (!row.Applied)
+            {
+                <span class="az-plan-status" data-status="@row.Status">@PlanReviewText.Status(row.Status)</span>
+            }
+            @if (row.Message is { Length: > 0 } message && !row.NeedsInput)
+            {
+                <span class="az-plan-sub">@message</span>
+            }
+            @if (State?.Outcomes.TryGetValue(row.Id, out var outcome) == true)
+            {
+                <span class="az-plan-outcome" data-outcome="@outcome">@PlanReviewText.Outcome(outcome)</span>
+            }
+            @if (row.IsStale)
+            {
+                <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" Disabled="@Busy" Title="Expect what Azure holds now and review this row again"
+                              OnClick="() => PlanAgainAsync(row)">Plan again</FluentButton>
+            }
+        </text>;
+
+    private RenderFragment Input(PlanReviewRow row) =>
+        @<text>
+            @if (State?.Inputs.TryGetValue(row.Id, out var given) == true)
+            {
+                <span class="az-plan-given">@GivenText(given)</span>
+                <FluentButton Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" Disabled="@Busy" OnClick="() => ClearInputAsync(row)"
+                              aria-label="@($"Remove the input of {row.Key}")">Remove input</FluentButton>
+            }
+            else
+            {
+                <PlanRowInput Row="row" Binding="State?.Binding" Env="Target" Disabled="@Busy" OnInput="input => GiveInputAsync(row, input)" />
+            }
+        </text>;
+}

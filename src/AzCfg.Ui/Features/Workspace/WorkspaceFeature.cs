@@ -1,4 +1,5 @@
 using AzCfg.Ui.Application.Launch;
+using AzCfg.Ui.Application.PlanReview;
 using AzCfg.Ui.Application.Workspace;
 using AzCfg.Ui.Shared;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,7 @@ public static class WorkspaceFeature
     {
         services.TryAddSingleton<LaunchRequests>();
         services.TryAddSingleton<ProjectAutoOpen>();
+        services.TryAddScoped<IPlanReviewOpener, NoOpPlanReviewOpener>();
         return services
             .AddScoped<WorkspaceActions>()
             .AddScoped<IBindingFlow, BindingFlow>()

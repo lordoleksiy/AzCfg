@@ -18,16 +18,15 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S13 | 1.5.0 | Transfer between environments, explicit secret actions (former S10) | done (release PR, see git) |
 | S14 | 1.6.0 | Environment map of all services, read-only; unreferenced secrets; launch shortcut | done (release PR, see git) |
 | — | 1.6.1 | Two UI defects, Promote / Transfer entry point | done (release PR, see git) |
-| S15 | 1.7.0 | Plan file: made by an agent, reviewed and completed by a person, checked for staleness, applied from the UI or the CLI | not started |
-| — | 1.7.x | Check on real Azure (continues the checkpoint of the map); fixes only | after S15 |
+| S15 | 1.7.0 | Plan file: made by an agent, reviewed and completed by a person, checked for staleness, applied from the UI or the CLI (ADR 0024) | done (release PR, see git) |
+| — | 1.7.x | Check on real Azure (continues the checkpoint of the map); fixes only | next |
 | S16 | 1.8.0 | Simplify the UI from real use | scope decided after 1.7.x |
 
-**Next action:** S15. **Order:** S15 → 1.7.x → S16. The owner keeps using the map meanwhile. Inside a session the agents run in
+**Next action:** 1.7.x. **Order:** 1.7.x → S16. The owner keeps using the map meanwhile. Inside a session the agents run in
 parallel on disjoint files. The known gaps after 1.4.0 are fixed only when the owner asks or a session touches that code anyway.
 (When S16 is done, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
 
-**Estimate** in agent tasks of about 40 minutes (one task is one PR with tests): S15 ≈ 7–9.
-A rough guess, not measured. S16 is estimated when its scope is known.
+**Estimate:** S16 is estimated when its scope is known.
 
 **Not committed** (contracts and drafts in `docs/backlog.md`): editing on the map, per-user service settings, copying a secret value
 between vaults, MCP server, JSON keys, deletion journal. Each needs the owner's decision.
@@ -39,7 +38,7 @@ key model; a file watcher; multi-root workspaces; convention profiles; scanning 
 layout / team environments stay in `docs/backlog.md`. CLI contracts change only additively, except where S12 closes a data
 loss (listed there).
 
-**Owner decisions 1–35** are binding and live in `docs/owner-decisions.md`. S15 is built on 21–24 and 28–35.
+**Owner decisions 1–35** are binding and live in `docs/owner-decisions.md`. S15 was built on 21–24 and 28–35.
 
 ## How to run a session (every session)
 One session = one orchestrator run = one release. Use `/issue-orchestrator` with the session section below as the issue.
@@ -79,124 +78,9 @@ Shipped behaviour that differs from the contract or was left out; not scheduled 
 ---
 
 ## Owner experiment (no code) — release check by an agent
-Before S15 if possible, else in 1.7.x, in a real task: an agent with only the shipped skill reads the PR's code and answers "are all configuration
+In 1.7.x, in a real task: an agent with only the shipped skill reads the PR's code and answers "are all configuration
 keys this change needs present in stage?", across every service the change touches. Record what was missing. If the CLI is enough,
 the MCP server stays in the backlog; the remaining reason for it is a confirmation the agent cannot forge (ADR 0022).
-
----
-
-## S15. The agent prepares, the person completes (1.7.0)
-Decisions 28–32. The agent analyses the configuration and writes a plan; the person reviews the diff, fills in what only they know and confirms;
-azcfg checks the plan again, applies it and shows the result.
-
-### Read first
-ADR 0007, 0011, 0013, 0018 (B1–B5), 0022, 0023; `SyncPlan`, `Change`, `PushSource`, `PlanSelection`, `ApplyGuard`,
-`SyncService.PlanPushAsync` / `ApplyAsync`, `AppConfigStore.ApplyAsync`, `SecretFingerprints`, `RunningHost`; `skills/azcfg/SKILL.md`.
-
-### What is wrong today
-- **A plan can be stale and nobody notices.** ETags protect only the moment between planning and writing inside one command.
-  `promote --changed --in` exports its base when it runs (ADR 0018 B5): a key planned at 12:00, changed by someone at 12:10 and
-  applied at 12:15 is overwritten silently.
-- **A refused write can still change Key Vault.** `ApplyAsync` writes the secrets first and App Configuration after, so a stale
-  ETag is found when the new secret version already exists.
-- **A new version of a secret does not change the ETag** of the setting that references it (versionless URI), so an ETag alone does not
-  prove that a secret is unchanged.
-- **One unknown value fails the whole plan:** `{"@kv": name, "value": null}` throws at the first such key.
-- `promote` and `edit` have no dry run. `plan --json` cannot be applied later: it masks values and holds local paths.
-- Secrets are compared by name only, so an equal value in dev and stage, or stage pointing at the vault of dev, is not visible.
-
-### Step 0 — contract (orchestrator): ADR 0024 "Plan file", amendments to ADR 0018 (B5), 0022 and 0023 (D3, D5)
-**The file.** A versioned contract between CLI, UI, agents and later MCP; its own record in Core, not a serialized `SyncPlan`. Illustration, the
-ADR fixes the names:
-
-```json
-{
-  "version": 1,
-  "createdAt": "2026-12-23T12:00:00Z",
-  "service": "orders",
-  "source": { "environment": "dev", "store": "https://appcs-shop-dev.azconfig.io" },
-  "target": { "environment": "stage", "store": "https://appcs-shop-stage.azconfig.io", "label": null },
-  "changes": [
-    { "key": "Features:Experiments:Enabled", "scope": "service", "operation": "set", "value": "true",
-      "expected": { "exists": false }, "status": "ready" },
-    { "key": "Auth:Jwt:SigningKey", "scope": "service", "operation": "set", "sensitive": true, "value": null,
-      "secretName": "orders--Auth--Jwt--SigningKey",
-      "expected": { "exists": true, "etag": "…", "secretUpdatedOn": "2026-11-02T08:14:00Z" }, "status": "requiresInput" }
-  ]
-}
-```
-
-- `operation`: `set`, `delete`, `reference` (link to an existing secret, no Key Vault write). `status`: `ready`, `requiresInput`, `blocked`
-  (with a `reason`: `stale`, `secretNotFound`, …), `noChange`. Enum values are camelCase, like every `--json` output.
-- One file = one service and one target. A row is identified by scope **and** key (`PlanSelection` uses the key only today).
-- `source` is absent for a plan made by `edit`. A transfer never contains a `delete`.
-- **The file is input, not authority.** azcfg computes `status`, the secret action and the warnings again every time it reads the file.
-  `sensitive` can only be raised: `false` on a secret-like key or on a Key Vault reference is ignored. Confirmations (`prod`, `global`, existing
-  secrets) are never stored in the file.
-- **No secret value in the file, ever:** a sensitive row has `value: null`, also when the source holds the secret as a plain value; a file with a
-  value in a sensitive row is refused. A plain value can still be private, so docs say: do not commit plan files.
-- An unknown `version` or an unknown field is an error (as `azcfg.json`). A change of meaning raises `version`. A JSON regression test guards it.
-- The store and label of the target must match the person's profile; the same environment name on another store is refused.
-
-**Stale plan detection.** `expected` is the state of the target when the plan was made.
-- Before **any** write azcfg reads the target again and compares every selected row: existence, ETag, and for a secret also `UpdatedOn`. A difference
-  makes the row `blocked` / `stale`. Nothing is merged or retried silently, and there is no flag to ignore it.
-- App Configuration writes use the ETag from the file (`If-Match`; `If-None-Match` for a new key), so a change after the check is a 412, not an
-  overwrite.
-- If the target already holds the wanted plain value or reference, the row is `noChange`. Applying the same file twice is safe.
-- A source that changed since is a warning, not a blocker: the row carries the value the person reviews.
-- Known limits, written in the ADR. The write itself is not a transaction: a key changed *between* the check and the write fails alone (412) and is
-  reported, the other rows stay applied, and a secret written just before may keep its new version. Key Vault has no conditional write, so the
-  same small window stays for secrets. Without permission to list secrets their state is unknown and the existing `--overwrite-secrets`
-  confirmation applies.
-- In the UI a stale row shows the current value and *Plan again* for that row, which the person reviews anew.
-
-**CLI (flags, no new command).** The CLI does the whole workflow without the UI:
-
-| Step | Command |
-| --- | --- |
-| Make | `promote dev stage [--changed] [--with-global] [--key …] --plan [FILE]`, `edit --set/--unset/--secret … --plan [FILE]` |
-| Check | `plan --in FILE [--json]`: status per row against Azure now, writes nothing; exit 1 unless every row is `ready` or `noChange` |
-| Review and apply (person) | `ui --review FILE` |
-| Apply (person or automation) | `push --in FILE [--key …]` |
-
-- `push --in` checks all or nothing: one selected row that is not `ready` or `noChange` refuses the whole apply before any write, exit 1. `--key`
-  narrows the selection. Interactively it asks for missing secret values with a hidden prompt; with `--json` or `--yes` it refuses, so
-  automation uses `reference` rows.
-- After the apply an agent learns the result with `plan --in FILE --json`: applied plain values and references are `noChange`. How an applied new
-  secret value is reported, which cannot be compared without reading it, is decided in the ADR.
-- `promote --in` (edited JSON) keeps working; with `--changed` or `--with-global` it warns that its base is read now and points to `--plan`.
-
-**Review screen.** `ui --review FILE` opens the existing Apply review on the file (also in an already running host). Rows that need input come
-first; the person types a value or links an existing secret; rows that are not ready cannot be selected and say why. Typed values stay
-in memory and are never written back to the file.
-
-**Changed keys are not preselected** in a transfer in the UI: values differ between environments on purpose. Missing keys are.
-
-**Comparing secret values.** `diff dev stage --secret-values`, and *Compare secret values* in Compare:
-- Only on an explicit request: it reads the secrets, needs that permission in both vaults and appears in the Key Vault logs. Building the map still
-  never reads a secret.
-- The answer per key is *same value*, *different value* or *could not read*, by fingerprint (`SecretFingerprints`). Never a value, length or fingerprint.
-- "Same" is a hint, not a problem: some secrets are shared on purpose.
-- Two environments that reference the same secret in the **same vault** are always marked; that needs no secret read.
-
-**Replacing a plain value with a reference** warns that the plain value is no longer in the current configuration.
-
-### Agents
-| Agent | Area | Work |
-| --- | --- | --- |
-| S15a | Core + Infrastructure | Plan file record, reader and writer; `expected` and the stale check before any write; statuses; secret value comparison; same-vault mark |
-| S15b | CLI + skill | `--plan`, `--in`, `--secret-values`, `ui --review`, hidden prompt; skill recipe "prepare a plan, hand it to the person"; README |
-| S15c | UI | Review from a file with values to fill in, stale rows, transfer defaults, *Compare secret values* |
-
-### Done when
-- Scenario test of the 12:00 / 12:10 / 12:15 case, for a changed plain key, a new key that appeared meanwhile and a new secret version: refused, and
-  **nothing** was written to App Configuration or Key Vault.
-- A plan with two unknown secrets and three ready keys lists all five; `push --in` refuses it, `push --in --key` applies the ready ones; the UI
-  completes the rest. Applying the file again changes nothing.
-- The whole workflow passes in the CLI alone.
-- Tampering tests: `status: "ready"`, `sensitive: false`, a secret value in the file, another store, an unknown version.
-- Canary test: no secret value in the plan file, output, logs or state. Demo screens; release PR 1.7.0.
 
 ---
 
@@ -208,7 +92,10 @@ continues here.
 - Not verified on real Azure since S12: an agent with only the installed skill ("which keys are missing in stage?", two services);
   pushes to disabled and shared secrets; `promote --changed --with-global`; the map on a real store, its time and its behaviour without access to
   `prod`.
-- New in 1.7.0: a real concurrent change, the Key Vault limits above, comparing secret values without the permission in one vault.
+- New in 1.7.0: a real concurrent change, the Key Vault limits of ADR 0024 D4 (`updatedOn` has a resolution of one second), the hidden prompt
+  of `push --in` in a real terminal, comparing secret values without the permission in one vault.
+- Known, older than 1.7.0: after a partial apply (412) the Sync basket drops the failed key instead of marking it, because the store reports
+  `service:Key` and the basket holds `Key` (`PushView`, `Session.CompleteBasket`). The error message itself is right.
 - Not verified: the launch shortcut after a restart of Windows, and on Linux and macOS.
 - Two unrelated secrets with an equal value are linked by default on push (ADR 0018 B3); the plan shows it, the UI can switch the row.
 - Owner, repository settings: protect `master`.

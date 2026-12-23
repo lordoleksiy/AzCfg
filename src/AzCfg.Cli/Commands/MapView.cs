@@ -43,6 +43,11 @@ public static class MapView
             console.MarkupLine("No differences between environments.");
         }
 
+        if (shown.Services.Any(s => s.Rows.Any(r => r.Cells.Any(c => c is { SameSecret: true }))))
+        {
+            console.MarkupLine("≡ = the same secret (same vault and name) is referenced in another environment too.");
+        }
+
         var hidden = totalRows - shown.Services.Sum(s => s.Rows.Count);
         if (hidden > 0)
         {
@@ -93,6 +98,6 @@ public static class MapView
             { IsSecret: true } => cell.SecretName is null ? "(secret)" : $"(secret {cell.SecretName})",
             _ => cell.Plain ?? "",
         };
-        return cell?.Relation == MapRelation.Different ? $"≠ {value}" : value;
+        return cell?.Relation == MapRelation.Different ? $"≠ {value}" : cell is { SameSecret: true } ? $"≡ {value}" : value;
     }
 }

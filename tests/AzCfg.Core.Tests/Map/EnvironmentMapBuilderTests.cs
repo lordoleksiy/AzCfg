@@ -195,4 +195,27 @@ public sealed class EnvironmentMapBuilderTests
 
         Assert.Equal(["global", "orders"], EnvironmentMapBuilder.Build(reads, NoLocals, ["Orders", "global"]).Services.Select(s => s.Name));
     }
+
+    [Fact]
+    public void Build_SameSecretInTheSameVault_IsMarkedOnEveryEnvironmentCellButNotOnLocal()
+    {
+        var row = Single(EnvironmentMapBuilder.Build(
+            [
+                Read("dev", Ref("orders", "Pwd", "https://kv.vault.azure.net/secrets/pwd/v1")),
+                Read("stage", Ref("orders", "Pwd", "https://KV.vault.azure.net/secrets/PWD")),
+                Read("prod", Ref("orders", "Pwd", "https://kv-prod.vault.azure.net/secrets/pwd")),
+            ],
+            Local("orders", ("Pwd", new StateValue.Secret(null, "fp")))), "orders");
+
+        Assert.Equal([false, true, true, false], row.Cells.Select(c => c!.SameSecret));
+    }
+
+    [Fact]
+    public void Build_AloneInOneEnvironmentOrPlain_IsNeverSameSecret()
+    {
+        var row = Single(EnvironmentMapBuilder.Build(
+            [Read("dev", Ref("orders", "Pwd", "https://kv.vault.azure.net/secrets/pwd")), Read("prod", Plain("orders", "Pwd", "x"))], NoLocals), "orders");
+
+        Assert.All(row.Cells.Skip(1), c => Assert.False(c!.SameSecret));
+    }
 }

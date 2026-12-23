@@ -288,4 +288,31 @@ public sealed class SyncServiceSecretsOnPushTests
         Assert.True(result.Blocked);
         Assert.Equal(["Dup"], result.LocalChanges);
     }
+
+    // ADR 0024 D9 — a plain value replaced with a reference
+
+    [Theory]
+    [InlineData("""{"Db":{"@kv":"shared--Db"}}""")]
+    [InlineData("""{"Db":{"@kv":"orders--Db","value":"typed-CANARY"}}""")]
+    public async Task EditedJson_ReplacingAPlainValueWithAReference_WarnsPlainValueReplaced(string json)
+    {
+        var s = Create([Plain("Db", "plain")]);
+
+        var plan = await s.Service.PlanPushAsync(Binding(), Env, new PushSource.EditedJson(json), Ct);
+
+        Assert.Single(plan.Changes);
+        var warning = Assert.Single(plan.Warnings, w => w.Kind == SyncWarningKind.PlainValueReplaced);
+        Assert.Equal("Db", warning.Key);
+        Assert.DoesNotContain("plain", warning.Message.Replace("The plain value", "", StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EditedJson_ANewReferenceOrAnUnchangedSecret_DoesNotWarnPlainValueReplaced()
+    {
+        var s = Create([Ref("Other", OtherUri)]);
+
+        var plan = await s.Service.PlanPushAsync(Binding(), Env, new PushSource.EditedJson("""{"Other":{"@kv":"orders--Other","value":"n"},"New":{"@kv":"shared--New"}}"""), Ct);
+
+        Assert.DoesNotContain(plan.Warnings, w => w.Kind == SyncWarningKind.PlainValueReplaced);
+    }
 }

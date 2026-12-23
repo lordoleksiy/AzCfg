@@ -7,6 +7,7 @@ internal sealed class FakeSecretStore(Dictionary<Uri, string> values, List<strin
 {
     public List<(Uri Vault, string Name, string Value)> Sets { get; } = [];
     public List<Uri> ExistsCalls { get; } = [];
+    public List<Uri> Reads { get; } = [];
     public HashSet<Uri> ExistsThrows { get; } = [];
     public HashSet<Uri> Missing { get; } = [];
 
@@ -31,7 +32,11 @@ internal sealed class FakeSecretStore(Dictionary<Uri, string> values, List<strin
             : Task.FromResult<IReadOnlyList<SecretNameInfo>>([.. Names]);
     }
 
-    public Task<string> GetAsync(Uri secretUri, CancellationToken ct) => Task.FromResult(values[secretUri]);
+    public Task<string> GetAsync(Uri secretUri, CancellationToken ct)
+    {
+        Reads.Add(secretUri);
+        return Task.FromResult(values[secretUri]);
+    }
 
     public Task<Uri> SetAsync(Uri vaultUri, string name, string value, CancellationToken ct)
     {

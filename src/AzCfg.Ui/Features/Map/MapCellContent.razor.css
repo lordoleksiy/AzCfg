@@ -38,3 +38,9 @@
     color: var(--az-diff-modified);
     font-weight: 700;
 }
+
+.az-map-same-secret {
+    margin-left: 6px;
+    color: var(--colorNeutralForeground3);
+    font-size: 11px;
+}

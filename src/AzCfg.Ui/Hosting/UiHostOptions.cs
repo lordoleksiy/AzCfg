@@ -26,6 +26,9 @@ public sealed class UiHostOptions
     [ConfigurationKeyName("open-default")]
     public bool OpenIsDefault { get; set; }
 
+    /// <summary>The full path of the plan file of <c>azcfg ui --review FILE</c> (ADR 0024 D7); also works in the demo.</summary>
+    public string? Review { get; set; }
+
     [ConfigurationKeyName("state-root")]
     public string StateRoot { get; set; } = JsonUserStateStore.DefaultRoot;
 }

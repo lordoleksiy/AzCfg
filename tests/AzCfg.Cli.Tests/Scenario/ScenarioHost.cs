@@ -4,6 +4,7 @@ using AzCfg.Core.Health;
 using AzCfg.Core.Layers;
 using AzCfg.Core.Map;
 using AzCfg.Core.Model;
+using AzCfg.Core.Plans;
 using AzCfg.Core.Remotes;
 using AzCfg.Core.Security;
 using AzCfg.Core.UseCases;
@@ -61,6 +62,20 @@ public sealed class ScenarioHost
     /// <summary>Replaces <see cref="Secrets"/> as the commands' <see cref="ISecretStore"/> (e.g. one whose existence check fails).</summary>
     public ISecretStore? SecretStoreOverride { get; set; }
 
+    /// <summary>Replaces the real <see cref="PlanFileService"/> (command tests over a hand-written fake).</summary>
+    public IPlanFileService? PlanFileOverride { get; set; }
+
+    /// <summary>
+    /// Keystrokes typed at the prompts (<c>\n</c> is Enter): the console is then interactive and a prompt beyond the script throws.
+    /// <c>null</c> = a console that is not interactive.
+    /// </summary>
+    public string? Typed { get; set; }
+
+    /// <summary>Redirects <see cref="Console.Error"/> for each run into <see cref="LastError"/>; global state, so only tests of one class use it.</summary>
+    public bool CaptureError { get; set; }
+
+    public string LastError { get; private set; } = string.Empty;
+
     public InMemoryUserStateStore State { get; } = new();
 
     public InMemoryLocalTarget Files { get; } = new();
@@ -99,15 +114,16 @@ public sealed class ScenarioHost
     public async Task<(int Exit, string Output)> RunAsync(params string[] args)
     {
         var writer = new StringWriter();
-        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        var plain = AnsiConsole.Create(new AnsiConsoleSettings
         {
             Ansi = AnsiSupport.No,
             ColorSystem = ColorSystemSupport.NoColors,
-            Interactive = InteractionSupport.No,
+            Interactive = Typed is null ? InteractionSupport.No : InteractionSupport.Yes,
             Out = new AnsiConsoleOutput(writer),
             Enrichment = new() { UseDefaultEnrichers = false },
         });
-        console.Profile.Width = 200;
+        plain.Profile.Width = 200;
+        IAnsiConsole console = Typed is null ? plain : new Commands.ScriptedConsole(plain, new Commands.ScriptedInput(Typed));
 
         var services = new ServiceCollection()
             .AddSingleton<IConfigStore>(AppConfig)
@@ -125,6 +141,7 @@ public sealed class ScenarioHost
             .AddSingleton<IProjectSettingsService, ProjectSettingsService>()
             .AddSingleton<IProjectService, ProjectService>()
             .AddSingleton<IAzureAccountProbe>(Account)
+            .AddSingleton<SecretFingerprints>()
             .AddSingleton<ISyncService, SyncService>()
             .AddSingleton<IAccessErrorClassifier, AzureAccessErrorClassifier>()
             .AddSingleton<ITrackedSettingsReader>(new FixedTrackedSettingsReader())
@@ -136,6 +153,15 @@ public sealed class ScenarioHost
             .AddSingleton<IConfigLayersService, ConfigLayersService>()
             .AddSingleton<IEnvironmentMapService, EnvironmentMapService>()
             .AddSingleton<IConfigComparisonService, ConfigComparisonService>();
+        if (PlanFileOverride is { } planFiles)
+        {
+            services.AddSingleton(planFiles);
+        }
+        else
+        {
+            services.AddSingleton<IPlanFileService, PlanFileService>();
+        }
+
         foreach (var target in ExtraTargets)
         {
             services.AddSingleton(target);
@@ -154,7 +180,25 @@ public sealed class ScenarioHost
             c.ConfigureConsole(console);
         });
 
-        var exit = await app.RunAsync([.. args, "--project", ProjectPath]);
-        return (exit, writer.ToString());
+        var error = new StringWriter();
+        var previous = Console.Error;
+        if (CaptureError)
+        {
+            Console.SetError(error);
+        }
+
+        try
+        {
+            var exit = await app.RunAsync([.. args, "--project", ProjectPath]);
+            return (exit, writer.ToString());
+        }
+        finally
+        {
+            if (CaptureError)
+            {
+                Console.SetError(previous);
+                LastError = error.ToString();
+            }
+        }
     }
 }

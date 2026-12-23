@@ -117,6 +117,42 @@ Task<PullResult> PullSelectedAsync(ProjectBinding binding, ConfigEnvironment env
 Task ResolveConflictAsync(ProjectBinding binding, ConfigEnvironment env, string key, ConflictResolution resolution, CancellationToken ct);
 ```
 
+#### 1.7.0 additions (ADR 0024)
+```csharp
+// ---- 1.7.0 additions (ADR 0024): AzCfg.Core.Plans, AzCfg.Core.Sync ----
+public sealed record PlanFile(DateTimeOffset CreatedAt, string Service, PlanFileSide? Source, PlanFileSide Target, IReadOnlyList<PlanFileRow> Changes);
+    // const int Version = 1; only version read or written
+public sealed record PlanFileSide(string Environment, Uri Store, string? Label = null);
+public sealed record PlanFileRow(string Key, ConfigScope Scope, PlanOperation Operation, PlanExpected Expected); // + Value, Sensitive, SecretName, Vault, SourceETag, Status?, Reason? (init)
+public sealed record PlanExpected(bool Exists, string? ETag = null, PlanExpectedSecret? Secret = null);
+public sealed record PlanExpectedSecret(string Name, bool? Exists, DateTimeOffset? UpdatedOn = null);
+public enum PlanOperation { Set, Delete, Reference }
+public enum PlanStatus { Ready, RequiresInput, Blocked, NoChange }
+public enum PlanReason { SecretValueInFile, SecretUpdated, Stale, OtherLabel, VaultUnknown, VaultMismatch, SecretNotFound, SecretDisabled, SecretNotChecked, DuplicateSecret }
+public sealed class PlanFileException(string message, Exception? innerException = null) : Exception(message, innerException);
+public static class PlanFileSerializer { public static PlanFile Read(string json); public static string Write(PlanFile file); }
+public static class PlanFileRows { public static PlanFile PlanAgain(PlanFile file, PlanCheck check, IReadOnlySet<ScopedKey> ids); }
+public sealed record PlanCheck(string Service, string? Source, string Target, IReadOnlyList<PlanCheckRow> Rows, SyncPlan Plan)
+    // + Warnings (init), bool CanApply => every row Ready or NoChange
+public sealed record PlanCheckRow(string Key, ConfigScope Scope, PlanOperation Operation, PlanStatus Status); // + Reason, Message, Sensitive, Value, Current, SecretName, Vault, SecretExists, SecretAction, CanKeepPlain, Now (init)
+public sealed record PlanApplyResult(PlanCheck Check, ApplyResult? Result);
+public abstract record PlanInput { public sealed record Value(SecretString Text, bool KeepPlain = false) : PlanInput; public sealed record Link(string SecretName) : PlanInput; }
+public abstract record PlanEdit(ScopedKey Id) { public sealed record Set(ScopedKey Id, string? Value); public sealed record Delete(ScopedKey Id); public sealed record Reference(ScopedKey Id, string SecretName); }
+public interface IPlanFileService
+{
+    Task<PlanFile> CreateTransferAsync(ProjectBinding binding, ConfigEnvironment from, ConfigEnvironment to, PromoteOptions options, IReadOnlyList<string>? keys, CancellationToken ct);
+    Task<PlanFile> CreateEditAsync(ProjectBinding binding, ConfigEnvironment env, IReadOnlyList<PlanEdit> edits, CancellationToken ct);
+    /// Writes nothing. Environments: the person's; the target must match one of them (store and label), else PlanFileException.
+    Task<PlanCheck> CheckAsync(ProjectBinding binding, IReadOnlyList<ConfigEnvironment> environments, PlanFile file, IReadOnlyDictionary<ScopedKey, PlanInput>? inputs, CancellationToken ct);
+    /// Checks the selected rows again (null = all); writes only when each is Ready or NoChange.
+    Task<PlanApplyResult> ApplyAsync(ProjectBinding binding, IReadOnlyList<ConfigEnvironment> environments, PlanFile file, IReadOnlySet<ScopedKey>? selected, IReadOnlyDictionary<ScopedKey, PlanInput>? inputs, ApplyOptions options, CancellationToken ct);
+}
+public sealed class PlanFileService(IConfigStore store, ISecretStore secrets, TimeProvider? time = null) : IPlanFileService;
+public sealed record CompareOptions(bool SecretValues = false);
+public enum SecretValueComparison { Same, Different, Unreadable }
+
+```
+
 ### 7.2 Infrastructure
 ```csharp
 // ---- F1: AzCfg.Infrastructure.Azure ----
@@ -394,6 +430,57 @@ public interface IDraftService
 }
 ```
 
+#### 1.7.0 additions (ADR 0024)
+```csharp
+// ---- 1.7.0 additions (ADR 0024): AzCfg.Ui.Application.PlanReview, Configuration, Launch ----
+public sealed record LaunchRequest(string? Path, string? From = null, string? Review = null); // Review = full path of the plan file
+public enum PlanOrigin { File, Transfer }
+public enum PlanRowOutcome { Applied, Conflict }
+public enum PlanApplyKind { Applied, Partial, NothingWritten, Failed }
+public sealed record PlanApplyOutcome(PlanApplyKind Kind, int Applied, IReadOnlyList<string> Failed, string? Message);
+public sealed record PlanFileLoad(PlanFile? File, ProjectBinding? Binding, string? Error) { static PlanFileLoad Failed(string error); }
+public interface IPlanFileLoader { Task<PlanFileLoad> LoadAsync(string path, string? preferPath, CancellationToken ct); }
+public interface IPlanReviewOpener
+{
+    Task OpenFileAsync(string path, string? preferPath, CancellationToken ct);
+    Task<string?> OpenTransferAsync(ProjectBinding binding, CompareSide left, CompareSide right, CancellationToken ct); // null = opened
+}
+public sealed record PlanReviewRow(ScopedKey Id, PlanOperation Operation, PlanStatus Status, PlanReason? Reason, string? Message, bool Sensitive,
+    string CurrentText, string? NewText, string? SecretName, string? Vault, SecretAction? Action, bool CanKeepPlain)
+    // + Applied (init); Selectable, NeedsInput, IsStale, NeedsVault (computed)
+public sealed record PlanReviewGroup(PlanStatus Status, string Title, IReadOnlyList<PlanReviewRow> Rows);
+public static class PlanReviewRows { public static IReadOnlyList<PlanReviewGroup> Group(PlanCheck check, IReadOnlyDictionary<ScopedKey, PlanReviewRow>? applied = null); public static PlanReviewRow Row(PlanCheckRow row); }
+public static class PlanReviewSelection
+{
+    public static HashSet<ScopedKey> Initial(PlanOrigin origin, PlanCheck check);
+    public static HashSet<ScopedKey> After(PlanOrigin origin, PlanCheck? previous, PlanCheck current, IReadOnlySet<ScopedKey> selected);
+}
+public sealed class PlanReviewService(...)
+{
+    public Task OpenFileAsync(string path, string? preferPath, CancellationToken ct);
+    public Task<PlanReviewState> OpenAsync(string path, string? preferPath, CancellationToken ct);
+    public Task<string?> OpenTransferAsync(ProjectBinding binding, CompareSide left, CompareSide right, CancellationToken ct);
+    public Task<(PlanReviewState? State, string? Error)> PrepareTransferAsync(ProjectBinding binding, CompareSide left, CompareSide right, CancellationToken ct);
+    public Task CheckAsync(PlanReviewState state, CancellationToken ct);
+    public Task SetInputAsync(PlanReviewState state, ScopedKey id, PlanInput input, CancellationToken ct);
+    public Task ClearInputAsync(PlanReviewState state, ScopedKey id, CancellationToken ct);
+    public Task PlanAgainAsync(PlanReviewState state, ScopedKey id, CancellationToken ct);
+    public Task SetVaultAsync(PlanReviewState state, Uri vault, CancellationToken ct);
+    public Task<PlanApplyOutcome> ApplyAsync(PlanReviewState state, IReadOnlySet<ScopedKey> ids, ApplyOptions options, CancellationToken ct);
+}
+public sealed class PlanReviewState  // FromFile(id, title, fileName, binding, file); FromTransfer(id, title, binding, file); Failed(id, title, fileName, error)
+public sealed class PlanReviews : IDisposable  // PlanReviews(TabsState); Find(string? id); Add(PlanReviewState); event Action<string>? Replaced
+public static class TransferPlans { public static Task<PlanFile> CreateAsync(IPlanFileService plans, ProjectBinding binding, CompareSide left, CompareSide right, CancellationToken ct); }
+public sealed record CompareRow(string Key, CompareResult Result, CompareCell? Left, CompareCell? Right)
+    // + SameSecret (init), SecretValues: SecretValueComparison? (init; never a value)
+public sealed record ComparisonView(...) // + SecretValuesCompared (init)
+public interface ICompareService
+{
+    Task<ComparisonView> CompareAsync(ProjectBinding binding, CompareSide left, CompareSide right, CompareOptions options, CancellationToken ct);
+}
+
+```
+
 ### 7.4 State (`AzCfg.Ui.Application.State`, F1 — working implementation, scoped)
 ```csharp
 public sealed class WorkspaceState
@@ -479,6 +566,15 @@ public sealed class WorkbenchNavigator(TabsState tabs, ProjectSessions sessions,
     public void OpenSettings();
     public void OpenWelcome();
 }
+```
+
+#### 1.7.0 additions (ADR 0024)
+```csharp
+// ---- 1.7.0 additions (ADR 0024) ----
+public enum TabKind { Welcome, Project, Settings, Map, PlanReview }   // PlanReview: the Review plan tab
+public sealed record TabDescriptor(TabKind Kind, string? ProjectId = null, string? PlanId = null);  // PlanId: key of a PlanReview tab in PlanReviews
+public sealed class WorkbenchNavigator { public void OpenPlanReview(string planId, string title); }  // tabs.Open(new TabDescriptor(PlanReview, PlanId: planId), title)
+
 ```
 
 ### 7.5 UI shared contracts (`AzCfg.Ui.Shared`, F1)

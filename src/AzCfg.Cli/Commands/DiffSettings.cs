@@ -27,6 +27,10 @@ public sealed class DiffSettings : GlobalSettings, IRemoteSettings
     [Description("With --missing: check every configured environment. Exit code 1 when a key is missing.")]
     public bool All { get; init; }
 
+    [CommandOption("--secret-values")]
+    [Description("Also compare the values of secrets that both environments hold: per key same, different or unreadable (by fingerprint; no value is shown). This READS those secrets (Key Vault Secrets User) and appears in the Key Vault logs.")]
+    public bool SecretValues { get; init; }
+
     [CommandOption("--remote <NAME>")]
     [Description("Use this remote (App Service / Function App bound with 'config set project.remote.<name>.<env>') instead of App Configuration; same as ENV@NAME.")]
     public string? Remote { get; init; }
@@ -44,6 +48,11 @@ public sealed class DiffSettings : GlobalSettings, IRemoteSettings
         if (Services.IsSet && (Left is not null || Right is not null || Missing || All || Remote is not null || Env is not null))
         {
             return ValidationResult.Error("--services compares every environment and takes no sides, --env, --missing, --all or --remote. Separate several names with commas.");
+        }
+
+        if (SecretValues && (Services.IsSet || Missing || Remote is not null))
+        {
+            return ValidationResult.Error("--secret-values compares the secrets of two environments; it does not work with --services, --missing or --remote.");
         }
 
         if (Missing != All)

@@ -13,15 +13,25 @@ namespace AzCfg.Ui.Application.Configuration;
 /// </summary>
 internal sealed class CompareService(IConfigComparisonService comparison, ISyncService sync, LocalTargetAccess local, TimeProvider time) : ICompareService
 {
-    public async Task<ComparisonView> CompareAsync(ProjectBinding binding, CompareSide left, CompareSide right, CancellationToken ct)
+    public Task<ComparisonView> CompareAsync(ProjectBinding binding, CompareSide left, CompareSide right, CancellationToken ct) =>
+        CompareAsync(binding, left, right, new CompareOptions(), ct);
+
+    public async Task<ComparisonView> CompareAsync(ProjectBinding binding, CompareSide left, CompareSide right, CompareOptions options, CancellationToken ct)
     {
-        var result = await comparison.CompareAsync(binding, left, right, ct);
+        var result = await comparison.CompareAsync(binding, left, right, options, ct);
         var leftSide = await ReadSideAsync(binding, left, ct);
         var rightSide = await ReadSideAsync(binding, right, ct);
         var rows = result.Items
-            .Select(i => new CompareRow(i.Key, Result(i.Kind), Cell(i.Key, i.Left, leftSide, rightSide), Cell(i.Key, i.Right, rightSide, leftSide)))
+            .Select(i => new CompareRow(i.Key, Result(i.Kind), Cell(i.Key, i.Left, leftSide, rightSide), Cell(i.Key, i.Right, rightSide, leftSide))
+            {
+                SameSecret = i.SameSecret,
+                SecretValues = i.SecretValues,
+            })
             .ToList();
-        return new(binding, left, right, rows, result.IgnoredCount, leftSide.Json(rows, isLeft: true), rightSide.Json(rows, isLeft: false), time.GetUtcNow());
+        return new(binding, left, right, rows, result.IgnoredCount, leftSide.Json(rows, isLeft: true), rightSide.Json(rows, isLeft: false), time.GetUtcNow())
+        {
+            SecretValuesCompared = options.SecretValues && left is CompareSide.Environment && right is CompareSide.Environment,
+        };
     }
 
     private async Task<Side> ReadSideAsync(ProjectBinding binding, CompareSide side, CancellationToken ct) => side switch

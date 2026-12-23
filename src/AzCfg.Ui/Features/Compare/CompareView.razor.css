@@ -88,3 +88,12 @@
         width: 100%;
     }
 }
+
+.az-compare-why {
+    color: var(--colorNeutralForeground3);
+    font-size: 12px;
+}
+
+.az-compare-secret-value {
+    font-size: 12px;
+}
