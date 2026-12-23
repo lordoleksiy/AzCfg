@@ -257,7 +257,7 @@ public sealed class PlanFileApplyTests
     }
 
     [Fact]
-    public async Task A_secret_that_already_exists_needs_the_existing_secret_confirmation_unless_the_plan_saw_it()
+    public async Task A_secret_that_already_exists_needs_the_existing_secret_confirmation_whatever_the_file_says()
     {
         var w = new PlanWorld();
         w.Vault.Add(Kv, "orders--Auth--Key", "old");
@@ -270,7 +270,11 @@ public sealed class PlanFileApplyTests
         AssertNothingWritten(w);
 
         var seen = (await w.CheckAsync(file)).Rows[0].Now;
-        var applied = await w.ApplyAsync(file with { Changes = [file.Changes[0] with { Expected = seen }] }, inputs: inputs);
+        var known = file with { Changes = [file.Changes[0] with { Expected = seen }] };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => w.ApplyAsync(known, inputs: inputs));
+        AssertNothingWritten(w);
+
+        var applied = await w.ApplyAsync(known, inputs: inputs, options: new(ConfirmExistingSecrets: true));
         Assert.Equal(1, applied.Result!.Applied);
         Assert.Equal(["orders--Auth--Key"], w.Secrets.Writes);
     }

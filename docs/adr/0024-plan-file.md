@@ -54,7 +54,7 @@ A versioned contract with its own records (`PlanFile`, `PlanFileRow`, …), neve
 - The environment must exist in the person's profile with the same store and label, and the service must be that of the bound project.
 - **A typed secret goes only to a vault azcfg resolves itself**: the vault of the key's own reference, else the bound vault, else the most
   used one (as `push`). Another `vault` in a `set` row is blocked (`vaultMismatch`). A `reference` may also name any vault that the
-  target environment already references.
+  target environment already references. A vault that is refused is never contacted.
 - App Service / Function App remotes (`env@remote`) are not supported in version 1.
 
 ### D3. Status
@@ -79,8 +79,8 @@ Computed in this order; the first that applies wins.
 - **Input** (`PlanInput`) lives in memory only and is never written to the file: a typed value, or the name of a secret to link instead. A
   typed value of a key that is sensitive only by its name may be kept as a plain setting (`KeepPlain`, the CLI's `--plain`), because
   names such as `Auth:TokenLifetime` look like secrets. Input never changes what `expected` is compared with.
-- `expected.secret` is compared only when both sides are known and name the same secret; otherwise the existing `secretExists` warning and
-  its confirmation apply (ADR 0018 amendment 1).
+- `expected.secret` is compared only when both sides are known and name the same secret. Whatever it says, writing an existing secret that the
+  key does not reference has the `secretExists` warning and needs its confirmation (ADR 0018 amendment 1).
 
 ### D4. Applying
 - `IPlanFileService.ApplyAsync` reads the target again and checks every selected row before **any** write. One row that is not `ready` or

@@ -97,6 +97,7 @@ internal static class PlanEvaluator
 
             case PlanOperation.Reference:
                 ownName = row.SecretName;
+                var known = row.Vault is null || SameHost(row.Vault, resolved) || target.ReferencedHosts.Contains(row.Vault);
                 ownVault = row.Vault is { } host ? HostUri(host) : resolved;
                 if (typed is not null)
                 {
@@ -108,8 +109,14 @@ internal static class PlanEvaluator
                 }
                 else
                 {
-                    var known = row.Vault is null || SameHost(row.Vault, resolved) || target.ReferencedHosts.Contains(row.Vault);
-                    (write, writeName, writeVault, mismatch) = (PlanWrite.Link, ownName, ownVault, !known);
+                    (write, writeName, writeVault) = (PlanWrite.Link, ownName, ownVault);
+                }
+
+                if (!known)
+                {
+                    // Any host may be named in the file: it is refused without a request to it (D2).
+                    mismatch = true;
+                    ownVault = null;
                 }
 
                 break;
@@ -137,7 +144,7 @@ internal static class PlanEvaluator
 
         var ownState = ownName is not null && ownVault is not null ? await target.StateAsync(ownVault, ownName, ct) : SecretState.Unknown;
         var sameAsOwn = writeName is not null && string.Equals(writeName, ownName, StringComparison.OrdinalIgnoreCase) && writeVault?.Host == ownVault?.Host;
-        var writeState = sameAsOwn ? ownState : writeName is not null && writeVault is not null ? await target.StateAsync(writeVault, writeName, ct) : SecretState.Unknown;
+        var writeState = sameAsOwn ? ownState : writeName is not null && writeVault is not null && !mismatch ? await target.StateAsync(writeVault, writeName, ct) : SecretState.Unknown;
 
         return new()
         {
@@ -303,13 +310,10 @@ internal static class PlanEvaluator
     private static bool Comparable(PlanExpectedSecret? a, PlanExpectedSecret? b) =>
         a is { Exists: not null } && b is { Exists: not null } && string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The person saw this very state of the secret (known, same name, same time): an existing secret needs no new confirmation.</summary>
-    private static bool Seen(PlanExpectedSecret? expected, PlanExpectedSecret? now) =>
-        Comparable(expected, now) && expected!.Exists == now!.Exists && expected.UpdatedOn is { } a && now.UpdatedOn is { } b && PlanTarget.Truncate(a) == PlanTarget.Truncate(b);
-
     private static void AddSecretWarnings(PlanRow row, SecretAction action, SyncWarning? exists, PlanTarget target, List<SyncWarning> warnings)
     {
-        if (exists is not null && !Seen(row.File.Expected.Secret, row.Now.Secret))
+        // Never dropped because of what the file says: a confirmation is not taken from the file (ADR 0024 D2).
+        if (exists is not null)
         {
             warnings.Add(exists);
         }

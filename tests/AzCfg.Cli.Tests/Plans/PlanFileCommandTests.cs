@@ -10,8 +10,7 @@ namespace AzCfg.Cli.Tests.Plans;
 
 /// <summary>
 /// The plan file commands (ADR 0024 D6) over a hand-written <see cref="IPlanFileService"/>: what the CLI asks of the service, what it prints and
-/// when it refuses. The CLI reads and writes files only through <see cref="PlanFileSerializer"/>, so the tests that touch a file wait for S15a
-/// (<see cref="SkipUntil.Serializer"/>).
+/// when it refuses.
 /// </summary>
 [Collection("stderr")]
 public sealed class PlanFileCommandTests : IDisposable
@@ -88,7 +87,7 @@ public sealed class PlanFileCommandTests : IDisposable
 
     // ---- make: promote / edit --plan ----
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task Promote_plan_without_a_file_prints_only_the_plan_and_passes_the_transfer_options()
     {
         var (host, fake) = await BoundAsync();
@@ -104,7 +103,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.Equal(["Api:*"], transfer.Keys);
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task Promote_plan_to_a_file_writes_it_and_prints_a_summary_and_the_next_steps()
     {
         var (host, fake) = await BoundAsync();
@@ -121,7 +120,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.Null(fake.Transfers.Single().Keys);
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task An_existing_plan_file_is_overwritten_only_with_yes_or_after_a_yes_answer()
     {
         var (host, fake) = await BoundAsync();
@@ -149,7 +148,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.Equal("newer", PlanFileSerializer.Read(await File.ReadAllTextAsync(path)).Changes.Single().Value);
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task Json_with_a_file_writes_it_and_also_prints_the_plan()
     {
         var (host, fake) = await BoundAsync();
@@ -177,7 +176,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.Empty(fake.Transfers);
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task Edit_plan_turns_the_patch_flags_into_edits_and_prints_only_the_plan()
     {
         var (host, fake) = await BoundAsync();
@@ -198,7 +197,7 @@ public sealed class PlanFileCommandTests : IDisposable
             Assert.Single(fake.Edits));
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task Edit_plan_global_uses_the_global_scope()
     {
         var (host, fake) = await BoundAsync();
@@ -223,7 +222,7 @@ public sealed class PlanFileCommandTests : IDisposable
 
     // ---- check: plan --in ----
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task Plan_in_groups_rows_by_status_with_the_reason_and_exits_1_when_one_cannot_be_applied()
     {
         var (host, fake) = await BoundAsync();
@@ -243,7 +242,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.Null(Assert.Single(fake.CheckInputs));
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task Plan_in_exits_0_when_every_row_is_ready_or_unchanged_and_key_narrows_the_rows()
     {
         var (host, fake) = await BoundAsync();
@@ -257,7 +256,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.DoesNotContain("B:Two", output);
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task Plan_in_json_prints_the_check_without_secret_values()
     {
         var (host, fake) = await BoundAsync();
@@ -274,7 +273,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.False(ScenarioJson.Parse(output).GetProperty("canApply").GetBoolean());
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task The_environment_comes_from_the_file_and_another_explicit_one_is_an_error()
     {
         var (host, fake) = await BoundAsync();
@@ -303,7 +302,7 @@ public sealed class PlanFileCommandTests : IDisposable
 
     // ---- apply: push --in ----
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task Push_in_applies_a_ready_file_after_the_confirmation_and_never_reads_the_local_files()
     {
         var (host, fake) = await BoundAsync();
@@ -322,7 +321,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.Equal(writes, host.AppConfig.Writes);
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task Missing_values_refuse_yes_and_json_naming_the_keys_and_key_applies_the_ready_rows()
     {
         var (host, fake) = await BoundAsync();
@@ -341,7 +340,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.Equal([new ScopedKey(ConfigScope.Service, "A:One")], Assert.Single(fake.Applies).Selected!);
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task An_interactive_push_asks_hidden_for_a_secret_and_says_where_it_goes()
     {
         var (host, fake) = await BoundAsync();
@@ -364,7 +363,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.Equal((Typed, false), (input.Text.Reveal(), input.KeepPlain));
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task Plain_asks_visibly_and_keeps_the_value_as_a_plain_setting()
     {
         var (host, fake) = await BoundAsync();
@@ -383,7 +382,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.Equal(("30", true), (input.Text.Reveal(), input.KeepPlain));
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task A_blocked_row_refuses_the_push_names_the_reason_and_writes_nothing()
     {
         var (host, fake) = await BoundAsync();
@@ -404,7 +403,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.Empty(fake.Applies);
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task A_refused_apply_says_that_nothing_was_written()
     {
         var (host, fake) = await BoundAsync();
@@ -419,7 +418,7 @@ public sealed class PlanFileCommandTests : IDisposable
         Assert.Contains("A:One", output);
     }
 
-    [Fact(Skip = SkipUntil.Serializer)]
+    [Fact]
     public async Task A_protected_environment_and_global_rows_need_their_confirmations_as_push_does()
     {
         var (host, fake) = await BoundAsync();

@@ -101,7 +101,7 @@ public sealed class PlanFileScenarioTests : IDisposable
         }
     }
 
-    [Fact(Skip = SkipUntil.Service)]
+    [Fact]
     public async Task The_whole_workflow_in_the_cli_alone_with_two_unknown_secrets_and_three_ready_keys()
     {
         var host = await HostAsync();
@@ -167,7 +167,7 @@ public sealed class PlanFileScenarioTests : IDisposable
         AssertNoCanary(host, path);
     }
 
-    [Fact(Skip = SkipUntil.Service)]
+    [Fact]
     public async Task A_reference_row_needs_no_value_and_a_plain_key_that_looks_like_a_secret_can_be_kept_plain()
     {
         var host = await HostAsync();
@@ -192,7 +192,7 @@ public sealed class PlanFileScenarioTests : IDisposable
         Assert.Equal("on", host.AppConfig.Get(Stage, "orders:Feature:New", "Development")!.Text);
     }
 
-    [Fact(Skip = SkipUntil.Service)]
+    [Fact]
     public async Task A_stale_plan_is_refused_with_nothing_written()
     {
         var host = await HostAsync();
@@ -222,7 +222,7 @@ public sealed class PlanFileScenarioTests : IDisposable
         AssertNoCanary(host, path);
     }
 
-    [Theory(Skip = SkipUntil.Service)]
+    [Theory]
     [InlineData("status")]
     [InlineData("sensitive")]
     [InlineData("secretValue")]
@@ -280,7 +280,7 @@ public sealed class PlanFileScenarioTests : IDisposable
         AssertNoCanary(host);
     }
 
-    [Fact(Skip = SkipUntil.Service)]
+    [Fact]
     public async Task A_value_for_a_key_that_is_a_reference_in_the_target_is_blocked_by_the_check()
     {
         var host = await HostAsync();
@@ -288,6 +288,14 @@ public sealed class PlanFileScenarioTests : IDisposable
         var (exit, _) = await RunAsync(host, "edit", "--env", "stage", "--plan", path, "--set", "Conn:Main=somevalue", "--set", "Feature:New=on");
         Assert.Equal(0, exit);
         var writes = host.AppConfig.Writes;
+
+        // azcfg itself drops the value; a file edited by hand may hold it again and hide that it is a secret.
+        Assert.DoesNotContain("somevalue", await File.ReadAllTextAsync(path));
+        await MutateAsync(path, file =>
+        {
+            RowOf(file, "Conn:Main")["value"] = "somevalue";
+            RowOf(file, "Conn:Main")["sensitive"] = false;
+        });
 
         // The file alone cannot show that Conn:Main holds a secret in stage; the check can, and the value is never written over it.
         (exit, var output) = await RunAsync(host, "plan", "--in", path, "--json");
@@ -302,7 +310,7 @@ public sealed class PlanFileScenarioTests : IDisposable
         Assert.IsType<ConfigValue.KeyVaultRef>(host.AppConfig.Get(Stage, "orders:Conn:Main", "Development")!.Value);
     }
 
-    [Fact(Skip = SkipUntil.Service)]
+    [Fact]
     public async Task A_protected_environment_still_needs_its_typed_name()
     {
         var host = await HostAsync();
@@ -331,7 +339,7 @@ public sealed class PlanFileScenarioTests : IDisposable
         Assert.Equal("3", host.AppConfig.Get(Prod, "orders:Retry:Count", "Development")!.Text);
     }
 
-    [Fact(Skip = SkipUntil.Service)]
+    [Fact]
     public async Task A_file_for_another_environment_than_the_given_one_is_an_error_and_no_secret_value_reaches_the_file()
     {
         var host = await HostAsync();

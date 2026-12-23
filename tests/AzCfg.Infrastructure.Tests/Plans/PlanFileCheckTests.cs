@@ -250,6 +250,7 @@ public sealed class PlanFileCheckTests
 
         Assert.Equal(PlanStatus.Ready, known.Rows[0].Status);
         Assert.Equal(PlanReason.VaultMismatch, unknown.Rows[0].Reason);
+        Assert.DoesNotContain(w.Secrets.Lists, v => v.Host == "kv-unknown.vault.azure.net");
     }
 
     [Fact]
@@ -339,7 +340,7 @@ public sealed class PlanFileCheckTests
     }
 
     [Fact]
-    public async Task An_existing_secret_warns_unless_the_person_saw_its_state_in_the_plan()
+    public async Task An_existing_secret_warns_whatever_the_file_says_about_it()
     {
         var w = new PlanWorld();
         w.Vault.Add(Kv, "db", "v");
@@ -351,7 +352,7 @@ public sealed class PlanFileCheckTests
 
         Assert.Contains(unseen.Warnings, x => x.Kind == SyncWarningKind.SecretExists && x.Key == "Db");
         Assert.Equal(SecretAction.NewVersion, unseen.Rows[0].SecretAction);
-        Assert.DoesNotContain(known.Warnings, x => x.Kind == SyncWarningKind.SecretExists);
+        Assert.Contains(known.Warnings, x => x.Kind == SyncWarningKind.SecretExists && x.Key == "Db");
         Assert.Equal(PlanStatus.Ready, known.Rows[0].Status);
     }
 
