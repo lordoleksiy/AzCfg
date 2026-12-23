@@ -27,3 +27,9 @@
 .az-compare-superseded + .az-compare-pending {
     margin-left: 6px;
 }
+
+.az-compare-same-secret {
+    margin-left: 6px;
+    color: var(--colorNeutralForeground3);
+    font-size: 11px;
+}

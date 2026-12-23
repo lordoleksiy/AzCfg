@@ -149,6 +149,9 @@ public static class DemoAzure
 
         // Problems panel (UX1): a key only dev has (missing in stage and prod) and a prod reference to a secret that was never created.
         world.AppConfig.Set(StoreUri("dev").ToString(), "orders:Features:Experiments:Enabled", "true");
+        // ADR 0024: a secret only dev has, so Compare > Prepare transfer shows a row that needs a value (dev -> stage).
+        var experimentsKey = KeyMapper.ToKeyVaultSecretName("orders:Features:Experiments:ApiKey");
+        world.AppConfig.SetSecretReference(StoreUri("dev").ToString(), "orders:Features:Experiments:ApiKey", world.Secrets.Add(VaultUri("dev").ToString(), experimentsKey, $"demo-dev-{experimentsKey}"));
         world.AppConfig.SetSecretReference(StoreUri("prod").ToString(), "orders:Reports:StorageKey", new Uri($"{VaultUri("prod").GetLeftPart(UriPartial.Authority)}/secrets/orders--Reports--StorageKey"));
         return PopulateApps(world);
     }

@@ -1,0 +1,26 @@
+.az-plan-input {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 4px 0;
+}
+
+.az-plan-input-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 260px;
+    flex: 1;
+}
+
+.az-plan-input-text {
+    color: var(--colorNeutralForeground3);
+    font-size: 12px;
+}
+
+.az-plan-input-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}

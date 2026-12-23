@@ -95,6 +95,20 @@ public sealed class RunningHostTests : IDisposable
     }
 
     [Fact]
+    public async Task HandOff_CarriesThePlanFileOfReview()
+    {
+        RunningHost.Write(_state, new RunningHostInfo(Environment.ProcessId, "http://127.0.0.1:5199", "tok"));
+        var handler = new ReplyHandler("{\"url\":\"http://127.0.0.1:5199/login?t=tok&launch=abc\"}");
+        var plan = Path.Combine(_state, "orders.plan.json");
+
+        await RunningHost.TryHandOffAsync(Options(), handler, CancellationToken.None);
+        await RunningHost.TryHandOffAsync(new UiHostOptions { StateRoot = _state, Open = _state, Review = plan }, handler, CancellationToken.None);
+
+        Assert.Contains("\"review\":null", handler.Requests[0].Body, StringComparison.Ordinal);
+        Assert.Contains("orders.plan.json", handler.Requests[1].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task HandOff_HostNotAnswering_IsNull()
     {
         RunningHost.Write(_state, new RunningHostInfo(Environment.ProcessId, "http://127.0.0.1:5199", "tok"));

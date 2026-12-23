@@ -2,13 +2,17 @@ using AzCfg.Core.Model;
 using AzCfg.Core.Sync;
 using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Operations;
+using AzCfg.Ui.Application.PlanReview;
 using AzCfg.Ui.Application.Remotes;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Sync;
+using AzCfg.Ui.Components.Common;
 using AzCfg.Ui.Components.KeyTree;
 using AzCfg.Ui.Features.Browse;
+using AzCfg.Ui.Features.Sync;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.FluentUI.AspNetCore.Components;
 
 namespace AzCfg.Ui.Features.Compare;
 
@@ -30,6 +34,8 @@ public sealed partial class CompareView : IDisposable
     private (ComparisonView View, bool DifferencesOnly, string? Text)? _modelSource;
     private (string Key, ConfigEnvironment Env, string? Source)? _secretFor;
     private bool _link;
+    private bool _planning;
+    private bool _comparingSecrets;
     private RemoteDraft? _pendingFor;
     private IReadOnlyDictionary<DraftKey, PendingEdit?> _pending = new Dictionary<DraftKey, PendingEdit?>();
 
@@ -42,6 +48,12 @@ public sealed partial class CompareView : IDisposable
     [Inject] private IDraftService Drafts { get; set; } = default!;
 
     [Inject] private IOperationRunner Runner { get; set; } = default!;
+
+    [Inject] private IPlanReviewOpener PlanReviews { get; set; } = default!;
+
+    [Inject] private IDialogService Dialogs { get; set; } = default!;
+
+    [Inject] private INotificationService Notifications { get; set; } = default!;
 
     [Inject] private WorkspaceState Workspace { get; set; } = default!;
 
@@ -191,6 +203,71 @@ public sealed partial class CompareView : IDisposable
         }
     }
 
+    /// <summary>Makes the transfer plan of the two environments in memory (missing keys preselected, changed ones not) and opens it in the Review plan tab.</summary>
+    private async Task PrepareTransferAsync()
+    {
+        if (_planning || Binding is not { } binding || Sides is not { } sides)
+        {
+            return;
+        }
+
+        _planning = true;
+        try
+        {
+            if (await PlanReviews.OpenTransferAsync(binding, sides.Left, sides.Right, _cts.Token) is { } error)
+            {
+                await Notifications.ToastAsync($"Could not prepare the transfer: {error}", ToastIntent.Error);
+            }
+        }
+        finally
+        {
+            _planning = false;
+        }
+    }
+
+    /// <summary>
+    /// Compares the values of the secrets of both environments (ADR 0024 D8). It says first that it reads the secrets; the result is
+    /// <c>same</c>, <c>different</c> or <c>unreadable</c> per key, never a value.
+    /// </summary>
+    private async Task CompareSecretValuesAsync()
+    {
+        if (_comparingSecrets || Binding is not { } binding || Sides is not { } sides || ComparePair.Refusal(sides.Left, sides.Right) is not null)
+        {
+            return;
+        }
+
+        var (left, right) = (CompareSides.Name(sides.Left), CompareSides.Name(sides.Right));
+        if (!await Dialogs.ConfirmAsync(
+                "Compare secret values",
+                $"This reads the secrets of {left} and {right} from their Key Vaults (it needs the permission to read secrets in both) and appears in the Key Vault logs. "
+                + "The values are only compared; none is shown.",
+                "Read and compare"))
+        {
+            return;
+        }
+
+        _comparingSecrets = true;
+        StateHasChanged();
+        try
+        {
+            var result = await Runner.RunAsync($"Compare secret values {left} ↔ {right}", OperationKind.Read,
+                ct => CompareService.CompareAsync(binding, sides.Left, sides.Right, new CompareOptions(SecretValues: true), ct), _cts.Token);
+            switch (result)
+            {
+                case OperationResult<ComparisonView>.Success success when Sides.Equals(sides):
+                    Session.SetComparison(sides.Left, sides.Right, success.Value);
+                    break;
+                case OperationResult<ComparisonView>.Failed failed:
+                    await Notifications.ToastAsync($"Could not compare the secret values: {failed.Message}", ToastIntent.Error);
+                    break;
+            }
+        }
+        finally
+        {
+            _comparingSecrets = false;
+        }
+    }
+
     private void ToggleDifferences() => _differencesOnly = !_differencesOnly;
 
     private void Search(ChangeEventArgs e) => Session.SetFilter(Session.Filter with { Text = e.Value as string });
@@ -214,18 +291,22 @@ public sealed partial class CompareView : IDisposable
         var source = (view, _differencesOnly, Session.Filter.Text);
         if (_model is null || !source.Equals(_modelSource))
         {
-            var rows = view.Rows.Where(r => (!_differencesOnly || r.Result != CompareResult.Same) && Matches(r, Session.Filter.Text));
-            _model = new KeyTreeModel<CompareRow>(rows, r => r.Key, r => r.Result != CompareResult.Same, initiallyExpanded: true);
+            var rows = view.Rows.Where(r => (!_differencesOnly || IsDifference(r)) && Matches(r, Session.Filter.Text));
+            _model = new KeyTreeModel<CompareRow>(rows, r => r.Key, IsDifference, initiallyExpanded: true);
             _modelSource = source;
         }
 
         return _model;
     }
 
+    /// <summary>A key that is not equal, or one whose secret values differ or could not be read (after <i>Compare secret values</i>, ADR 0024 D8).</summary>
+    private static bool IsDifference(CompareRow row) =>
+        row.Result != CompareResult.Same || row.SecretValues is SecretValueComparison.Different or SecretValueComparison.Unreadable;
+
     /// <summary>Equal keys that match the filter but are hidden by "differences only"; 0 without a filter.</summary>
     private int HiddenEqual(ComparisonView view) =>
         _differencesOnly && !string.IsNullOrEmpty(Session.Filter.Text)
-            ? view.Rows.Count(r => r.Result == CompareResult.Same && Matches(r, Session.Filter.Text))
+            ? view.Rows.Count(r => !IsDifference(r) && Matches(r, Session.Filter.Text))
             : 0;
 
     /// <summary>The pending edit of the row's key in the draft of the right environment: the service key, else the global key the row shows.</summary>

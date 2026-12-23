@@ -79,12 +79,17 @@ public static partial class HostSecurityExtensions
     /// <summary>A second <c>azcfg ui</c> (<see cref="RunningHost"/>): queues its launch request and returns the login URL that opens it.</summary>
     private static IResult Launch(HttpContext context, AccessToken token, LaunchRequests launches, UiHostOptions options, RunningHost.LaunchBody body)
     {
-        if (!token.Matches(context.Request.Headers[RunningHost.TokenHeader].ToString()) || options.Demo is not null || body.Path is null)
+        if (!token.Matches(context.Request.Headers[RunningHost.TokenHeader].ToString()) || options.Demo is not null || (body.Path is null && body.Review is null))
         {
             return Results.StatusCode(StatusCodes.Status401Unauthorized);
         }
 
-        var id = launches.Add(LaunchTargets.Resolve(body.Path, body.IsDefault));
+        if (body.Review is not null && LaunchTargets.ReviewPath(body.Review) is null)
+        {
+            return Results.StatusCode(StatusCodes.Status400BadRequest); // a plan file is given as a full local path only
+        }
+
+        var id = launches.Add(LaunchTargets.Resolve(body.Path, body.IsDefault, body.Review));
         return Results.Json(new RunningHost.LaunchReply($"{context.Request.Scheme}://{context.Request.Host}/login?t={token.Value}&launch={id}"));
     }
 
@@ -100,6 +105,18 @@ public static partial class HostSecurityExtensions
     private static bool IsStaticAsset(object? resource) =>
         resource is HttpContext context && context.GetEndpoint()?.Metadata.GetMetadata<StaticAssetDescriptor>() is not null;
 
+    /// <summary>
+    /// What the first launch of the host opens: the folder of <c>azcfg ui [PATH]</c> (not in the demo, which opens its own workspace) and the
+    /// plan file of <c>--review</c> (also in the demo); <c>null</c> when it opens nothing.
+    /// </summary>
+    public static LaunchRequest? InitialLaunch(UiHostOptions options)
+    {
+        var review = LaunchTargets.ReviewPath(options.Review);
+        return options.Demo is null && options.Open is not null
+            ? LaunchTargets.Resolve(options.Open, options.OpenIsDefault, review)
+            : review is null ? null : new LaunchRequest(null, Review: review);
+    }
+
     /// <summary>Prints the real login URL (G22) to the console only — never through <see cref="ILogger"/> — and opens the browser unless <c>--no-browser</c>.</summary>
     private static void Announce(WebApplication app)
     {
@@ -111,9 +128,7 @@ public static partial class HostSecurityExtensions
 
         var options = app.Services.GetRequiredService<UiHostOptions>();
         var token = app.Services.GetRequiredService<AccessToken>().Value;
-        var launch = options.Demo is null && options.Open is not null
-            ? $"&launch={app.Services.GetRequiredService<LaunchRequests>().Add(LaunchTargets.Resolve(options.Open, options.OpenIsDefault))}"
-            : string.Empty;
+        var launch = InitialLaunch(options) is { } request ? $"&launch={app.Services.GetRequiredService<LaunchRequests>().Add(request)}" : string.Empty;
         var url = $"{address.TrimEnd('/')}/login?t={token}{launch}";
         if (options.Demo is null)
         {

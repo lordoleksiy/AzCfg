@@ -4,6 +4,7 @@ using AzCfg.Ui.Application.Health;
 using AzCfg.Ui.Application.Layout;
 using AzCfg.Ui.Application.Map;
 using AzCfg.Ui.Application.Operations;
+using AzCfg.Ui.Application.PlanReview;
 using AzCfg.Ui.Application.Remotes;
 using AzCfg.Ui.Application.State;
 using AzCfg.Ui.Application.Sync;
@@ -25,6 +26,7 @@ public static class ApplicationServices
             .AddRemoteServices()
             .AddHealthServices()
             .AddLayoutServices()
+            .AddPlanReviewServices()
             .AddScoped<WorkspaceState>()
             .AddScoped<ProjectSessions>()
             .AddScoped<ProtectedUnlockState>()

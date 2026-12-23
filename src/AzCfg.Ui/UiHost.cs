@@ -1,3 +1,4 @@
+using AzCfg.Ui.Application.Launch;
 using AzCfg.Ui.Hosting;
 
 namespace AzCfg.Ui;
@@ -14,6 +15,11 @@ public static class UiHost
     public static async Task RunAsync(UiHostOptions options, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (options.Review is not null && LaunchTargets.ReviewPath(options.Review) is null)
+        {
+            throw new ArgumentException("--review needs the full local path of a plan file.", nameof(options));
+        }
+
         if (await RunningHost.TryHandOffAsync(options, null, ct) is { } url)
         {
             Console.WriteLine(options.Json ? System.Text.Json.JsonSerializer.Serialize(new { url }) : url);
@@ -42,6 +48,11 @@ public static class UiHost
         {
             args.Add($"--open={options.Open}");
             args.Add($"--open-default={options.OpenIsDefault}");
+        }
+
+        if (options.Review is not null)
+        {
+            args.Add($"--review={options.Review}");
         }
 
         return [.. args];
