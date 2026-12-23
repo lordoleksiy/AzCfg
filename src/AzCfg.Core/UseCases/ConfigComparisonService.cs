@@ -71,7 +71,7 @@ public sealed class ConfigComparisonService(ISyncService sync, SecretFingerprint
         var items = compared.Select(i => new ConfigComparisonItem(i.Key, i.Kind, i.Left is null ? null : Show(i.Left.Value), i.Right is null ? null : Show(i.Right.Value))
         {
             SameSecret = SecretOf(i.Left) is { } a && SecretOf(i.Right) is { } b && SecretVaults.SameSecret(a, b),
-            SecretValues = values.GetValueOrDefault(i.Key),
+            SecretValues = values.TryGetValue(i.Key, out var comparison) ? comparison : null,
         });
         var ignored = l.Entries.Concat(r.Entries).Where(e => !Keep(e)).Select(e => e.Key).Distinct(StringComparer.Ordinal).Count();
         return new([.. items], ignored);
@@ -85,8 +85,8 @@ public sealed class ConfigComparisonService(ISyncService sync, SecretFingerprint
         var pairs = items.Where(i => SecretOf(i.Left) is not null && SecretOf(i.Right) is not null)
             .Select(i => (i.Key, Left: SecretOf(i.Left)!, Right: SecretOf(i.Right)!)).ToList();
         var result = new Dictionary<string, SecretValueComparison>(StringComparer.Ordinal);
-        var toRead = pairs.Where(p => p.Left != p.Right).ToList();
-        foreach (var pair in pairs.Where(p => p.Left == p.Right))
+        var toRead = pairs.Where(p => SecretVaults.VersionKey(p.Left) != SecretVaults.VersionKey(p.Right)).ToList();
+        foreach (var pair in pairs.Where(p => SecretVaults.VersionKey(p.Left) == SecretVaults.VersionKey(p.Right)))
         {
             result[pair.Key] = SecretValueComparison.Same;
         }
@@ -96,11 +96,11 @@ public sealed class ConfigComparisonService(ISyncService sync, SecretFingerprint
             return result;
         }
 
-        var uris = toRead.SelectMany(p => new[] { p.Left, p.Right }).Distinct().ToList();
-        var prints = await FingerprintsAsync(uris, ct);
+        var uris = toRead.SelectMany(p => new[] { p.Left, p.Right }).GroupBy(SecretVaults.VersionKey).Select(g => g.First()).ToList();
+        var prints = (await FingerprintsAsync(uris, ct)).ToDictionary(p => SecretVaults.VersionKey(p.Key), p => p.Value);
         foreach (var (key, a, b) in toRead)
         {
-            result[key] = prints.GetValueOrDefault(a) is { } x && prints.GetValueOrDefault(b) is { } y
+            result[key] = prints.GetValueOrDefault(SecretVaults.VersionKey(a)) is { } x && prints.GetValueOrDefault(SecretVaults.VersionKey(b)) is { } y
                 ? string.Equals(x, y, StringComparison.Ordinal) ? SecretValueComparison.Same : SecretValueComparison.Different
                 : SecretValueComparison.Unreadable;
         }

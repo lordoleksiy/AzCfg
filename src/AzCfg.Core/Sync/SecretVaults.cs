@@ -23,6 +23,14 @@ internal static class SecretVaults
         .OfType<Uri>().Select(Vault).GroupBy(v => v).OrderByDescending(g => g.Count()).ThenBy(g => g.Key.AbsoluteUri, StringComparer.Ordinal)
         .Select(g => g.Key).FirstOrDefault();
 
+    /// <summary>The identity of a secret version for reading: vault, name and version (none = the current one), ignoring case.</summary>
+    public static string VersionKey(Uri secretUri)
+    {
+        var segments = secretUri.IsAbsoluteUri ? secretUri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries) : [];
+        var at = Array.IndexOf(segments, "secrets");
+        return at < 0 ? secretUri.OriginalString.ToLowerInvariant() : $"{secretUri.Host}/{string.Join('/', segments.Skip(at + 1))}".ToLowerInvariant();
+    }
+
     /// <summary>Both URIs name the same secret (same vault and name, any version); a malformed URI is the same as none.</summary>
     public static bool SameSecret(Uri a, Uri b) =>
         a.IsAbsoluteUri && b.IsAbsoluteUri
