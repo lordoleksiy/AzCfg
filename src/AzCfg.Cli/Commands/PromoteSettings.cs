@@ -38,8 +38,19 @@ public sealed class PromoteSettings : PushSettings
     [Description("Migration step 2: with FROM = ENV@REMOTE, delete from the app's settings the keys App Configuration already holds with the same value. The app restarts.")]
     public bool Delete { get; init; }
 
+    [CommandOption("--plan [FILE]")]
+    [Description("Do not apply: make a plan file of the transfer (checked again when it is applied with 'push --in FILE', completed in 'azcfg ui --review FILE'). Without FILE the plan JSON goes to stdout and nothing else does. Secret values are never in it. Works with --changed, --with-global and --key; not with --global, --delete, --in or env@remote. An existing FILE needs --yes.")]
+    public FlagValue<string> Plan { get; init; } = new();
+
+    public override bool QuietNotices => Json || (Plan.IsSet && Plan.Value is null);
+
     public override ValidationResult Validate()
     {
+        if (Plan.IsSet && (Global || Delete || In is not null || Remote is not null || From.Contains('@', StringComparison.Ordinal) || To.Contains('@', StringComparison.Ordinal)))
+        {
+            return ValidationResult.Error("--plan makes a plan file of a transfer between App Configuration environments; it cannot be combined with --global, --delete, --in or an ENV@REMOTE side.");
+        }
+
         if (Delete && (Global || In is not null))
         {
             return ValidationResult.Error("--delete removes migrated keys from the app; it cannot be combined with --global or --in.");

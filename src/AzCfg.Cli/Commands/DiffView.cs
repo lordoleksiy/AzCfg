@@ -18,13 +18,13 @@ public static class DiffView
             var table = new Table().AddColumn("Key").AddColumn("Status").AddColumn(Markup.Escape(left)).AddColumn(Markup.Escape(right));
             foreach (var item in comparison.Items)
             {
-                table.AddRow(Markup.Escape(item.Key), Status(item.Kind, left, right), Show(item.Key, item.Left), Show(item.Key, item.Right));
+                table.AddRow(Markup.Escape(item.Key), Status(item, left, right), Show(item.Key, item.Left), Show(item.Key, item.Right));
             }
 
             console.Write(table);
         }
 
-        if (sameCount > 0 && !comparison.Items.Any(i => i.Kind == ComparisonKind.Same))
+        if (sameCount > 0)
         {
             console.MarkupLine($"{sameCount} equal keys hidden (use --same).");
         }
@@ -47,13 +47,25 @@ public static class DiffView
         console.MarkupLine($"[yellow]{missing.Count} keys are missing from some environments.[/]");
     }
 
-    private static string Status(ComparisonKind kind, string left, string right) => kind switch
+    /// <summary>The kind, plus <c>(same secret)</c> for two references to one secret and the secret-value verdict of <c>--secret-values</c>.</summary>
+    private static string Status(ConfigComparisonItem item, string left, string right)
     {
-        ComparisonKind.Same => "same",
-        ComparisonKind.Different => "different",
-        ComparisonKind.OnlyLeft => $"only in {Markup.Escape(left)}",
-        _ => $"only in {Markup.Escape(right)}",
-    };
+        var text = item.Kind switch
+        {
+            ComparisonKind.Same => "same",
+            ComparisonKind.Different => "different",
+            ComparisonKind.OnlyLeft => $"only in {Markup.Escape(left)}",
+            _ => $"only in {Markup.Escape(right)}",
+        };
+        var mark = item.SameSecret ? " (same secret)" : string.Empty;
+        return item.SecretValues switch
+        {
+            SecretValueComparison.Same => $"{text}{mark}, values equal",
+            SecretValueComparison.Different => $"{text}{mark}, values differ",
+            SecretValueComparison.Unreadable => $"{text}{mark}, values unreadable",
+            _ => text + mark,
+        };
+    }
 
     private static string Show(string key, ComparisonValue? value) => value switch
     {

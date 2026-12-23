@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AzCfg.Cli;
 using AzCfg.Cli.Commands;
+using AzCfg.Cli.Tests.Scenario;
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Environments;
 using AzCfg.Core.Health;
@@ -27,6 +28,7 @@ public sealed class DiffCommandTests
         public ConfigComparison Comparison { get; init; } = new([], 0);
         public Func<ConfigEnvironment, RemoteConfig> Remote { get; init; } = e => new(e, [], []);
         public List<(CompareSide Left, CompareSide Right)> Compared { get; } = [];
+        public List<CompareOptions> Options { get; } = [];
         public List<string> Read { get; } = [];
         public EnvironmentMap Map { get; init; } = new([], []);
         public List<EnvironmentMapOptions> Mapped { get; } = [];
@@ -58,6 +60,12 @@ public sealed class DiffCommandTests
         {
             s.Compared.Add((left, right));
             return Task.FromResult(s.Comparison);
+        }
+
+        public Task<ConfigComparison> CompareAsync(ProjectBinding binding, CompareSide left, CompareSide right, CompareOptions options, CancellationToken ct)
+        {
+            s.Options.Add(options);
+            return CompareAsync(binding, left, right, ct);
         }
     }
 
@@ -239,6 +247,53 @@ public sealed class DiffCommandTests
         Assert.Contains("Timeout", output);
         Assert.Contains("same", output);
         Assert.DoesNotContain("hidden", output);
+    }
+
+    [Fact]
+    public async Task Secret_values_are_compared_only_on_request_and_shown_as_a_verdict_never_a_value()
+    {
+        var s = new Stubs
+        {
+            Comparison = new(
+                [
+                    Item("Db:Password", ComparisonKind.Same, null, null, secret: true) with { SecretValues = SecretValueComparison.Different },
+                    Item("Bus:Key", ComparisonKind.Same, null, null, secret: true) with { SecretValues = SecretValueComparison.Same },
+                    Item("Smtp:Password", ComparisonKind.Same, null, null, secret: true) with { SecretValues = SecretValueComparison.Unreadable },
+                    Item("Cache:Key", ComparisonKind.Same, null, null, secret: true) with { SameSecret = true },
+                ],
+                0),
+        };
+
+        var (exit, output) = await Run(s, "dev", "test", "--secret-values");
+
+        Assert.Equal(0, exit);
+        Assert.Equal(new CompareOptions(SecretValues: true), Assert.Single(s.Options));
+        ScenarioOutput.AssertLine(output, "Db:Password", "values differ");
+        ScenarioOutput.AssertLine(output, "Smtp:Password", "values unreadable");
+        Assert.DoesNotContain("Bus:Key", output);
+        Assert.DoesNotContain("Cache:Key", output);
+        Assert.Contains("2 equal keys hidden", output);
+
+        (_, output) = await Run(s, "dev", "test", "--secret-values", "--same");
+        ScenarioOutput.AssertLine(output, "Bus:Key", "values equal");
+        ScenarioOutput.AssertLine(output, "Cache:Key", "same (same secret)");
+
+        (_, output) = await Run(s, "dev", "test", "--secret-values", "--json");
+        var items = ScenarioJson.Parse(output).GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("key").GetString()!);
+        Assert.Equal(["Db:Password", "Smtp:Password"], items.Keys);
+        Assert.Equal(["different", "unreadable"], items.Values.Select(i => i.GetProperty("secretValues").GetString()));
+        Assert.DoesNotContain("secretValues", (await Run(new Stubs { Comparison = new([Item("Cache:Key", ComparisonKind.Different, null, null, secret: true) with { SameSecret = true }], 0) }, "dev", "test", "--json")).Output);
+
+        await Run(s, "dev", "test");
+        Assert.Equal(3, s.Options.Count);
+        Assert.Equal(4, s.Compared.Count);
+    }
+
+    [Fact]
+    public async Task Secret_values_only_make_sense_for_two_environments()
+    {
+        await Assert.ThrowsAnyAsync<CommandRuntimeException>(() => Run(new Stubs(), "--services", "--secret-values"));
+        await Assert.ThrowsAnyAsync<CommandRuntimeException>(() => Run(new Stubs(), "--missing", "--all", "--secret-values"));
     }
 
     [Fact]

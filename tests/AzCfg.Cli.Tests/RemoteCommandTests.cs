@@ -182,7 +182,8 @@ public sealed class RemoteCommandTests
             .AddSingleton<IEditorLauncher>(new StubEditor(s))
             .AddSingleton<IResourceDiscovery>(new StubDiscovery())
             .AddSingleton<IProjectSettingsService, Commands.StubProjectSettings>()
-            .AddSingleton<IEnvironmentResolver, SeparateStoresResolver>();
+            .AddSingleton<IEnvironmentResolver, SeparateStoresResolver>()
+            .AddSingleton<AzCfg.Core.Plans.IPlanFileService>(new Plans.FakePlanFileService());
         var app = new CommandApp(new TypeRegistrar(services));
         app.Configure(c =>
         {

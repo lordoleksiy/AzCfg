@@ -1,6 +1,7 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Mapping;
 using AzCfg.Core.Model;
+using AzCfg.Core.Plans;
 using AzCfg.Core.Sync;
 using AzCfg.Core.UseCases;
 using Spectre.Console;
@@ -14,12 +15,18 @@ namespace AzCfg.Cli.Commands;
 /// with <see cref="EditJsonPatch"/> instead and no editor starts. Both modes plan with the export as <c>BaseJson</c>, so Azure changes made after the
 /// export are not reverted. <c>--json</c> without patch flags only prints the export JSON. Secrets appear only as <c>{"@kv": name}</c>; values are never accepted.
 /// </summary>
-public sealed class EditCommand(IProjectService projects, ISyncService sync, IUserStateStore state, IEnvironmentResolver resolver, IResourceDiscovery discovery, IAnsiConsole console, IEditorLauncher editor)
+public sealed class EditCommand(IProjectService projects, ISyncService sync, IUserStateStore state, IEnvironmentResolver resolver, IResourceDiscovery discovery, IAnsiConsole console, IEditorLauncher editor, IPlanFileService planFiles)
     : PushCommandBase<EditSettings>(projects, sync, state, resolver, discovery, console)
 {
     public override async Task<int> ExecuteAsync(CommandContext context, EditSettings settings, CancellationToken ct)
     {
         var (binding, env) = await ResolveAsync(settings, ct);
+        if (settings.Plan.IsSet)
+        {
+            var file = await planFiles.CreateEditAsync(binding, env, Edits(settings), ct);
+            return await PlanFiles.EmitAsync(Console, file, settings.Plan, settings.Json, settings.Yes, ct);
+        }
+
         var exported = await Sync.ExportJsonAsync(binding, env, ct);
         if (settings.Json && !settings.HasPatch)
         {
@@ -36,6 +43,21 @@ public sealed class EditCommand(IProjectService projects, ISyncService sync, IUs
         }
 
         return await PushAsync(settings, binding, env, new PushSource.EditedJson(edited, BaseJson: exported), ct);
+    }
+
+    /// <summary>The patch flags as plan edits: <c>--set KEY</c> without a value is <c>null</c> (typed when the plan is applied).</summary>
+    private static List<PlanEdit> Edits(EditSettings settings)
+    {
+        var scope = settings.Global ? ConfigScope.Global : ConfigScope.Service;
+        List<PlanEdit> edits = [.. settings.Unset.Select(k => new PlanEdit.Delete(new ScopedKey(scope, k)))];
+        foreach (var pair in settings.Set)
+        {
+            var i = pair.IndexOf('=', StringComparison.Ordinal);
+            edits.Add(new PlanEdit.Set(new ScopedKey(scope, i < 0 ? pair : pair[..i]), i < 0 ? null : pair[(i + 1)..]));
+        }
+
+        edits.AddRange(settings.Secret.Select(Split).Select(s => new PlanEdit.Reference(new ScopedKey(scope, s.Key), s.Value)));
+        return edits;
     }
 
     /// <summary>

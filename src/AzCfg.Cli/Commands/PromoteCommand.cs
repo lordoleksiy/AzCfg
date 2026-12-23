@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Model;
+using AzCfg.Core.Plans;
 using AzCfg.Core.Remotes;
 using AzCfg.Core.Sync;
 using AzCfg.Core.UseCases;
@@ -20,10 +21,11 @@ namespace AzCfg.Cli.Commands;
 /// App Configuration does not hold yet are planned as they are (<see cref="IMigrationService.PlanCopyAsync"/>, Key Vault references as the same
 /// reference) and applied like <c>push</c>; <c>--delete</c> is step 2: it plans removing the keys App
 /// Configuration already holds from the app (<see cref="IMigrationService.PlanRemoveMigratedAsync"/>) and applies it with the usual confirmation (the app restarts).
+/// <c>--plan [FILE]</c> makes a plan file of the transfer instead of applying it (<see cref="PlanFiles.EmitAsync"/>, ADR 0024).
 /// Throws <see cref="InvalidOperationException"/> for an environment outside the profile.
 /// </summary>
 public sealed class PromoteCommand(
-    IProjectService projects, ISyncService sync, IMigrationService migration, IUserStateStore state, IEnvironmentResolver resolver, IResourceDiscovery discovery, IAnsiConsole console, IEditorLauncher editor)
+    IProjectService projects, ISyncService sync, IMigrationService migration, IUserStateStore state, IEnvironmentResolver resolver, IResourceDiscovery discovery, IAnsiConsole console, IEditorLauncher editor, IPlanFileService planFiles)
     : PushCommandBase<PromoteSettings>(projects, sync, state, resolver, discovery, console)
 {
     private ConfigEnvironment? from;
@@ -41,6 +43,12 @@ public sealed class PromoteCommand(
         var (binding, to) = await ResolveAsync(settings, ct);
         var (fromName, fromRemote) = RemoteResolver.SplitSide(settings.From);
         from = RemoteResolver.Resolve(await FindEnvironmentAsync(fromName, ct), binding, fromRemote);
+
+        if (settings.Plan.IsSet)
+        {
+            var plan = await planFiles.CreateTransferAsync(binding, from, to, new PromoteOptions(settings.Changed, settings.WithGlobal), settings.Key.Length == 0 ? null : settings.Key, ct);
+            return await PlanFiles.EmitAsync(Console, plan, settings.Plan, settings.Json, settings.Yes, ct);
+        }
 
         if (settings.Delete)
         {
@@ -61,6 +69,11 @@ public sealed class PromoteCommand(
 
         // Before the editor opens (a stale base can only add a conflict, never hide one).
         var transfer = settings.Changed || settings.WithGlobal;
+        if (transfer && settings.In is not null)
+        {
+            CliWarning.Write(Console, settings.Json, "--in with --changed or --with-global reads the target's current state only when it is applied, so a key changed in the target after the file was prepared is not noticed. Make a plan file instead, which is checked against what it saw: azcfg promote FROM TO --changed --plan FILE, then azcfg push --in FILE.");
+        }
+
         var baseJson = transfer && !(settings.In is null && settings.Json) ? await Sync.ExportJsonAsync(binding, to, ct) : null;
         var json = settings.In is { } file
             ? await File.ReadAllTextAsync(file, ct)

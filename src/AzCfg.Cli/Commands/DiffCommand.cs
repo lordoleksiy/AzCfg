@@ -63,8 +63,11 @@ public sealed class DiffCommand(IProjectService projects, ISyncService sync, ICo
             throw new InvalidOperationException("Cannot compare local with local: name an environment (e.g. 'azcfg diff prod').");
         }
 
-        var result = await comparison.CompareAsync(binding, left, right, ct);
-        var shown = settings.Same ? result.Items : [.. result.Items.Where(i => i.Kind != ComparisonKind.Same)];
+        var result = settings.SecretValues
+            ? await comparison.CompareAsync(binding, left, right, new CompareOptions(SecretValues: true), ct)
+            : await comparison.CompareAsync(binding, left, right, ct);
+        // Names equal but secret values different or unreadable is a difference worth listing.
+        var shown = settings.Same ? result.Items : [.. result.Items.Where(i => i.Kind != ComparisonKind.Same || i.SecretValues is SecretValueComparison.Different or SecretValueComparison.Unreadable)];
         var report = result with { Items = shown };
 
         if (settings.Json)
@@ -73,7 +76,7 @@ public sealed class DiffCommand(IProjectService projects, ISyncService sync, ICo
             return 0;
         }
 
-        DiffView.Render(console, Name(left), Name(right), report, result.Items.Count(i => i.Kind == ComparisonKind.Same));
+        DiffView.Render(console, Name(left), Name(right), report, settings.Same ? 0 : result.Items.Count - shown.Count);
         return 0;
     }
 

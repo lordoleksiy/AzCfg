@@ -60,6 +60,7 @@ description: Read and change a .NET project's Azure App Configuration and Key Va
 | Reference an existing secret | after OK `azcfg edit --secret Db:Password=orders--Db--Password --json --yes` |
 | Copy new keys dev → stage | write the promote file, then after OK `azcfg promote dev stage --in promote.json --json --yes` |
 | Transfer missing, changed and global keys dev → stage | see *Transfer between environments* |
+| Prepare a change for a person to complete | `azcfg promote dev stage --changed --plan FILE` or `azcfg edit --set K=V --plan FILE`, then `azcfg plan --in FILE --json` (see *Prepare a plan for a person*) |
 | Keep keys local only | `azcfg ignore add "Logging:*" --json` (nothing is deleted) |
 
 ## Transfer between environments
@@ -81,6 +82,25 @@ thing and cannot be combined with `--with-global`; a global key that the service
 5. The plan is made over stage as it is when you run the command: a key someone changed in stage **after your export is not
    reported as a conflict and would be overwritten**. So right before applying run the export of step 1 again and compare it
    with the first one. If it differs, show the person what changed, update the file and ask again.
+
+## Prepare a plan for a person
+
+A plan file holds a change that is not applied yet. Use it when a value must be typed (a secret), or the person wants to review and
+apply it themselves. It is checked against Azure again whenever it is read.
+
+1. Make it: `azcfg promote dev stage --changed --with-global --plan FILE`, or `azcfg edit --env stage --set Api:Url=https://x --secret Db:Password=orders--Db--Password --plan FILE`
+   (`--set KEY` without `=` leaves the value to the person). Without `FILE` the plan JSON goes to stdout. It writes nothing to Azure. Keep
+   the file out of the repository (a temp folder) and **do not commit it**: a plain value can be private.
+2. Check it: `azcfg plan --in FILE --json` (exit 1 unless every row is ready or needs no change). Each `rows[]` has `status`, `reason`,
+   `message` and, for a secret, `secretName` and `vault`. Report the rows by status.
+3. **Never ask for, read or type a secret value.** A `requiresInput` row with `sensitive` is for the person. If the secret already exists in the
+   target vault, prefer a reference row (`edit --secret KEY=NAME --plan FILE`): it needs no value.
+4. **Never run `azcfg push --in` yourself.** Hand the file over: `azcfg ui --review FILE` (review and complete it), or `azcfg push --in FILE`
+   (asks for the missing values hidden, then the usual confirmations). Say which rows need a value and which are blocked.
+5. `blocked` + `stale`: the key changed in Azure since the plan; show `current` from the check and make the plan again. `blocked` +
+   `secretUpdated`: the secret changed since the plan, applied already or written by someone else; ask the person, never retry on your own.
+   Other reasons (`vaultUnknown`, `secretNotFound`...) are in `message`; one blocked row refuses the whole push, nothing is written.
+6. `azcfg diff dev stage --secret-values` compares secret values by fingerprint and **reads the secrets**; run it only when the person asks.
 
 ## Secret actions in a plan
 

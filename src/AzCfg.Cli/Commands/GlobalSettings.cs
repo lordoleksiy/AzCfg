@@ -21,4 +21,7 @@ public class GlobalSettings : CommandSettings
     [CommandOption("--project <PATH>")]
     [Description("Project folder (defaults to the current directory).")]
     public string Project { get; init; } = Directory.GetCurrentDirectory();
+
+    /// <summary>Suppresses human notices that would pollute stdout: <c>--json</c>, or a plan file printed to stdout.</summary>
+    public virtual bool QuietNotices => Json;
 }

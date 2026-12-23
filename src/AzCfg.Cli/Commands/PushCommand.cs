@@ -1,5 +1,6 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Model;
+using AzCfg.Core.Plans;
 using AzCfg.Core.Sync;
 using AzCfg.Core.UseCases;
 using Spectre.Console;
@@ -12,13 +13,19 @@ namespace AzCfg.Cli.Commands;
 /// <c>--delete</c> also deletes remote keys deleted locally. Conflicts refuse the push (exit 1).
 /// A needed Key Vault is chosen interactively and saved in the binding. Confirmation is skipped by <c>--yes</c>, except for a protected
 /// environment, which needs its name (prompt or <c>--confirm</c>); <c>--json</c> never prompts and throws when a confirmation or vault choice is missing.
-/// Failed keys exit 1.
+/// Failed keys exit 1. <c>--in FILE</c> applies a plan file instead (<see cref="PlanFileApplier"/>, ADR 0024).
 /// </summary>
-public sealed class PushCommand(IProjectService projects, ISyncService sync, IUserStateStore state, IEnvironmentResolver resolver, IResourceDiscovery discovery, IAnsiConsole console)
+public sealed class PushCommand(IProjectService projects, ISyncService sync, IUserStateStore state, IEnvironmentResolver resolver, IResourceDiscovery discovery, IAnsiConsole console, IPlanFileService planFiles)
     : PushCommandBase<PushFilesSettings>(projects, sync, state, resolver, discovery, console)
 {
     public override async Task<int> ExecuteAsync(CommandContext context, PushFilesSettings settings, CancellationToken ct)
     {
+        if (settings.In is { } path)
+        {
+            var file = await PlanFiles.ReadAsync(Path.GetFullPath(path), ct);
+            return await new PlanFileApplier(planFiles, State, Discovery, Console).RunAsync(await ResolveForPlanFileAsync(settings, file, ct), file, settings, ct);
+        }
+
         var (binding, env) = await ResolveAsync(settings, ct);
         return await PushAsync(settings, binding, env, new PushSource.LocalFiles(settings.Delete, IncludeLocalOnly: settings.Key.Length == 0 ? null : settings.Key, DeleteGlobal: settings.Key.Length == 0 ? null : settings.Key, KeepPlain: settings.Plain.Length == 0 ? null : settings.Plain), ct);
     }
