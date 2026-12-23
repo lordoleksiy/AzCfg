@@ -59,7 +59,10 @@ public static class EnvironmentMapBuilder
         var entries = own.Select((o, i) => o?.GetValueOrDefault(key) ?? globals[i]?.GetValueOrDefault(key)).ToList();
         var reference = entries.First(e => e is not null)!;
         List<MapCell?> cells = [LocalCell(key, reference, entries.Any(e => e is not null && SecretUri(e.Value) is not null), local, layers)];
-        cells.AddRange(entries.Select((e, i) => stores[i] is null ? new MapCell(MapRelation.Unavailable) : Cell(e, reference)));
+        var secrets = entries.Select(e => e is null ? null : SecretVaults.ReferencedUri(e.Value)).ToList();
+        cells.AddRange(entries.Select((e, i) => stores[i] is null
+            ? new MapCell(MapRelation.Unavailable)
+            : Cell(e, reference) with { SameSecret = secrets[i] is { } uri && secrets.Where((other, j) => j != i && other is not null).Any(other => SecretVaults.SameSecret(uri, other!)) }));
 
         var ignored = IgnoreRules.IsIgnored(local?.Ignore, key, ConfigScope.Service);
         return new(

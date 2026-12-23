@@ -45,8 +45,8 @@ public sealed class ViewReadCountTests
         var reloaded = await world.Configuration.LoadAsync(world.Binding, ConfigurationWorld.Dev, session.Remote, default);
 
         Assert.Equal(0, world.ConfigStore.Reads);
-        // Key Vault references are fingerprinted again (one read per reference) so the diff reflects the edit.
-        Assert.Equal(secretReads + 1, world.SecretStore.Gets);
+        // The in-memory vault stamps every secret with UpdatedOn, so the cached fingerprint is reused: no secret is read again.
+        Assert.Equal(secretReads, world.SecretStore.Gets);
         Assert.Equal(DiffKind.Conflict, reloaded.Snapshot!.Diff!.Items.Single(i => i.Key == "Db:Host").Kind);
         Assert.Equal("edited", reloaded.Rows.Single(r => r.Key == "Db:Host").Local!.Value);
         Assert.Equal("h", reloaded.Rows.Single(r => r.Key == "Db:Host").Remote!.Value);
