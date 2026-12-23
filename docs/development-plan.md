@@ -94,8 +94,6 @@ continues here.
   `prod`.
 - New in 1.7.0: a real concurrent change, the Key Vault limits of ADR 0024 D4 (`updatedOn` has a resolution of one second), the hidden prompt
   of `push --in` in a real terminal, comparing secret values without the permission in one vault.
-- Known, older than 1.7.0: after a partial apply (412) the Sync basket drops the failed key instead of marking it, because the store reports
-  `service:Key` and the basket holds `Key` (`PushView`, `Session.CompleteBasket`). The error message itself is right.
 - Not verified: the launch shortcut after a restart of Windows, and on Linux and macOS.
 - Two unrelated secrets with an equal value are linked by default on push (ADR 0018 B3); the plan shows it, the UI can switch the row.
 - Owner, repository settings: protect `master`.
