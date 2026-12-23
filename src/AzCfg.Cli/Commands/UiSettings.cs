@@ -27,6 +27,10 @@ public sealed class UiSettings : GlobalSettings
     [Description("Run on an in-memory demo world instead of Azure: 'full' (default) or 'empty'.")]
     public FlagValue<string>? Demo { get; init; }
 
+    [CommandOption("--review <FILE>")]
+    [Description("Open the Review plan tab with this plan file (made with 'promote --plan' or 'edit --plan'); also works in --demo and in an instance that is already running.")]
+    public string? Review { get; init; }
+
     [CommandOption("--install-shortcut")]
     [Description("Create a per-user shortcut that runs 'azcfg ui' (Start menu and desktop on Windows, ~/.local/share/applications on Linux, ~/Applications on macOS), then exit.")]
     public bool InstallShortcut { get; init; }
@@ -42,6 +46,10 @@ public sealed class UiSettings : GlobalSettings
     {
         if (Port is < 0 or > 65535)
             return ValidationResult.Error("--port must be between 0 and 65535.");
+        if (Review is not null && (InstallShortcut || RemoveShortcut))
+            return ValidationResult.Error("--review cannot be combined with --install-shortcut or --remove-shortcut.");
+        if (Review is not null && !File.Exists(Review))
+            return ValidationResult.Error($"Plan file '{Review}' does not exist.");
         if (InstallShortcut && RemoveShortcut)
             return ValidationResult.Error("--install-shortcut and --remove-shortcut cannot be used together.");
         if ((InstallShortcut || RemoveShortcut) && (Path is not null || Port != 0 || NoBrowser || Demo is { IsSet: true }))
@@ -61,5 +69,6 @@ public sealed class UiSettings : GlobalSettings
         Demo = DemoMode,
         Open = System.IO.Path.GetFullPath(Path ?? Directory.GetCurrentDirectory()),
         OpenIsDefault = Path is null,
+        Review = Review is null ? null : System.IO.Path.GetFullPath(Review),
     };
 }

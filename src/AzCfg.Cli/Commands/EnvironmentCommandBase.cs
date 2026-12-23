@@ -1,5 +1,6 @@
 using AzCfg.Core.Abstractions;
 using AzCfg.Core.Model;
+using AzCfg.Core.Plans;
 using AzCfg.Core.Remotes;
 using AzCfg.Core.UseCases;
 using Spectre.Console;
@@ -31,7 +32,7 @@ public abstract class EnvironmentCommandBase<TSettings>(IProjectService projects
         var profile = await State.LoadProfileAsync(ct) ?? throw new InvalidOperationException("No profile found. Run 'azcfg init' first.");
         var repo = Path.GetFullPath(settings.Project);
         var resolution = await Projects.ResolveAsync(repo, ct);
-        ManifestNoticeView.Render(Console, resolution, settings.Json);
+        ManifestNoticeView.Render(Console, resolution, settings.QuietNotices);
         var binding = await GetBindingAsync(repo, resolution, settings, ct);
         var requested = RequestedEnv(settings) ?? binding.ActiveEnvironment ?? "dev";
         var (name, side) = RemoteResolver.SplitSide(requested);
@@ -42,6 +43,33 @@ public abstract class EnvironmentCommandBase<TSettings>(IProjectService projects
         }
 
         return (binding, RemoteResolver.Resolve(Find(profile, name), binding, side ?? option));
+    }
+
+    /// <summary>
+    /// Resolves the project and the profile for a plan file (ADR 0024): the target is the environment of the file, so an explicit
+    /// <c>--env</c> must name the same one; remotes are not supported.
+    /// </summary>
+    protected async Task<PlanFileContext> ResolveForPlanFileAsync(TSettings settings, PlanFile file, CancellationToken ct)
+    {
+        if ((settings as IRemoteSettings)?.Remote is not null || settings.Env?.Contains('@', StringComparison.Ordinal) == true)
+        {
+            throw new InvalidOperationException("Plan files do not support App Service / Function App remotes.");
+        }
+
+        if (settings.Env is { } requested && !requested.Equals(file.Target.Environment, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"--env {requested} differs from the environment of the plan file ('{file.Target.Environment}'); the file decides.");
+        }
+
+        var profile = await State.LoadProfileAsync(ct) ?? throw new InvalidOperationException("No profile found. Run 'azcfg init' first.");
+        var repo = Path.GetFullPath(settings.Project);
+        var resolution = await Projects.ResolveAsync(repo, ct);
+        ManifestNoticeView.Render(Console, resolution, settings.QuietNotices);
+        var binding = await GetBindingAsync(repo, resolution, settings, ct);
+        var environments = resolver.Resolve(profile);
+        var target = environments.FirstOrDefault(e => e.Name.Equals(file.Target.Environment, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Environment '{file.Target.Environment}' of the plan file is not in the profile.");
+        return new PlanFileContext(binding, environments, target);
     }
 
     protected async Task<ConfigEnvironment> FindEnvironmentAsync(string name, CancellationToken ct) =>

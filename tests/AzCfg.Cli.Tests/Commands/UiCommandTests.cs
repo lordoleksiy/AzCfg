@@ -61,6 +61,32 @@ public sealed class UiCommandTests
     }
 
     [Fact]
+    public void Review_is_passed_to_the_host_as_a_full_path_also_in_the_demo()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            Assert.Equal(0, RunRecording("ui", "--review", file, "--no-browser"));
+            Assert.Equal(Path.GetFullPath(file), RecordingUiCommand.Started!.Review);
+            Assert.Equal(0, RunRecording("ui", "--review", file, "--demo"));
+            Assert.Equal((Path.GetFullPath(file), "full"), (RecordingUiCommand.Started!.Review, RecordingUiCommand.Started.Demo));
+            Assert.Equal(0, RunRecording("ui"));
+            Assert.Null(RecordingUiCommand.Started!.Review);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void A_missing_review_file_does_not_start_the_host()
+    {
+        Assert.NotEqual(0, RunRecording("ui", "--review", Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.json")));
+        Assert.Null(RecordingUiCommand.Started);
+    }
+
+    [Fact]
     public void A_missing_PATH_does_not_start_the_host()
     {
         Assert.NotEqual(0, RunRecording("ui", Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}")));

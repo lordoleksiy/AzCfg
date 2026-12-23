@@ -13,6 +13,8 @@ public abstract class PushCommandBase<TSettings>(IProjectService projects, ISync
 {
     protected ISyncService Sync { get; } = sync;
 
+    protected IResourceDiscovery Discovery { get; } = discovery;
+
     /// <summary>Plans <paramref name="source"/>; a derived command overrides it to restrict or prepare the plan (<c>--key</c>).</summary>
     protected virtual Task<SyncPlan> PlanAsync(TSettings settings, ProjectBinding binding, ConfigEnvironment env, PushSource source, CancellationToken ct) =>
         Sync.PlanPushAsync(binding, env, source, ct);
@@ -51,54 +53,31 @@ public abstract class PushCommandBase<TSettings>(IProjectService projects, ISync
                 throw new InvalidOperationException("A Key Vault must be chosen for new secrets; run interactively without --json/--yes.");
             }
 
-            var vault = Console.Prompt(new SelectionPrompt<AzureResource>().Title("Key Vault for new secrets:").AddChoices(await discovery.FindKeyVaultsAsync(ct)).UseConverter(v => Markup.Escape(v.Name)));
+            var vault = Console.Prompt(new SelectionPrompt<AzureResource>().Title("Key Vault for new secrets:").AddChoices(await Discovery.FindKeyVaultsAsync(ct)).UseConverter(v => Markup.Escape(v.Name)));
             binding = binding with { VaultByEnvironment = new Dictionary<string, Uri>(binding.VaultByEnvironment) { [env.Name] = vault.Endpoint } };
             await State.SaveBindingAsync(binding, ct);
             plan = await PlanAsync(settings, binding, env, source, ct);
         }
 
-        // ADR 0018 amendment 1, A2: an existing secret is never overwritten silently; --yes and --json need the explicit flag.
-        var existing = ExistingSecretBlocked(plan);
-        if (existing && !settings.OverwriteSecrets && (settings.Json || settings.Yes))
+        var outcome = ApplyConfirmation.Ask(Console, settings, plan, () =>
         {
-            return Refuse(settings, plan, $"[red]Push refused: Key Vault secret(s) of {Markup.Escape(string.Join(", ", ApplyGuard.ExistingSecretKeys(plan).Order(StringComparer.Ordinal)))} already exist or could not be checked; pass --overwrite-secrets to write a new version of them.[/]");
-        }
-
-        if (!settings.Json)
-        {
-            PlanView.Render(Console, plan);
-            WarnIfNothingPulled(binding, source);
-        }
-
-        var overwrite = settings.OverwriteSecrets;
-        if (existing && !overwrite)
-        {
-            overwrite = Console.Confirm("[yellow]Existing Key Vault secrets (or secrets that could not be checked) will get a new version.[/] Overwrite them?", false);
-            if (!overwrite)
+            if (!settings.Json)
             {
-                return Cancel();
+                PlanView.Render(Console, plan);
+                WarnIfNothingPulled(binding, source);
             }
+        });
+        if (outcome.Refusal is { } refusal)
+        {
+            return Refuse(settings, plan, refusal);
         }
 
-        var confirmed = settings.Confirm;
-        if (env.IsProtected)
+        if (outcome.Options is not { } applyOptions)
         {
-            confirmed ??= settings.Json
-                ? throw new InvalidOperationException($"'{env.Name}' is protected; pass --confirm {env.Name}.")
-                : Console.Prompt(new TextPrompt<string>($"Type [bold]{Markup.Escape(env.Name)}[/] to apply:"));
-        }
-        else if (!Confirm(settings, "Apply these changes?"))
-        {
-            return Cancel();
+            return 1;
         }
 
-        var global = plan.TouchesGlobal && Confirm(settings, "[yellow]Global keys are shared by every service.[/] Apply them?");
-        if (plan.TouchesGlobal && !global)
-        {
-            return Cancel();
-        }
-
-        var result = await Sync.ApplyAsync(plan, new ApplyOptions(confirmed, global, overwrite), ct);
+        var result = await Sync.ApplyAsync(plan, applyOptions, ct);
         return Report(settings, result, $"Applied {result.Applied} change(s).");
     }
 
@@ -109,18 +88,6 @@ public abstract class PushCommandBase<TSettings>(IProjectService projects, ISync
             WarningsView.RenderNoActiveEnvironment(Console, binding);
         }
     }
-
-    private bool Confirm(TSettings settings, string question) =>
-        settings.Yes || (settings.Json ? throw new InvalidOperationException("--json requires --yes to confirm.") : Console.Confirm(question, false));
-
-    private int Cancel()
-    {
-        Console.MarkupLine("Cancelled.");
-        return 1;
-    }
-
-    private static bool ExistingSecretBlocked(SyncPlan plan) =>
-        ApplyGuard.Check(plan, new ApplyOptions(plan.Environment.Name, true)).Contains(ApplyBlocker.ExistingSecretNotConfirmed);
 
     private static bool DuplicateBlocked(SyncPlan plan) =>
         ApplyGuard.Check(plan, new ApplyOptions(plan.Environment.Name, true)).Contains(ApplyBlocker.DuplicateLocalKey);
@@ -140,18 +107,5 @@ public abstract class PushCommandBase<TSettings>(IProjectService projects, ISync
         return 1;
     }
 
-    private int Report(TSettings settings, ApplyResult result, string message)
-    {
-        if (settings.Json)
-        {
-            Console.Profile.Out.Writer.WriteLine(CliJson.Serialize(result));
-        }
-        else
-        {
-            Console.MarkupLine(message);
-            result.Failed.ToList().ForEach(k => Console.MarkupLineInterpolated($"[red]Failed:[/] {k}"));
-        }
-
-        return result.Failed.Count > 0 ? 1 : 0;
-    }
+    private int Report(TSettings settings, ApplyResult result, string message) => ApplyReport.Write(Console, settings.Json, result, message);
 }
