@@ -38,11 +38,11 @@
         {
             <FluentMessageBar Intent="MessageBarIntent.Info" Layout="MessageBarLayout.SingleLine" AllowDismiss="false" role="status">@message</FluentMessageBar>
         }
-        @if (State.Check is null)
+        @if (State.Check is null && State.CheckError is null)
         {
             <div class="az-plan-loading" role="status"><FluentSpinner Size="SpinnerSize.Tiny" /><span>Checking the plan against Azure…</span></div>
         }
-        else
+        else if (State.Check is not null)
         {
             <div class="az-plan-toolbar" role="toolbar" aria-label="Plan">
                 <label class="az-plan-all">
