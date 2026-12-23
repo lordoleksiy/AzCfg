@@ -23,19 +23,25 @@ public sealed record PlanReviewRow(
     SecretAction? Action,
     bool CanKeepPlain)
 {
+    /// <summary>
+    /// Written by this tab; the row then shows what was written. A new check says "changed since the plan" about it, which would only invite the
+    /// person to write it twice.
+    /// </summary>
+    public bool Applied { get; init; }
+
     public string Key => Id.Key;
 
     public ConfigScope Scope => Id.Scope;
 
     /// <summary>Only a ready row can be selected; the others say why in <see cref="Message"/>.</summary>
-    public bool Selectable => Status == PlanStatus.Ready;
+    public bool Selectable => !Applied && Status == PlanStatus.Ready;
 
-    public bool NeedsInput => Status == PlanStatus.RequiresInput;
+    public bool NeedsInput => !Applied && Status == PlanStatus.RequiresInput;
 
     /// <summary>Changed in Azure since the plan was made: shows the current value and offers Plan again.</summary>
-    public bool IsStale => Status == PlanStatus.Blocked && Reason == PlanReason.Stale;
+    public bool IsStale => !Applied && Status == PlanStatus.Blocked && Reason == PlanReason.Stale;
 
-    public bool NeedsVault => Status == PlanStatus.Blocked && Reason == PlanReason.VaultUnknown;
+    public bool NeedsVault => !Applied && Status == PlanStatus.Blocked && Reason == PlanReason.VaultUnknown;
 
     public string ScopeText => Scope == ConfigScope.Global ? "global" : "service";
 
@@ -43,7 +49,7 @@ public sealed record PlanReviewRow(
     {
         (PlanOperation.Delete, _) => "Delete",
         (PlanOperation.Reference, _) => "Link secret",
-        (PlanOperation.Set, true) => "Set secret",
+        (PlanOperation.Set, true) when SecretName is not null => "Set secret",
         _ => "Set",
     };
 

@@ -200,7 +200,7 @@ public sealed class PlanReviewServiceTests
     [Fact]
     public async Task Apply_AConflictOnOneRow_IsReportedPerRow()
     {
-        _plans.OnApply = _ => new PlanApplyResult(Check(), new ApplyResult(1, ["Api:Key"]));
+        _plans.OnApply = _ => new PlanApplyResult(Check(), new ApplyResult(1, ["orders:Api:Key"]));
         var state = await OpenAsync();
 
         var outcome = await _service.ApplyAsync(state, new HashSet<ScopedKey> { A, S }, new ApplyOptions(), CancellationToken.None);

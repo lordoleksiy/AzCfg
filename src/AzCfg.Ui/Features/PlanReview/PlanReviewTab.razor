@@ -62,6 +62,7 @@
                 <section class="az-plan-group" aria-label="@group.Title">
                     <h3>@group.Title <span class="az-plan-count">(@group.Rows.Count)</span></h3>
                     <table class="az-plan-table">
+                        <colgroup><col class="az-plan-col-select" /><col class="az-plan-col-key" /><col class="az-plan-col-short" /><col class="az-plan-col-short" /><col /><col class="az-plan-col-status" /></colgroup>
                         <thead>
                             <tr><th><span class="az-visually-hidden">Select</span></th><th>Key</th><th>Scope</th><th>Operation</th><th>Change</th><th>Status</th></tr>
                         </thead>
@@ -117,7 +118,10 @@
 
     private RenderFragment StatusCell(PlanReviewRow row) =>
         @<text>
-            <span class="az-plan-status" data-status="@row.Status">@PlanReviewText.Status(row.Status)</span>
+            @if (!row.Applied)
+            {
+                <span class="az-plan-status" data-status="@row.Status">@PlanReviewText.Status(row.Status)</span>
+            }
             @if (row.Message is { Length: > 0 } message && !row.NeedsInput)
             {
                 <span class="az-plan-sub">@message</span>

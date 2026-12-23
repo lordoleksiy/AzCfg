@@ -183,9 +183,10 @@ public sealed class PlanReviewService(
                 state.SetCheck(refused.Check);
                 state.ApplyMessage = "Nothing was written: a selected row is no longer ready. The rows show the current state.";
                 return new PlanApplyOutcome(PlanApplyKind.NothingWritten, 0, [], state.ApplyMessage);
-            case OperationResult<PlanApplyResult>.Success { Value: { Result: { } applied } }:
+            case OperationResult<PlanApplyResult>.Success { Value: { Result: { } applied, Check: var written } }:
+                // The store reports failed keys as it stores them ("orders:Api:Url"), not as the plan names them.
                 var failed = applied.Failed.ToHashSet(StringComparer.Ordinal);
-                state.SetOutcomes(ids.Select(i => KeyValuePair.Create(i, failed.Contains(i.Key) ? PlanRowOutcome.Conflict : PlanRowOutcome.Applied)));
+                state.SetOutcomes(ids.Select(i => KeyValuePair.Create(i, failed.Contains(KeyMapper.ToStoreKey(i.Scope, binding.Service, i.Key)) ? PlanRowOutcome.Conflict : PlanRowOutcome.Applied)), written);
                 state.ClearInputs();
                 state.ApplyMessage = failed.Count == 0
                     ? $"Applied {applied.Applied} {(applied.Applied == 1 ? "change" : "changes")} to {file.Target.Environment}."

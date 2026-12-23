@@ -160,7 +160,7 @@ public sealed class PlanReviewApplyUiTests : PlanReviewContext
         Plans.OnApply = _ =>
         {
             Plans.OnCheck = (_, _) => after;
-            return new PlanApplyResult(after, new ApplyResult(1, ["B"]));
+            return new PlanApplyResult(after, new ApplyResult(1, ["orders:B"]));
         };
         OpenReview(cut);
 
@@ -169,7 +169,27 @@ public sealed class PlanReviewApplyUiTests : PlanReviewContext
         cut.WaitForAssertion(() => Assert.Contains("Applied", RowOf(cut, "A").QuerySelector(".az-plan-outcome")!.TextContent));
         Assert.Contains("412", RowOf(cut, "B").QuerySelector(".az-plan-outcome")!.TextContent);
         Assert.Contains("1 changed in Azure meanwhile (412)", cut.Markup);
-        Assert.Contains("No change", cut.FindAll(".az-plan-group h3").Select(h => h.TextContent).Single(t => t.StartsWith("No change", StringComparison.Ordinal)));
+        Assert.Equal("Applied (1)", cut.FindAll(".az-plan-group h3")[^1].TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task AnAppliedSecret_IsShownAsApplied_NotAsBlocked_AndOffersNoPlanAgain()
+    {
+        var cut = await OpenWith(Row("A", PlanStatus.Ready));
+        var after = Check(Blocked("A", PlanReason.Stale, "changed after the plan was made"));
+        Plans.OnApply = _ =>
+        {
+            Plans.OnCheck = (_, _) => after;
+            return new PlanApplyResult(Check(Row("A", PlanStatus.Ready)), new ApplyResult(1, []));
+        };
+        OpenReview(cut);
+
+        ClickButton(Providers, "Apply");
+
+        cut.WaitForAssertion(() => Assert.Equal(["Applied (1)"], cut.FindAll(".az-plan-group h3").Select(h => h.TextContent.Trim())));
+        Assert.DoesNotContain("Plan again", RowOf(cut, "A").TextContent);
+        Assert.DoesNotContain("changed after the plan", cut.Markup);
+        Assert.True(BoxOf(cut, "A").HasAttribute("disabled"));
     }
 
     [Fact]

@@ -13,6 +13,7 @@ public sealed class PlanReviewState
 {
     private readonly Dictionary<ScopedKey, PlanInput> _inputs = [];
     private readonly Dictionary<ScopedKey, PlanRowOutcome> _outcomes = [];
+    private readonly Dictionary<ScopedKey, PlanReviewRow> _applied = [];
     private HashSet<ScopedKey> _selected = [];
 
     private PlanReviewState(string id, PlanOrigin origin, string title)
@@ -51,6 +52,9 @@ public sealed class PlanReviewState
     public IReadOnlyDictionary<ScopedKey, PlanInput> Inputs => _inputs;
 
     public IReadOnlyDictionary<ScopedKey, PlanRowOutcome> Outcomes => _outcomes;
+
+    /// <summary>The rows this tab wrote, as they were written (never a secret value).</summary>
+    public IReadOnlyDictionary<ScopedKey, PlanReviewRow> Applied => _applied;
 
     public static PlanReviewState FromFile(string id, string title, string fileName, ProjectBinding binding, PlanFile file) =>
         new(id, PlanOrigin.File, title) { FileName = fileName, Binding = binding, File = file };
@@ -94,12 +98,16 @@ public sealed class PlanReviewState
 
     public void ClearInputs() => _inputs.Clear();
 
-    public void SetOutcomes(IEnumerable<KeyValuePair<ScopedKey, PlanRowOutcome>> outcomes)
+    /// <summary>Adds the outcome of one apply; <paramref name="written"/> is the check it was made from. Earlier applies of the tab stay.</summary>
+    public void SetOutcomes(IEnumerable<KeyValuePair<ScopedKey, PlanRowOutcome>> outcomes, PlanCheck written)
     {
-        _outcomes.Clear();
         foreach (var (id, outcome) in outcomes)
         {
             _outcomes[id] = outcome;
+            if (outcome == PlanRowOutcome.Applied && written.Rows.FirstOrDefault(r => r.Id == id) is { } row)
+            {
+                _applied[id] = PlanReviewRows.Row(row) with { Applied = true };
+            }
         }
     }
 }

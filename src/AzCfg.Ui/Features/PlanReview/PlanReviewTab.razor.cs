@@ -47,7 +47,7 @@ public sealed partial class PlanReviewTab : IDisposable
 
     private bool Busy => _busy || Runner.Running.Any(o => o.Kind == OperationKind.Write);
 
-    private IReadOnlyList<PlanReviewGroup> Groups => State?.Check is { } check ? PlanReviewRows.Group(check) : [];
+    private IReadOnlyList<PlanReviewGroup> Groups => State?.Check is { } check ? PlanReviewRows.Group(check, State.Applied) : [];
 
     private IEnumerable<PlanReviewRow> Rows => Groups.SelectMany(g => g.Rows);
 

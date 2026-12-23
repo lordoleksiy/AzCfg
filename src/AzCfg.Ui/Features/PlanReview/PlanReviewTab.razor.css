@@ -67,6 +67,23 @@
     width: 100%;
     border-collapse: collapse;
     font-size: 12px;
+    table-layout: fixed;
+}
+
+.az-plan-col-select {
+    width: 28px;
+}
+
+.az-plan-col-key {
+    width: 26%;
+}
+
+.az-plan-col-short {
+    width: 84px;
+}
+
+.az-plan-col-status {
+    width: 26%;
 }
 
 .az-plan-table th,
@@ -87,7 +104,7 @@
 
 .az-plan-key,
 .az-plan-change {
-    word-break: break-all;
+    overflow-wrap: anywhere;
 }
 
 .az-plan-sub {
