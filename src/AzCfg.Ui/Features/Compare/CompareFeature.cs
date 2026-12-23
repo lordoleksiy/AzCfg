@@ -6,7 +6,11 @@ namespace AzCfg.Ui.Features.Compare;
 
 public static class CompareFeature
 {
-    /// <summary>Compare mode of the project tab (§2.6).</summary>
+    /// <summary>Compare mode of the project tab (§2.6) and the Promote / Transfer command that opens it on two environments.</summary>
     public static IServiceCollection AddCompareFeature(this IServiceCollection services) =>
-        services.AddScoped<CompareCopier>().AddProjectMode(ProjectMode.Compare, typeof(CompareView));
+        services
+            .AddScoped<CompareCopier>()
+            .AddScoped<PromoteFlow>()
+            .AddProjectMode(ProjectMode.Compare, typeof(CompareView))
+            .AddCommands<PromoteCommands>();
 }

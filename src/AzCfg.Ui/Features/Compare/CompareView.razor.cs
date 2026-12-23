@@ -4,7 +4,9 @@ using AzCfg.Ui.Application.Configuration;
 using AzCfg.Ui.Application.Operations;
 using AzCfg.Ui.Application.Remotes;
 using AzCfg.Ui.Application.State;
+using AzCfg.Ui.Application.Sync;
 using AzCfg.Ui.Components.KeyTree;
+using AzCfg.Ui.Features.Browse;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 
@@ -14,7 +16,7 @@ namespace AzCfg.Ui.Features.Compare;
 /// Compare mode of a project tab (§2.6, FR-C1…C4): two side pickers (Local or any environment), swap, "differences only", key
 /// search, the key tree with a Result column or the JSON diff, and <see cref="CompareInspector"/>. The comparison is cached in
 /// <see cref="ProjectSession.SetComparison"/> and reloaded whenever the session drops it (environment change, a write → Invalidate).
-/// A change of the selected environment resets the sides to <see cref="CompareSides.Default"/>. Secret values are never shown.
+/// The pending edits (draft) of the right environment are shown next to its Azure values. A change of the selected environment resets the sides to <see cref="CompareSides.Default"/>. Secret values are never shown.
 /// </summary>
 public sealed partial class CompareView : IDisposable
 {
@@ -28,12 +30,16 @@ public sealed partial class CompareView : IDisposable
     private (ComparisonView View, bool DifferencesOnly, string? Text)? _modelSource;
     private (string Key, ConfigEnvironment Env, string? Source)? _secretFor;
     private bool _link;
+    private RemoteDraft? _pendingFor;
+    private IReadOnlyDictionary<DraftKey, PendingEdit?> _pending = new Dictionary<DraftKey, PendingEdit?>();
 
     [Inject] private ICompareService CompareService { get; set; } = default!;
 
     [Inject] private IRemoteService Remotes { get; set; } = default!;
 
     [Inject] private CompareCopier Copier { get; set; } = default!;
+
+    [Inject] private IDraftService Drafts { get; set; } = default!;
 
     [Inject] private IOperationRunner Runner { get; set; } = default!;
 
@@ -51,6 +57,9 @@ public sealed partial class CompareView : IDisposable
         : Binding is { } binding ? CompareSides.Default(binding, Environments, Session.EnvironmentName)
         : null;
 
+    /// <summary>The right side when it is an App Configuration environment, the only kind that has a draft.</summary>
+    private ConfigEnvironment? RightEnvironment => CompareSides.EditableEnvironment(Sides?.Right);
+
     protected override async Task OnInitializedAsync()
     {
         _environment = Session.EnvironmentName;
@@ -63,6 +72,12 @@ public sealed partial class CompareView : IDisposable
 
     private async Task RefreshAsync()
     {
+        // Leaving Compare (e.g. Review of the right side): keep the sides for the way back and start no read.
+        if (Session.Mode != ProjectMode.Compare)
+        {
+            return;
+        }
+
         if (!string.Equals(Session.EnvironmentName, _environment, StringComparison.OrdinalIgnoreCase))
         {
             _environment = Session.EnvironmentName;
@@ -205,6 +220,33 @@ public sealed partial class CompareView : IDisposable
         }
 
         return _model;
+    }
+
+    /// <summary>Equal keys that match the filter but are hidden by "differences only"; 0 without a filter.</summary>
+    private int HiddenEqual(ComparisonView view) =>
+        _differencesOnly && !string.IsNullOrEmpty(Session.Filter.Text)
+            ? view.Rows.Count(r => r.Result == CompareResult.Same && Matches(r, Session.Filter.Text))
+            : 0;
+
+    /// <summary>The pending edit of the row's key in the draft of the right environment: the service key, else the global key the row shows.</summary>
+    private PendingEdit? PendingOf(CompareRow? row)
+    {
+        var draft = RightEnvironment is { } env ? Session.DraftFor(env.Name) : null;
+        if (!ReferenceEquals(draft, _pendingFor))
+        {
+            _pendingFor = draft;
+            _pending = draft is null
+                ? new Dictionary<DraftKey, PendingEdit?>()
+                : Drafts.PendingKeys(draft).ToDictionary(k => k, k => PendingEdit.Describe(draft, k));
+        }
+
+        if (row is null)
+        {
+            return null;
+        }
+
+        return _pending.GetValueOrDefault(new DraftKey(ConfigScope.Service, row.Key))
+            ?? (row.Right is { Scope: ConfigScope.Service } ? null : _pending.GetValueOrDefault(new DraftKey(ConfigScope.Global, row.Key)));
     }
 
     /// <summary>Key, or a plain value of either side; secrets never match by value.</summary>

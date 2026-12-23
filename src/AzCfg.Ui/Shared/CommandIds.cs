@@ -34,6 +34,7 @@ public static class CommandIds
     public const string ProjectLock = "project.lock";
     public const string DraftDiscard = "draft.discard";
     public const string SyncPullSelected = "sync.pullSelected";
+    public const string Promote = "compare.promote";
     public const string MapOpen = "map.open";
     public const string WelcomeOpen = "workbench.welcome";
 }

@@ -1,4 +1,4 @@
-# AzCfg UI — a tour (1.6.0)
+# AzCfg UI — a tour (1.6.1)
 
 `azcfg ui` is a local web UI shipped in the `azcfg` tool. It runs on `127.0.0.1` with a one-time token and uses the same
 sign-in, RBAC roles and user state as the CLI. Every screen below is from `azcfg ui --demo` (an in-memory world, no Azure
@@ -68,6 +68,10 @@ secret-like keys of a shared `local.settings.json` and the `"value"` of `{"@kv":
 Environment ↔ environment or local ↔ environment, as a tree or a JSON diff (for all environments at once see the map). Between environments, secrets (Key Vault references) are compared by secret name, not by fingerprint, so a changed
 secret value is not a difference there. Values are never shown. **Link existing** points a missing or different secret at a secret that
 is already in the target vault.
+
+To promote keys, run **Promote / Transfer** in the command palette (`Ctrl+K`, found by either word) and choose the source and the target.
+**Copy to ‹env›** in the inspector makes a pending edit of the right side: the row shows the new value next to the one in Azure, and the bar
+at the bottom has **Review**. Nothing is written before you apply there.
 
 ![Compare local with dev](images/ui-compare.png)
 

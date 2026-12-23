@@ -1,5 +1,6 @@
 @using AzCfg.Ui.Application.Configuration
 @using AzCfg.Ui.Application.Security
+@using AzCfg.Ui.Features.Browse
 
 @if (Cell is null)
 {
@@ -14,12 +15,19 @@ else if (Cell.IsSecret)
 }
 else
 {
-    <span class="az-mono az-compare-plain" title="@Cell.Value">@Cell.Value</span>
+    <span class="az-mono az-compare-plain @(Pending is null ? null : "az-compare-superseded")" title="@Cell.Value">@Cell.Value</span>
+}
+@if (Pending is { } pending)
+{
+    <span class="az-mono az-compare-pending" title="Pending edit, not in Azure yet">→ @(pending.Removed ? "deleted" : pending.AfterIsSecret ? SecretPolicy.Mask : pending.After)</span>
 }
 
 @code {
     /// <summary>One side of a key; a secret shows its Key Vault name or the mask, never a value.</summary>
     [Parameter] public CompareCell? Cell { get; set; }
+
+    /// <summary>The pending edit of the key on this side; null when there is none. A secret shows only the mask.</summary>
+    [Parameter] public PendingEdit? Pending { get; set; }
 
     /// <summary>Shown when the key is absent on this side.</summary>
     [Parameter] public string MissingText { get; set; } = string.Empty;

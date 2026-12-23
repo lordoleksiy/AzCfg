@@ -2,6 +2,7 @@
 @using AzCfg.Ui.Application.Operations
 @using AzCfg.Ui.Application.State
 @using AzCfg.Ui.Application.Workspace
+@using AzCfg.Ui.Features.Compare
 @using AzCfg.Ui.Features.Sync
 @using AzCfg.Ui.Shared
 @implements IDisposable
@@ -63,6 +64,11 @@ else
                 <EmptyState Text="@($"{_session.Mode} is not available")" />
             }
         </div>
+        @if (_session.Mode == ProjectMode.Compare && CompareSides.EditableEnvironment(_session.CompareRight) is { } right
+            && !string.Equals(right.Name, env?.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            <DraftBar Session="_session" Environment="@right.Name" />
+        }
         @if (env is not null)
         {
             <DraftBar Session="_session" Environment="@env.Name" />

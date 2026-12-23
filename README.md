@@ -543,7 +543,8 @@ launch path, else the last project you selected in that folder, else its only ap
 Open a folder with your solution, bind each project (per `.csproj` folder) to its local targets, then work in three
 modes per project tab: **Browse** (local vs remote values, edits go to a draft), **Compare** (environment ↔ environment,
 local ↔ environment) and **Sync** (pull / push with a plan and typed confirmation for protected
-environments, and **Migrate** for App Service / Function App settings). The **Problems** panel shows the
+environments, and **Migrate** for App Service / Function App settings). To move keys from one environment to another, run
+**Promote / Transfer** in the command palette (`Ctrl+K`): it opens Compare on the two environments. The **Problems** panel shows the
 `azcfg status --check` report.
 
 In a big workspace, type in the filter box under **WORKSPACE** (or "Filter projects" in the palette) and use the
