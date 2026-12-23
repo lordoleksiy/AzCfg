@@ -3,21 +3,18 @@
 Read this first; it answers "what is done, what is next, what waits for the owner". At most 40 lines, no history.
 Every release PR updates it. Updated: 2026-12-23.
 
-**Released:** 1.6.1 (two UI defects, Promote / Transfer entry point).
+**Released:** 1.7.0 (S15, plan file: an agent prepares a change, a person completes it, a stale plan is refused), once its PR is merged.
 
-**Next:** S15, release 1.7.0 — the plan file: an agent prepares a change, a person completes it, a stale plan is refused.
-Contract and agent split: `docs/development-plan.md`, section *S15*. Estimate: 7–9 agent tasks of about 40 minutes. Not started.
+**Next:** 1.7.x — use 1.7.0 on real Azure for real tasks; fixes only. What to check: `docs/development-plan.md`, section *1.7.x*.
 
-**Then:**
-1. 1.7.x — use it on real Azure; fixes only.
-2. S16, 1.8.0 — a simpler UI; the scope is decided after 1.7.x.
+**Then:** S16, 1.8.0 — a simpler UI; the scope is decided after 1.7.x.
 
 **Waits for the owner:**
-- The owner experiment: an agent with only the shipped skill checks one real task (before S15 if possible).
+- The owner experiment: an agent with only the shipped skill checks one real task.
 - Protect `master` in the repository settings.
 - Keep using the map and note what sends you back to the portal.
 
-**Not verified:** on real Azure — the map, pushes to disabled and shared secrets, `promote --changed --with-global`; the launch shortcut
+**Not verified:** on real Azure — everything new in 1.7.0, the map, pushes to disabled and shared secrets, `promote --changed --with-global`; the launch shortcut
 after a restart, on Linux and macOS. Full list: `docs/development-plan.md`, section *1.7.x*.
 
 **Where to look**

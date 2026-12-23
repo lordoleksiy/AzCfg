@@ -6,6 +6,28 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+## [1.7.0]
+
+### Added
+- **Plan file** (ADR 0024): an agent, or you, prepares a change, a person completes and approves it, azcfg checks it again and applies it.
+  - `promote FROM TO --plan [FILE]` and `edit --set/--unset/--secret … --plan [FILE]` write a plan instead of applying. It never holds a secret
+    value; a value that is not known yet stays empty (`edit --set KEY --plan`).
+  - `plan --in FILE [--json]` compares the plan with Azure now and writes nothing. Exit code 1 unless every row can be applied.
+  - `push --in FILE [--key …]` applies it. It asks for missing values, secrets hidden; `--yes` and `--json` refuse instead. `--plain KEY` keeps a
+    value whose key only looks like a secret as a plain setting.
+  - `ui --review FILE` opens the new *Review plan* tab, also in a UI that is already running.
+- **A stale plan is refused.** If a key or a secret of the plan changed in Azure after the plan was made, nothing is written, neither to
+  App Configuration nor to Key Vault. Applying the same plan twice never writes a second version of a secret.
+- UI Compare: **Prepare transfer** opens the missing and changed keys as a plan in the *Review plan* tab. Changed keys are not preselected.
+- **Compare secret values** of two environments: `diff A B --secret-values` and a button in Compare. It reads the secrets, only on request, and
+  answers *same*, *different* or *unreadable*; no value is shown.
+- `diff`, Compare and the map mark environments that reference the same secret in the same vault.
+- Every plan, also `push`, warns when a plain value is replaced with a Key Vault reference (`plainValueReplaced`).
+- Agent skill: a recipe to prepare a plan and hand it to a person.
+
+### Changed
+- `promote --in` with `--changed` or `--with-global` warns that it does not see changes made in the target since the export, and points to `--plan`.
+
 ## [1.6.1]
 
 ### Added
