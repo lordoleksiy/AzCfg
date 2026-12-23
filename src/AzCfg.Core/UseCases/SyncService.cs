@@ -667,7 +667,10 @@ public sealed class SyncService(
             });
         }
 
-        List<SyncWarning> warnings = [.. readWarnings, .. plan.Warnings, .. skipped, .. existing, .. files?.Warnings ?? [], .. duplicates];
+        var replaced = changes
+            .Where(c => c.Before?.Value is ConfigValue.Plain && (c.After is null ? c.Kind == ChangeKind.CreateSecret : c.After.Value is ConfigValue.KeyVaultRef or ConfigValue.ResolvedSecret))
+            .Select(c => SecretActions.PlainValueReplaced(c.Before!.Key));
+        List<SyncWarning> warnings = [.. readWarnings, .. plan.Warnings, .. skipped, .. existing, .. replaced, .. files?.Warnings ?? [], .. duplicates];
         if (env.Remote is { } target && changes.Count > 0 && ProviderFor(target).Capabilities.HasFlag(RemoteCapabilities.RestartsOnWrite))
         {
             warnings.Add(new(SyncWarningKind.RestartsApp, "", $"Applying this plan changes the App Settings of '{target.Name}', which restarts the app."));

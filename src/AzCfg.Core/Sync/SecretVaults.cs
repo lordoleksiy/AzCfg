@@ -23,6 +23,13 @@ internal static class SecretVaults
         .OfType<Uri>().Select(Vault).GroupBy(v => v).OrderByDescending(g => g.Count()).ThenBy(g => g.Key.AbsoluteUri, StringComparer.Ordinal)
         .Select(g => g.Key).FirstOrDefault();
 
+    /// <summary>Both URIs name the same secret (same vault and name, any version); a malformed URI is the same as none.</summary>
+    public static bool SameSecret(Uri a, Uri b) =>
+        a.IsAbsoluteUri && b.IsAbsoluteUri
+        && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase)
+        && KeyMapper.TrySecretNameOf(a) is { } x && KeyMapper.TrySecretNameOf(b) is { } y
+        && string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Whether <paramref name="secretUri"/> is the secret <paramref name="name"/> (any version) of <paramref name="vault"/>.</summary>
     public static bool RefersTo(Uri secretUri, Uri vault, string name) =>
         Uri.Compare(Vault(secretUri), vault, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0

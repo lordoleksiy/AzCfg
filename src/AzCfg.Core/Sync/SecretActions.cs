@@ -26,4 +26,8 @@ internal static class SecretActions
             _ => (SecretAction.NewVersion, new SyncWarning(SyncWarningKind.SecretExists, key, $"Could not check whether Key Vault secret '{name}' exists in {vault.Host}; applying may write a new version of an existing secret.")),
         };
     }
+
+    /// <summary>ADR 0024 D9: a plain value of <paramref name="key"/> is replaced with a Key Vault reference. Not blocking.</summary>
+    public static SyncWarning PlainValueReplaced(string key) =>
+        new(SyncWarningKind.PlainValueReplaced, key, $"The plain value of '{key}' is replaced with a Key Vault reference; it is no longer in the current configuration.");
 }
