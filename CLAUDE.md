@@ -70,15 +70,14 @@ tests/AzCfg.Ui.Tests      bUnit components + application layer + UI source rules
 - Model: sealed records, immutable; async methods take a `CancellationToken`.
 
 ## Documentation
-- **Plan: `docs/development-plan.md`** — S1–S8, 1.4.1, S12–S14 and the 1.6.1 patch done (0.8.0–1.6.1, current release 1.6.1). Next:
-  S15 (1.7.0) the plan file: an agent prepares, a person completes, stale plans are refused; then a check on
-  real Azure (1.7.x) and S16 (1.8.0) a simpler UI. Owner decisions 17–35 bind this work; editing on the map, MCP server, JSON keys, service
-  settings and the deletion journal wait in `docs/backlog.md`.
-  *How to run a session* is the protocol when work resumes. Released history: `CHANGELOG.md`.
-  Where a plan differs from an ADR, the ADR wins.
+- **Start with `docs/NOW.md`**: what is released, what is next, what waits for the owner. Every release PR updates it.
+- Plan and session protocol (*How to run a session*): `docs/development-plan.md`. Owner decisions 1–35, binding: `docs/owner-decisions.md`.
+  Released history: `CHANGELOG.md`. Where a plan differs from an ADR, the ADR wins.
+- **Merging into `master` is the owner's only** (a `<Version>` merge publishes to NuGet): one PR per run, never `gh pr merge`, never auto-merge.
 - Architecture, models, ports, CLI, sync behaviour: `docs/architecture.md`
 - Backlog (after 1.0.0: manifest v2, key layout, candidates, "Never"; only on the owner's decision): `docs/backlog.md`
-- UI reference (FR, UX spec, AD-*, contracts, security invariants): `docs/ui-mvp-plan.md`;
+- UI reference (FR, UX spec, AD-*, security invariants): `docs/ui-mvp-plan.md` — read only the sections you change; type contracts:
+  `docs/ui-contracts.md` (search by type name);
   Fluent UI v5 patterns — read before writing UI code: `docs/ui-components.md`
 - User-facing CLI reference, RBAC roles, release: `README.md`; UI tour with screenshots (from `azcfg ui --demo`): `docs/ui.md`
 - Branching: one trunk `master` — `feature/<id>-<slug>` from `origin/master`, PR into `master`; a release is a PR that

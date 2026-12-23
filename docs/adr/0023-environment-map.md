@@ -1,7 +1,7 @@
 # 0023. Environment map
 
 Status: accepted (2026-12-22, 1.6.0, read-only). Builds on ADR 0004, 0008, 0013, 0016, 0017 D6, 0019 and the owner decisions
-17–27 of `docs/development-plan.md`. Editing on the map is a later amendment (S15).
+17–27 of `docs/owner-decisions.md`. Editing on the map is a later amendment (S15).
 
 ## Context
 - Reading configuration across services and environments still needs the Azure portal: Compare › Matrix shows one bound service.
