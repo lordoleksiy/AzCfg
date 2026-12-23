@@ -1,0 +1,61 @@
+@using AzCfg.Core.Model
+
+<FluentDialogBody>
+<div class="az-promote">
+    <label class="az-promote-field">
+        <span>From</span>
+        <select class="az-input" aria-label="Source environment" @onchange="e => _source = Find(e.Value, _source)">@Options(_source)</select>
+    </label>
+    <label class="az-promote-field">
+        <span>To</span>
+        <select class="az-input" aria-label="Target environment" @onchange="e => _target = Find(e.Value, _target)">@Options(_target)</select>
+    </label>
+    <p class="az-promote-hint">@(Valid ? "Opens Compare. Nothing changes until you copy a key, review and apply." : "Choose two different environments.")</p>
+    <div class="az-promote-actions">
+        <FluentButton Appearance="ButtonAppearance.Transparent" Size="ButtonSize.Small" OnClick="CancelAsync">Cancel</FluentButton>
+        <FluentButton Appearance="ButtonAppearance.Primary" Size="ButtonSize.Small" Disabled="@(!Valid)" OnClick="OpenAsync">Open Compare</FluentButton>
+    </div>
+</div>
+</FluentDialogBody>
+
+@code {
+    private ConfigEnvironment _source = default!;
+    private ConfigEnvironment _target = default!;
+
+    [CascadingParameter] public IDialogInstance? Dialog { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<ConfigEnvironment> Environments { get; set; } = [];
+
+    /// <summary>The environments chosen at first.</summary>
+    [Parameter, EditorRequired] public PromoteChoice Initial { get; set; } = default!;
+
+    private bool Valid => _source != _target;
+
+    protected override void OnInitialized() => (_source, _target) = (Initial.Source, Initial.Target);
+
+    private ConfigEnvironment Find(object? name, ConfigEnvironment current) => Environments.FirstOrDefault(e => e.Name == name as string) ?? current;
+
+    private RenderFragment Options(ConfigEnvironment selected) =>
+        @<text>
+            @foreach (var env in Environments)
+            {
+                <option value="@env.Name" selected="@(env == selected)">@env.Name</option>
+            }
+        </text>;
+
+    private async Task OpenAsync()
+    {
+        if (Dialog is not null && Valid)
+        {
+            await Dialog.CloseAsync(new PromoteChoice(_source, _target));
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        if (Dialog is not null)
+        {
+            await Dialog.CancelAsync();
+        }
+    }
+}

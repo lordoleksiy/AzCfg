@@ -44,7 +44,7 @@
     {
         <ErrorBar Message="@($"Compare failed: {error.Message}")" Details="@($"{error.Kind}: {error.Message}")" OnRetry="RetryAsync" />
     }
-    @if (_secretFor is { } target && Binding is { } secretBinding)
+    @if (_secretFor is { } target && RightEnvironment == target.Env && Binding is { } secretBinding)
     {
         @if (_link)
         {
@@ -76,17 +76,21 @@
                 {
                     <DiffEditor Original="@view.LeftJson" Modified="@view.RightJson" />
                 }
-                else if (Model(view) is { TotalCount: > 0 } model)
+                else if (Model(view) is { IsEmpty: false } model)
                 {
                     <KeyTreeGrid TRow="CompareRow" Model="model" Columns="Columns(view)" GridId="compare" AriaLabel="Compared keys"
                                  SelectedPath="@Session.SelectedKey" SelectedPathChanged="Session.Select" HighlightText="@Session.Filter.Text" />
+                }
+                else if (HiddenEqual(view) is > 0 and var equal)
+                {
+                    <EmptyState Text="@($"No differences match ‘{Session.Filter.Text}’")" ActionText="@($"Show equal keys ({equal})")" OnAction="ToggleDifferences" />
                 }
                 else
                 {
                     <EmptyState Text="@(string.IsNullOrEmpty(Session.Filter.Text) ? "No differences" : $"No keys match ‘{Session.Filter.Text}’")" />
                 }
             </div>
-            <CompareInspector View="view" Row="SelectedRow(view)" OnOpenInBrowse="OpenInBrowse" OnCopyToRight="CopyToRightAsync"
+            <CompareInspector View="view" Row="SelectedRow(view)" Pending="PendingOf(SelectedRow(view))" OnOpenInBrowse="OpenInBrowse" OnCopyToRight="CopyToRightAsync"
                               OnSetSecret="row => OpenSecret(row, false)" OnLinkExisting="row => OpenSecret(row, true)" />
         }
     </div>
@@ -102,10 +106,10 @@
             }
         </text>;
 
-    private static IReadOnlyList<KeyTreeColumn<CompareRow>> Columns(ComparisonView view) =>
+    private IReadOnlyList<KeyTreeColumn<CompareRow>> Columns(ComparisonView view) =>
     [
         new(CompareSides.Name(view.Left), "minmax(160px, 1fr)", row => @<CompareCellValue Cell="row.Item?.Left" />, Key: "Left"),
-        new(CompareSides.Name(view.Right), "minmax(160px, 1fr)", row => @<CompareCellValue Cell="row.Item?.Right" />, Key: "Right"),
+        new(CompareSides.Name(view.Right), "minmax(160px, 1fr)", row => @<CompareCellValue Cell="row.Item?.Right" Pending="PendingOf(row.Item)" />, Key: "Right"),
         new("Result", "64px", row => Result(row.Item, view)),
     ];
 

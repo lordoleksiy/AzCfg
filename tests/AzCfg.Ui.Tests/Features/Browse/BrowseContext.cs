@@ -65,7 +65,13 @@ public abstract class BrowseContext : UiTestContext
         Services.AddPlatformFeature();
         Services.AddProjectFeature();
         Services.AddBrowseFeature();
+        ConfigureServices(Services);
         Providers = Render<FluentProviders>();
+    }
+
+    /// <summary>More registrations before the first render; called from the base constructor.</summary>
+    protected virtual void ConfigureServices(IServiceCollection services)
+    {
     }
 
     /// <summary>Hosts dialogs and toasts.</summary>

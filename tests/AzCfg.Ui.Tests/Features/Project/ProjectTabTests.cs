@@ -231,6 +231,35 @@ public sealed class ProjectTabTests : BrowseContext
     }
 
     [Fact]
+    public void DraftBar_InCompare_AlsoShowsTheEditsOfTheRightSide()
+    {
+        var session = Seed(Rows(), mode: ProjectMode.Compare);
+        session.SetComparison(new CompareSide.Environment(Dev), new CompareSide.Environment(Prod), null);
+        var cut = RenderTab(session);
+        session.SetDraft("prod", Draft("prod"), 1);
+        cut.WaitForAssertion(() => Assert.Contains("1 pending edits to prod", cut.Find(".az-draftbar").TextContent));
+
+        session.SetDraft("dev", Draft(), 2);
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".az-draftbar").Count));
+
+        session.SetComparison(new CompareSide.Local(), new CompareSide.Environment(Dev), null);
+        cut.WaitForAssertion(() => Assert.Contains("2 pending edits to dev", Assert.Single(cut.FindAll(".az-draftbar")).TextContent));
+    }
+
+    [Fact]
+    public void DraftBar_InCompare_ReviewOpensThePendingEditsOfTheRightSide()
+    {
+        var session = Seed(Rows(), mode: ProjectMode.Compare);
+        session.SetComparison(new CompareSide.Environment(Dev), new CompareSide.Environment(Prod), null);
+        var cut = RenderTab(session);
+        session.SetDraft("prod", Draft("prod"), 1);
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".az-draftbar")));
+        Button(cut, "Review ▸").Click();
+        Assert.Equal(("prod", ProjectMode.Sync, SyncView.Draft), (session.EnvironmentName, session.Mode, session.SyncView));
+        Assert.Equal(new CompareSide.Environment(Dev), session.CompareLeft);
+    }
+
+    [Fact]
     public void DraftBar_Discard_AsksThenDropsTheDraftAndCleansTheTab()
     {
         var session = Seed(Rows());

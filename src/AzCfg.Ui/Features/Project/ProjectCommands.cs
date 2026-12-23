@@ -72,9 +72,9 @@ public sealed class ProjectCommands(ActiveProjectSession active, ProjectCommandT
 
     private Task Review()
     {
-        if (active.Session is { } session)
+        if (active is { Session: { } session, Environment: { } env })
         {
-            DraftFlow.Review(session);
+            DraftFlow.Review(session, env.Name);
         }
 
         return Task.CompletedTask;

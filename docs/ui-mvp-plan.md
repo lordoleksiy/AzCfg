@@ -35,7 +35,7 @@ the vault comes from the reference URI (ADR 0005). There is no "browse a whole K
 without the CLI; tree + JSON view; compare; selective sync; conflicts; secrets never reach the browser before an
 explicit Reveal; protected environments read-only by default; demo mode without Azure.
 
-**Non-goals (MVP):** a separate promote flow (Compare "copy to ‹env›" covers it, UX2), environment rename,
+**Non-goals (MVP):** a separate promote flow (Compare "copy to ‹env›" covers it, UX2; since 1.6.1 the palette has an entry point to it), environment rename,
 raw editing of local files in the UI, creating Key Vaults, vault ranking, light theme, remote/multi-user access,
 browser E2E (Playwright), a separate UI package or installer (the UI ships inside the `azcfg` tool as `azcfg ui` —
 X1), cross-process lock CLI ↔ UI.
@@ -206,7 +206,8 @@ Sizes: activity bar 48 px; sidebar 280 px (resizable 200–480, `Ctrl+B`); inspe
 - **Body** = the mode view. Each mode renders its own inspector content in the same right pane (same width, same
   `Alt+I` toggle); the selected key is shared across modes.
 - **Draft bar** (bottom; only when the selected env has pending edits): "N pending edits to ‹env› [Discard] [Review ▸]";
-  Review switches to Sync › Pending edits.
+  Review switches to Sync › Pending edits. In Compare a second bar shows the edits of the right side when it is another environment; its
+  Review also selects that environment (1.6.1).
 - **Tab:** title = project name; dirty dot when any environment of the project has pending edits; closing a dirty tab
   asks "Discard N pending edits?".
 
@@ -259,6 +260,11 @@ Secrets show their name and "same reference", never a value or "unused". Read-on
   reference name ("values not compared"). Ignored keys are excluded (count shown as a hint).
 - **JSON diff:** read-only Monaco diff editor of `LeftJson` / `RightJson`.
 - **Inspector:** both values side by side with scope/label/vault; Open in Browse; [S] Copy to ‹right env›.
+- **Pending edits (1.6.1):** the Right column and the inspector show the pending value of the right environment's draft next to the Azure value
+  (a secret as the mask). The Result column still compares what is in Azure.
+- **Promote / Transfer (1.6.1):** palette command `compare.promote` for the project of the active tab, else the selected one. Asks for source and
+  target (default: active env → selected env, else the next one), or reuses the pair the project already compares when run outside Compare;
+  then opens Compare on them. Without a bound project a toast says how to open one.
 - **Link existing (1.5.0):** a missing or different secret (inspector) can be linked to a secret of the target vault; names only,
   the source's name is preselected when the target vault has it. A name the vault does not list is refused in the panel; when the
   vault cannot be listed, any name can be typed and Core checks it in the plan. The link is a pending edit.

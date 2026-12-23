@@ -77,7 +77,10 @@ thing and cannot be combined with `--with-global`; a global key that the service
 4. `promote` has no dry run: show the person the file (keys and, per secret, type or link) and the target environment, and
    after their OK run `azcfg promote dev stage --changed --with-global --in promote.json --json --yes`. A refusal (exit 1:
    conflicts, an existing secret that needs `--overwrite-secrets`) prints the plan with every `secretAction`; show it and
-   ask again. The plan is made over stage as it is when you run the command; keys changed in Azure since are conflicts.
+   ask again.
+5. The plan is made over stage as it is when you run the command: a key someone changed in stage **after your export is not
+   reported as a conflict and would be overwritten**. So right before applying run the export of step 1 again and compare it
+   with the first one. If it differs, show the person what changed, update the file and ask again.
 
 ## Secret actions in a plan
 

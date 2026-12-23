@@ -27,6 +27,27 @@ public static class CompareSides
         return (active is null || active == right ? new CompareSide.Local() : new CompareSide.Environment(active), new CompareSide.Environment(right));
     }
 
+    /// <summary>The environment a side can hold pending edits for: App Configuration, not Local and not an <c>env@remote</c>; else null.</summary>
+    public static ConfigEnvironment? EditableEnvironment(CompareSide? side) =>
+        side is CompareSide.Environment { Env: { Remote: null } env } ? env : null;
+
+    /// <summary>
+    /// What Promote / Transfer proposes: from the active environment (else the first) to the selected one, or to the next in profile
+    /// order when the selected one is the source. Null with fewer than two environments.
+    /// </summary>
+    public static (ConfigEnvironment Source, ConfigEnvironment Target)? TransferDefault(ProjectBinding binding, IReadOnlyList<ConfigEnvironment> environments, string? selected)
+    {
+        if (environments.Count < 2)
+        {
+            return null;
+        }
+
+        var source = environments.FirstOrDefault(e => EnvironmentRules.IsActive(binding, e)) ?? environments[0];
+        var target = environments.FirstOrDefault(e => e != source && string.Equals(e.Name, selected, StringComparison.OrdinalIgnoreCase))
+            ?? environments[(environments.ToList().IndexOf(source) + 1) % environments.Count];
+        return (source, target);
+    }
+
     /// <summary>"Local", the environment name, or <c>env@remote</c> (<see cref="ConfigEnvironment.DisplayName"/>).</summary>
     public static string Name(CompareSide side) => side is CompareSide.Environment e ? e.Env.DisplayName : "Local";
 

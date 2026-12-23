@@ -17,16 +17,16 @@ Where this plan differs from an ADR, the ADR wins; each session's first step wri
 | S12 | 1.4.2 | Data safety, one binding resolver, discoverable agent skill | done (release PR, see git) |
 | S13 | 1.5.0 | Transfer between environments, explicit secret actions (former S10) | done (release PR, see git) |
 | S14 | 1.6.0 | Environment map of all services, read-only; unreferenced secrets; launch shortcut | done (release PR, see git) |
-| — | 1.6.1 | Two UI defects, Promote / Transfer entry point | not started |
+| — | 1.6.1 | Two UI defects, Promote / Transfer entry point | done (release PR, see git) |
 | S15 | 1.7.0 | Plan file: made by an agent, reviewed and completed by a person, checked for staleness, applied from the UI or the CLI | not started |
 | — | 1.7.x | Check on real Azure (continues the checkpoint of the map); fixes only | after S15 |
 | S16 | 1.8.0 | Simplify the UI from real use | scope decided after 1.7.x |
 
-**Next action:** 1.6.1, then S15. **Order:** 1.6.1 → S15 → 1.7.x → S16. The owner keeps using the map meanwhile. Inside a session the agents run in
+**Next action:** S15. **Order:** S15 → 1.7.x → S16. The owner keeps using the map meanwhile. Inside a session the agents run in
 parallel on disjoint files. The known gaps after 1.4.0 are fixed only when the owner asks or a session touches that code anyway.
 (When S16 is done, delete this file and its pointer in `CLAUDE.md`; what is left lives in `docs/backlog.md`.)
 
-**Estimate** in agent tasks of about 40 minutes (one task is one PR with tests): 1.6.1 ≈ 1, S15 ≈ 7–9.
+**Estimate** in agent tasks of about 40 minutes (one task is one PR with tests): S15 ≈ 7–9.
 A rough guess, not measured. S16 is estimated when its scope is known.
 
 **Not committed** (contracts and drafts in `docs/backlog.md`): editing on the map, per-user service settings, copying a secret value
@@ -156,21 +156,6 @@ Shipped behaviour that differs from the contract or was left out; not scheduled 
 Before S15 if possible, else in 1.7.x, in a real task: an agent with only the shipped skill reads the PR's code and answers "are all configuration
 keys this change needs present in stage?", across every service the change touches. Record what was missing. If the CLI is enough,
 the MCP server stays in the backlog; the remaining reason for it is a confirmation the agent cannot forge (ADR 0022).
-
----
-
-## 1.6.1. Two UI defects and an entry point for Promote
-A small patch through `/feature` (no ADR, no agents), released before S15. Found on 2026-12-23 in `azcfg ui --demo`.
-- **Compare filter hides equal keys.** `CompareView` decides "No keys match" by `KeyTreeModel.TotalCount`, which counts only *different* rows, so
-  a filter that matches only equal keys (`Signing` → `Auth:Jwt:SigningKey`) shows nothing. Decide by the number of rows.
-- **"Copy to stage" looks like it did nothing.** The draft bar shows only the environment selected in the header. In Compare it also shows the
-  pending edits of the right side, with *Review*; the changed row shows the pending value.
-- **Promote / Transfer** in the command palette (found by both words): asks for source and target when they are not known, then opens Compare on
-  them. Read-only until something is copied, as today.
-- **Skill correction.** `skills/azcfg/SKILL.md` promises that keys changed in Azure since the export are conflicts. That is not true for
-  `promote --changed --in`: the base is read when the command runs. Until S15 the skill says to export again right before applying.
-
-Done when: a bUnit test per defect; the promote path walked in the demo; release PR 1.6.1.
 
 ---
 

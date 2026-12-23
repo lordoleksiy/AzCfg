@@ -32,6 +32,9 @@ public sealed class KeyTreeModel<TRow> where TRow : class
     /// <summary>Number of rows of the whole tree that satisfy the counter.</summary>
     public int TotalCount => _root.Count;
 
+    /// <summary>Whether the tree has no rows at all, whatever the counter says.</summary>
+    public bool IsEmpty => _root.Children.Count == 0;
+
     public bool IsExpanded(string path) => _expanded.Contains(path);
 
     public void Expand(string path) => _expanded.Add(path);

@@ -17,3 +17,7 @@
     gap: 8px;
     margin-top: 12px;
 }
+
+.az-compare-side-detail ::deep .az-compare-pending {
+    margin-left: 0;
+}

@@ -48,7 +48,8 @@ if (await Dialogs.ConfirmTypedAsync("Apply to prod", "Apply 3 changes?", "prod")
 ```
 `ShowDialogAsync<TDialog>(o => { o.Header.Title = "…"; o.Parameters.Add(nameof(TDialog.Prop), value); })` shows a component as the dialog
 body and **returns a `DialogResult` when the dialog closes** (`Cancelled`). `Parameters` keys are the `[Parameter]` property names.
-The body component may take `[CascadingParameter] IDialogInstance? Dialog` and call `Dialog.CloseAsync()` (ok) or
+Wrap the content of the body component in `<FluentDialogBody>…</FluentDialogBody>` (as `PromoteDialog`): without it neither `Header.Title`
+nor the padding is rendered. The body component may take `[CascadingParameter] IDialogInstance? Dialog` and call `Dialog.CloseAsync()` (ok) or
 `Dialog.CancelAsync()` (cancelled). Other members: `ShowDrawerAsync<T>`, `ShowMessageBoxAsync`, `ShowInfoAsync`/`ShowWarningAsync`/
 `ShowErrorAsync`, `CloseAsync(instance, result)`. `DialogOptions`: `Header`, `Footer`, `Modal`, `Width`, `Size`, `PreventDismissOnEscape`.
 bUnit: render `<FluentProviders />` in the test, start the dialog without awaiting, `WaitForAssertion` on the provider markup, click

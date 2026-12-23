@@ -231,6 +231,34 @@ public sealed class CompareViewTests : UiTestContext
     }
 
     [Fact]
+    public void Search_MatchesOnlyEqualKeys_ShowsThem()
+    {
+        var cut = RenderView();
+        ClickButton(cut, "Differences only");
+        cut.Find("input[type='search']").Input("Port");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-path='Db:Port']")));
+        Assert.DoesNotContain("No keys match", cut.Markup);
+    }
+
+    [Fact]
+    public void Search_DifferencesOnlyHidesEqualMatches_SaysSoAndOffersThem()
+    {
+        var cut = RenderView();
+        cut.Find("input[type='search']").Input("Port");
+        cut.WaitForAssertion(() => Assert.Contains("No differences match ‘Port’", cut.Markup));
+        ClickButton(cut, "Show equal keys (1)");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-path='Db:Port']")));
+    }
+
+    [Fact]
+    public void Search_MatchesNothing_SaysNoKeysMatch()
+    {
+        var cut = RenderView();
+        cut.Find("input[type='search']").Input("nothing-like-this");
+        cut.WaitForAssertion(() => Assert.Contains("No keys match ‘nothing-like-this’", cut.Markup));
+    }
+
+    [Fact]
     public void Render_NoDifferences_ShowsEmptyState()
     {
         _compare.Rows = [Row("Db:Port", CompareResult.Same, "1", "1")];
@@ -308,6 +336,33 @@ public sealed class CompareViewTests : UiTestContext
         cut.WaitForAssertion(() => Assert.Equal(1, _session.PendingCount("dev")));
         Assert.Contains("SetValue Service:Db:Host=a", _drafts.Calls);
         Assert.NotNull(_session.DraftFor("dev"));
+    }
+
+    [Fact]
+    public void CopyToRight_ShowsThePendingValueInTheRowAndTheInspector_UntilTheDraftIsDropped()
+    {
+        _session.Select("Db:Host");
+        var cut = RenderView();
+        Assert.Empty(cut.FindAll(".az-compare-pending"));
+        ClickButton(cut, "Copy to dev");
+        cut.WaitForAssertion(() => Assert.Equal("→ a", cut.Find("[data-path='Db:Host'] .az-compare-pending").TextContent.Trim()));
+        Assert.Equal("→ a", cut.Find(".az-inspector .az-compare-pending").TextContent.Trim());
+        Assert.Empty(cut.FindAll("[data-path='Features:New'] .az-compare-pending"));
+
+        cut.InvokeAsync(() => _session.SetDraft("dev", null, 0));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".az-compare-pending")));
+    }
+
+    [Fact]
+    public void PendingValue_OfAnotherEnvironment_IsNotShown()
+    {
+        _session.Select("Db:Host");
+        var cut = RenderView();
+        ClickButton(cut, "Copy to dev");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".az-compare-pending")));
+        cut.Find("select[aria-label='Right side']").Change("stage");
+        cut.WaitForAssertion(() => Assert.Equal(new CompareSide.Environment(Stage), _session.Comparison?.Right));
+        Assert.Empty(cut.FindAll(".az-compare-pending"));
     }
 
     [Fact]
@@ -401,8 +456,21 @@ public sealed class CompareViewTests : UiTestContext
 
         cut.WaitForAssertion(() => Assert.Equal(1, _session.PendingCount("dev")));
         Assert.Contains("SetSecretValue Service:Db:Password", _drafts.Calls);
+        Assert.Equal($"→ {SecretPolicy.Mask}", cut.Find("[data-path='Db:Password'] .az-compare-pending").TextContent.Trim());
         Assert.DoesNotContain(Sentinel, cut.Markup);
         Assert.DoesNotContain(Sentinel, string.Join("|", _drafts.Calls));
+    }
+
+    [Fact]
+    public void SecretPanel_ClosesWhenTheSessionGetsAnotherRightSide()
+    {
+        _compare.Rows = [new("Db:Password", CompareResult.OnlyLeft, SecretCell("crm--Db--Password"), null)];
+        _session.Select("Db:Password");
+        var cut = RenderView();
+        ClickButton(cut, "Set secret value");
+        Assert.NotEmpty(cut.FindAll("input[aria-label='New secret value']"));
+        cut.InvokeAsync(() => _session.SetComparison(new CompareSide.Environment(Dev), new CompareSide.Environment(Stage), null));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("input[aria-label='New secret value']")));
     }
 
     [Fact]

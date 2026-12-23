@@ -14,3 +14,16 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+.az-compare-superseded {
+    color: var(--colorNeutralForeground4);
+    text-decoration: line-through;
+}
+
+.az-compare-pending {
+    color: var(--az-draft);
+}
+
+.az-compare-superseded + .az-compare-pending {
+    margin-left: 6px;
+}

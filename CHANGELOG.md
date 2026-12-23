@@ -6,6 +6,19 @@ bumping `<Version>` in `src/AzCfg.Cli/AzCfg.Cli.csproj`; the NuGet release notes
 
 ## [Unreleased]
 
+## [1.6.1]
+
+### Added
+- UI: **Promote / Transfer** in the command palette (`Ctrl+K`, found by either word). It asks for the source and the target environment, unless
+  the project already compares two, and opens Compare on them. Nothing changes until you copy a key, review and apply.
+
+### Fixed
+- UI Compare: a filter that matches only equal keys no longer says "No keys match". With *Differences only* on, it offers to show the equal keys.
+- UI Compare: after *Copy to ‹env›* the pending edits of the right side are visible: the row and the inspector show the pending value, and the
+  bar with *Review* appears also when another environment is selected in the header. *Review* opens the edits of that environment.
+- Agent skill: `promote --changed --in` does not detect keys changed in the target since the export; the skill now says to export again
+  right before applying.
+
 ## [1.6.0]
 
 ### Added

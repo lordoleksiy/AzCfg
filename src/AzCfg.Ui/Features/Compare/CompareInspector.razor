@@ -1,6 +1,7 @@
 @using AzCfg.Core.Model
 @using AzCfg.Core.Sync
 @using AzCfg.Ui.Application.Configuration
+@using AzCfg.Ui.Features.Browse
 
 <InspectorPane Title="@(Row?.Key ?? "Compare")" Subtitle="@(Row is null ? null : CompareSides.Describe(Row, View.Left, View.Right))">
     @if (Row is null)
@@ -9,8 +10,8 @@
     }
     else
     {
-        <InspectorSection Title="@CompareSides.Name(View.Left)">@Side(Row.Left)</InspectorSection>
-        <InspectorSection Title="@CompareSides.Name(View.Right)">@Side(Row.Right)</InspectorSection>
+        <InspectorSection Title="@CompareSides.Name(View.Left)">@Side(Row.Left, null)</InspectorSection>
+        <InspectorSection Title="@CompareSides.Name(View.Right)">@Side(Row.Right, Pending)</InspectorSection>
         <div class="az-compare-actions">
             <FluentButton Appearance="ButtonAppearance.Outline" Size="ButtonSize.Small" OnClick="() => OnOpenInBrowse.InvokeAsync(Row.Key)">Open in Browse</FluentButton>
             @if (View.Right is CompareSide.Environment { Env.Remote: null } right && Row.Left is { IsSecret: false, Value: not null, Scope: ConfigScope.Service })
@@ -35,6 +36,9 @@
     /// <summary>The selected key's row; null shows a hint.</summary>
     [Parameter] public CompareRow? Row { get; set; }
 
+    /// <summary>The pending edit of the selected key on the right side; null when there is none.</summary>
+    [Parameter] public PendingEdit? Pending { get; set; }
+
     /// <summary>Raised with the key.</summary>
     [Parameter] public EventCallback<string> OnOpenInBrowse { get; set; }
 
@@ -51,9 +55,9 @@
     private static bool OffersSecret(CompareRow row) =>
         row.Left is { IsSecret: true, Scope: ConfigScope.Service } && (row.Right is null || row.Result == CompareResult.Different);
 
-    private static RenderFragment Side(CompareCell? cell) =>
+    private static RenderFragment Side(CompareCell? cell, PendingEdit? pending) =>
         @<div class="az-compare-side-detail">
-            <CompareCellValue Cell="cell" MissingText="Not present" />
+            <CompareCellValue Cell="cell" Pending="pending" MissingText="Not present" />
             @if (cell is not null)
             {
                 <span class="az-compare-meta">scope @(cell.Scope == ConfigScope.Global ? "global" : "service") · @(cell.Label is null ? "no label" : $"label {cell.Label}")</span>
