@@ -1,4 +1,4 @@
-# AzCfg UI — a tour (1.6.1)
+# AzCfg UI — a tour (1.7.0)
 
 `azcfg ui` is a local web UI shipped in the `azcfg` tool. It runs on `127.0.0.1` with a one-time token and uses the same
 sign-in, RBAC roles and user state as the CLI. Every screen below is from `azcfg ui --demo` (an in-memory world, no Azure
@@ -73,7 +73,28 @@ To promote keys, run **Promote / Transfer** in the command palette (`Ctrl+K`, fo
 **Copy to ‹env›** in the inspector makes a pending edit of the right side: the row shows the new value next to the one in Azure, and the bar
 at the bottom has **Review**. Nothing is written before you apply there.
 
+**Prepare transfer** (between two environments only) makes the transfer plan of the two sides in memory and opens it in the Review
+plan tab below. **Compare secret values** asks first, then reads the secrets of both environments and marks each secret that
+exists on both sides as *same value*, *different value* or *unreadable*; no value is shown or kept. A secret that both sides
+reference in the same vault is marked *same secret*; that needs no read.
+
 ![Compare local with dev](images/ui-compare.png)
+
+## Review plan
+`azcfg ui --review FILE` opens a plan file (ADR 0024) in the **Review plan** tab. It works at the first launch, also with
+`--demo`; a second `azcfg ui --review` hands the file to a running UI, which the demo does not accept. **Compare › Prepare
+transfer** opens the same tab with a plan made in memory.
+
+Rows are grouped **Needs input**, **Blocked**, **Ready**, **No change** and **Applied** (the rows this tab wrote). Only ready rows
+can be selected; a blocked row says why.
+
+- **Needs input:** **Use value** (a typed value, masked for a secret), **Link an existing secret**, or **Keep as plain value** for
+  a key that is secret-like by its name only. **Remove input** takes the input back.
+- **Stale** (changed in Azure since the plan): the current value is shown; **Plan again** takes what you see now as the new basis.
+- **Review and apply** hands the selected rows to the existing Apply review. A selected row that is no longer ready writes
+  nothing, and the fresh check is shown.
+
+In a transfer, missing keys are preselected and changed keys are not. Typed values stay in memory and are never written to a file.
 
 ## Sync and the basket
 **Sync** shows a plan before anything is written: conflicts first (resolve inline with **Keep local**, **Keep remote** or
