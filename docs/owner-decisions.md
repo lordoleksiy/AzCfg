@@ -82,3 +82,13 @@ with the next number. Where a decision differs from an ADR, the ADR wins.
 35. **Code templates and generation are not part of azcfg's current plan** (as decision 25); an idea for a separate project.
 Decisions 21, 22, 24 and 26 stay valid: pending edits in the UI are still drafts, and a plan file is how a prepared change is handed over, not a
 second editing model; "editing on the map" is no longer the goal of S15 and is decided in S16.
+
+**Owner decisions (2026-12-28), scope boundary, binding for S16 and later:**
+36. **azcfg manages configuration in Azure.** The core is comparing and transferring between environments, editing, the reviewed plan, and
+    showing where a value comes from. A new feature is accepted only if it makes a change between environments faster or safer.
+37. **Local sync is frozen, not removed.** `pull`, `push` and the local targets, `local.settings.json` included, get fixes only.
+38. **Not started:** class generation and code analysis (as decisions 25 and 35), schema validation of values, encryption of local secrets, running
+    an app with injected values. The existing safety checks (secrets in tracked files, dead references) stay.
+39. **Varlock is neither a dependency nor an export target.** It may be tried separately on one dev service. Replacing local sync with it, or an
+    export to `.env.schema`, needs a new decision after that trial, including a start from Visual Studio or Rider.
+40. **S16 removes from the UI what real tasks did not use** (with decision 33). The clumsiness is in the UI, so it is simplified there first.
